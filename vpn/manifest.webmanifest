@@ -1,0 +1,24 @@
+{
+  "name": "VPN Pro",
+  "short_name": "VPN Pro",
+  "description": "VPN Pro interface preview. It does not connect to a VPN.",
+  "start_url": "/preview.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0c0f",
+  "theme_color": "#101114",
+  "icons": [
+    {
+      "src": "/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
