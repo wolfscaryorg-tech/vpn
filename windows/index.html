@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Zalo VPN for Windows</title><link rel="stylesheet" href="styles.css"></head>
+<body><main>
+<h1>Zalo VPN</h1><p class="muted">Press Play and we pick your best server automatically.</p>
+<button id="play" aria-label="Auto-connect to best server">&#9654;</button>
+<p id="status">Not connected — servers launching soon</p>
+<section class="card"><h2>Server location</h2><div id="servers"></div></section>
+<section class="card"><h2>Settings</h2>
+<p class="muted">Plan, points and renewal: sign in on your account page.</p>
+<p><a class="btn primary" target="_blank" href="https://zalovpn.com/account.html">Open my account</a>
+<a class="btn" target="_blank" href="https://zalovpn.com/account.html#cancel">Cancel your plan</a></p>
+<label><input type="checkbox" data-pref="auto_connect"> Auto-connect on app start</label>
+<label><input type="checkbox" data-pref="kill_switch"> Kill switch (coming soon)</label>
+<label><input type="checkbox" data-pref="launch_at_login"> Launch at login</label>
+<label><input type="checkbox" data-pref="notifications"> Notifications</label>
+<p class="muted">Protocol: WireGuard (when servers launch)</p>
+<p><a class="btn" href="mailto:support@zalovpn.com">Email support@zalovpn.com</a></p>
+<p class="social"><a target="_blank" href="https://instagram.com/zalovpn">Instagram</a>
+<a target="_blank" href="https://x.com/zalovpn">X</a>
+<a target="_blank" href="https://facebook.com/profile.php?id=61597507685344">Facebook</a>
+<a target="_blank" href="https://youtube.com/@zalovpn">YouTube</a></p>
+<p class="muted">Zalo VPN Windows 0.1.0</p>
+<button class="btn" id="signout">Sign out</button></section>
+</main><script src="renderer.js"></script></body></html>

@@ -90,7 +90,14 @@
       .primary-button:hover { background: var(--orange-light); }
       .small-print { margin: 9px 0 0; color: #8c8e95; font-size: 10px; line-height: 1.55; }
 
-      .plans-section, .settings-section { margin-top: 38px; }
+      .plans-section, .settings-section, .download-section { margin-top: 38px; }
+      .download-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+      .download-card { padding: 20px; }
+      .download-card h3 { margin: 0 0 4px; font-size: 15px; }
+      .download-steps { margin: 10px 0 14px; padding-left: 18px; color: var(--muted); font-size: 11px; line-height: 1.65; }
+      .download-steps li + li { margin-top: 5px; }
+      .download-button { display: inline-flex; align-items: center; justify-content: center; width: 100%; text-decoration: none; box-sizing: border-box; }
+      .download-note { margin: 10px 0 0; color: #8c8e95; font-size: 10px; line-height: 1.55; }
       .section-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 14px; }
       .plan-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
       .plan-card { padding: 22px; }
@@ -152,6 +159,7 @@
         .location-card { padding: 20px; }
         .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .download-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       @media (max-width: 600px) {
         .app-header { min-height: 64px; padding-inline: 16px; }
@@ -166,7 +174,7 @@
         .connect-card { min-height: 380px; padding: 24px 16px; }
         .connect-card h1 { font-size: 30px; }
         .connect-button { width: 100px; height: 100px; }
-        .lower-grid, .plan-grid, .settings-grid { grid-template-columns: 1fr; }
+        .lower-grid, .plan-grid, .settings-grid, .download-grid { grid-template-columns: 1fr; }
         .lower-grid { gap: 12px; margin-top: 12px; }
         .plans-section, .settings-section { margin-top: 30px; }
         .section-head { align-items: flex-start; flex-direction: column; gap: 4px; }
@@ -188,6 +196,7 @@
       <nav class="header-actions" aria-label="Zalo VPN navigation">
         <a class="header-link" href="#server-selection">Auto server</a>
         <a class="header-link" href="#plans">Plans</a>
+        <a class="header-link" href="#download">Download</a>
         <a class="header-link" href="account.html">Account</a>
         <button class="install-button" id="install" type="button" disabled>Install app</button>
       </nav>
@@ -363,6 +372,62 @@
             <p class="permission-copy">Preview the kind of alert a VPN app might show. Zalo VPN cannot inspect or rate your Wi-Fi network yet.</p>
             <button class="secondary-button" id="wifi-preview" type="button">Preview Wi-Fi alert</button>
             <p class="permission-status">No network scan or threat detection is active.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="download-section" id="download">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Download</p>
+            <h2 class="section-heading">Get Zalo VPN on your device</h2>
+          </div>
+          <p class="section-copy">Free downloads from this site. Servers are launching soon, so the apps do not route traffic yet.</p>
+        </div>
+        <div class="download-grid">
+          <article class="download-card">
+            <h3>Android</h3>
+            <ol class="download-steps">
+              <li>Tap <strong>Download APK</strong> below.</li>
+              <li>When Android asks, allow <strong>install from your browser</strong> (one time only).</li>
+              <li>Open the downloaded file and tap <strong>Install</strong>.</li>
+              <li>Open Zalo VPN and sign in with your account.</li>
+            </ol>
+            <a class="primary-button download-button" href="downloads/zalo-vpn.apk" download>Download APK</a>
+            <p class="download-note">Direct download, no Play Store needed. Google Play version coming later.</p>
+          </article>
+          <article class="download-card">
+            <h3>iPhone</h3>
+            <ol class="download-steps">
+              <li>Open <strong>zalovpn.com</strong> in <strong>Safari</strong>.</li>
+              <li>Tap the <strong>Share</strong> button.</li>
+              <li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+              <li>Open Zalo VPN from your home screen and sign in.</li>
+            </ol>
+            <a class="secondary-button download-button" href="./">Open Zalo VPN</a>
+            <p class="download-note">App Store version coming later — Apple requires a paid developer account for VPN apps.</p>
+          </article>
+          <article class="download-card">
+            <h3>macOS</h3>
+            <ol class="download-steps">
+              <li>Tap <strong>Download for macOS</strong> below.</li>
+              <li>Open the downloaded file and drag <strong>Zalo VPN</strong> into <strong>Applications</strong>.</li>
+              <li>Open Zalo VPN from Applications. If macOS asks, right-click the app and choose <strong>Open</strong>.</li>
+              <li>Sign in with your account.</li>
+            </ol>
+            <a class="secondary-button download-button" href="VPN-Pro-macOS-arm64.dmg" download>Download for macOS</a>
+            <p class="download-note">Apple Silicon (M1 and newer). File is still named VPN-Pro while we rename it to Zalo VPN.</p>
+          </article>
+          <article class="download-card">
+            <h3>Windows</h3>
+            <ol class="download-steps">
+              <li>Tap <strong>Download for Windows</strong> below.</li>
+              <li>Open the downloaded setup file and follow the installer.</li>
+              <li>If Windows SmartScreen appears, tap <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+              <li>Open Zalo VPN and sign in with your account.</li>
+            </ol>
+            <a class="secondary-button download-button" href="downloads/zalo-vpn-setup.exe" download>Download for Windows</a>
+            <p class="download-note">Windows installer coming soon — the button will work once the first build is uploaded.</p>
           </article>
         </div>
       </section>
