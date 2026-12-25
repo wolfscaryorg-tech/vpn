@@ -121,6 +121,18 @@ function initialize_tables(PDO $connection): void
         event_type VARCHAR(100) NOT NULL,
         received_at DATETIME NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    $tables[] = "CREATE TABLE IF NOT EXISTS sent_emails (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NULL,
+        source_key VARCHAR(128) NOT NULL,
+        recipient VARCHAR(254) NOT NULL,
+        subject VARCHAR(255) NOT NULL,
+        status ENUM('pending','sent') NOT NULL DEFAULT 'pending',
+        created_at DATETIME NOT NULL,
+        sent_at DATETIME NULL,
+        UNIQUE KEY sent_emails_source (source_key),
+        KEY sent_emails_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
     $tables[] = "CREATE TABLE IF NOT EXISTS points_lots (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         user_id BIGINT UNSIGNED NOT NULL,

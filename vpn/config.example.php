@@ -4,9 +4,12 @@
 // Environment variables with the same names override this file:
 // STRIPE_PUBLISHABLE_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID,
-// FACEBOOK_APP_SECRET, FACEBOOK_REDIRECT_URI, GOOGLE_REDIRECT_URI, APP_ORIGIN.
+// FACEBOOK_APP_SECRET, FACEBOOK_REDIRECT_URI, GOOGLE_REDIRECT_URI, APP_ORIGIN,
+// MAIL_FROM.
 return [
     'app_origin' => 'https://zalovpn.com',
+    // From/support address for purchase thank-you emails (MAIL_FROM env).
+    'mail' => ['from' => 'support@zalovpn.com'],
     'database' => [
         'host' => 'localhost',
         'name' => 'REPLACE_DB_NAME',

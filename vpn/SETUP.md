@@ -21,7 +21,7 @@ web root (never commit real values), or set environment variables:
 `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`,
 `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI`,
-`APP_ORIGIN=https://zalovpn.com`.
+`APP_ORIGIN=https://zalovpn.com`, `MAIL_FROM=support@zalovpn.com` (optional).
 `api.php` rejects live Stripe keys on purpose until onboarding is finished.
 
 ## Stripe (test mode)
@@ -42,6 +42,24 @@ web root (never commit real values), or set environment variables:
    account, recreate the 3 plans/prices in live mode, put live price IDs in
    `config['stripe']['prices']`, switch keys, and remove the test-only key
    check in `stripe_test_settings()`.
+
+## Purchase thank-you email
+On Stripe `invoice.paid` (first purchase and every renewal), `api.php`
+automatically emails the customer a branded Zalo VPN thank-you: plan name,
+amount paid, renewal date, points earned, logo, social links
+(Instagram/X/Facebook/YouTube @zalovpn) and the support address. Renewals
+say "Thank you for renewing". HTML + plain-text multipart, sent with PHP
+`mail()` from `MAIL_FROM` (default `support@zalovpn.com`, also used as
+Reply-To/support contact). Idempotent: a `sent_emails` row keyed by invoice
+is claimed before sending, so webhook retries never double-send; if `mail()`
+fails the claim is released and the webhook returns 500 so Stripe retries.
+
+For real delivery the hosting must be able to send mail as zalovpn.com:
+create the `support@zalovpn.com` mailbox, and set up SPF, DKIM and DMARC DNS
+records for the domain (your mail host gives the exact values). Without
+them, thank-you emails will land in spam or be rejected. No SMTP credentials
+are stored in the code; if the host requires authenticated SMTP instead of
+PHP `mail()`, switch the sender in `send_purchase_thank_you_email()` then.
 
 ## Google sign-in (Jude must do this in Google Cloud Console)
 1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").

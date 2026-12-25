@@ -24,6 +24,7 @@ $envMap = [
     'FACEBOOK_REDIRECT_URI' => ['facebook', 'redirect_uri'],
     'GOOGLE_REDIRECT_URI' => ['google', 'redirect_uri'],
     'APP_ORIGIN' => ['app_origin', null],
+    'MAIL_FROM' => ['mail', 'from'],
 ];
 foreach ($envMap as $envName => $target) {
     $value = getenv($envName);
@@ -424,6 +425,18 @@ function ensure_billing_schema(PDO $db): void
         event_type VARCHAR(100) NOT NULL,
         received_at DATETIME NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS sent_emails (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NULL,
+        source_key VARCHAR(128) NOT NULL,
+        recipient VARCHAR(254) NOT NULL,
+        subject VARCHAR(255) NOT NULL,
+        status ENUM('pending','sent') NOT NULL DEFAULT 'pending',
+        created_at DATETIME NOT NULL,
+        sent_at DATETIME NULL,
+        UNIQUE KEY sent_emails_source (source_key),
+        KEY sent_emails_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $db->exec("CREATE TABLE IF NOT EXISTS points_lots (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         user_id BIGINT UNSIGNED NOT NULL,
@@ -499,6 +512,201 @@ function earn_points(PDO $db, int $userId, int $amountPaidCents, string $sourceK
         if ($db->inTransaction()) { $db->rollBack(); }
         throw $e;
     }
+}
+
+function mail_from_address(): string
+{
+    global $config;
+    $from = $config['mail']['from'] ?? null;
+    if (is_string($from)) {
+        $from = trim(str_replace(["\r", "\n"], '', $from));
+        if (filter_var($from, FILTER_VALIDATE_EMAIL)) { return $from; }
+    }
+    return 'support@zalovpn.com';
+}
+
+function plan_display_name(?string $plan): string
+{
+    return [
+        'singular' => 'Singular',
+        'family' => 'Family Pack',
+        'business' => 'Business Pack',
+    ][$plan] ?? 'Zalo VPN plan';
+}
+
+// Branded purchase thank-you email (HTML + plain text). Returns
+// ['subject' => ..., 'html' => ..., 'text' => ...]. Pure builder so the
+// design can be previewed/tested without sending anything.
+function build_thank_you_email(array $details): array
+{
+    $name = trim((string)($details['name'] ?? ''));
+    $planName = (string)($details['plan_name'] ?? 'Zalo VPN plan');
+    $interval = (string)($details['interval'] ?? '');
+    $amountPaid = (string)($details['amount_paid'] ?? '');
+    $renewalDate = (string)($details['renewal_date'] ?? '');
+    $points = (int)($details['points_earned'] ?? 0);
+    $isRenewal = !empty($details['is_renewal']);
+    $origin = rtrim((string)($details['origin'] ?? 'https://zalovpn.com'), '/');
+    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://zalovpn.com'; }
+    $support = (string)($details['support_email'] ?? 'support@zalovpn.com');
+    $logoUrl = $origin . '/logo.png';
+    $accountUrl = $origin . '/account.html';
+    $socials = [
+        'Instagram' => 'https://instagram.com/zalovpn',
+        'X' => 'https://x.com/zalovpn',
+        'Facebook' => 'https://facebook.com/profile.php?id=61597507685344',
+        'YouTube' => 'https://youtube.com/@zalovpn',
+    ];
+
+    $headline = $isRenewal ? 'Thank you for renewing Zalo VPN' : 'Thank you for purchasing Zalo VPN';
+    $subject = $isRenewal
+        ? 'Thank you for renewing your ' . $planName . ' plan — Zalo VPN'
+        : 'Thank you for purchasing the ' . $planName . ' plan — Zalo VPN';
+    $greeting = $name !== '' ? 'Hi ' . $name . ',' : 'Hi there,';
+    $intervalLabel = $interval === 'annual' ? 'Yearly' : ($interval === 'monthly' ? 'Monthly' : '');
+
+    $rows = [['Plan', $planName . ($intervalLabel !== '' ? ' (' . $intervalLabel . ')' : '')]];
+    if ($amountPaid !== '') { $rows[] = ['Amount paid', $amountPaid]; }
+    if ($renewalDate !== '') { $rows[] = ['Renews on', $renewalDate]; }
+    if ($points > 0) { $rows[] = ['Points earned', number_format($points) . ' points (100 points = $1 off your renewal)']; }
+
+    $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+    $rowsHtml = '';
+    foreach ($rows as [$label, $value]) {
+        $rowsHtml .= '<tr><td style="padding:10px 14px;color:#a4a6ad;font-size:13px;border-bottom:1px solid #292a30;">' . $esc($label)
+            . '</td><td style="padding:10px 14px;color:#f5f5f6;font-size:14px;font-weight:700;text-align:right;border-bottom:1px solid #292a30;">' . $esc($value) . '</td></tr>';
+    }
+    $socialHtml = '';
+    foreach ($socials as $label => $url) {
+        $socialHtml .= '<a href="' . $esc($url) . '" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">' . $esc($label) . '</a>';
+    }
+
+    $html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        . '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $esc($subject) . '</title></head>'
+        . '<body style="margin:0;padding:0;background:#0b0c0f;font-family:Inter,-apple-system,\'Segoe UI\',Roboto,Arial,sans-serif;">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c0f;padding:32px 16px;"><tr><td align="center">'
+        . '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#141519;border:1px solid #292a30;border-radius:20px;overflow:hidden;">'
+        . '<tr><td style="padding:28px 32px 8px;text-align:center;">'
+        . '<img src="' . $esc($logoUrl) . '" alt="Zalo VPN" width="72" height="72" style="display:block;margin:0 auto 10px;border:0;">'
+        . '<div style="color:#f5f5f6;font-size:22px;font-weight:800;letter-spacing:-0.5px;">Zalo VPN</div>'
+        . '<div style="color:#ffb25c;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-top:4px;">Fast &middot; Private &middot; Automatic</div>'
+        . '</td></tr>'
+        . '<tr><td style="padding:16px 32px 0;text-align:center;">'
+        . '<h1 style="margin:0;color:#f5f5f6;font-size:26px;line-height:1.25;">' . $esc($headline) . '</h1>'
+        . '<p style="margin:12px 0 0;color:#a4a6ad;font-size:15px;line-height:1.6;">' . $esc($greeting) . ' your <strong style="color:#ffb25c;">' . $esc($planName) . '</strong> plan is active. '
+        . 'Zalo VPN automatically connects you to the best available server near you.</p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:22px 32px 0;">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101114;border:1px solid #292a30;border-radius:14px;">' . $rowsHtml . '</table>'
+        . '</td></tr>'
+        . '<tr><td style="padding:24px 32px 0;text-align:center;">'
+        . '<a href="' . $esc($accountUrl) . '" style="display:inline-block;padding:13px 28px;background:#ff922b;color:#241306;font-size:15px;font-weight:800;border-radius:999px;text-decoration:none;">Open my account</a>'
+        . '<p style="margin:14px 0 0;color:#a4a6ad;font-size:13px;line-height:1.6;">Questions? Email us at <a href="mailto:' . $esc($support) . '" style="color:#ffb25c;">' . $esc($support) . '</a></p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:24px 32px 30px;text-align:center;border-top:1px solid #292a30;margin-top:24px;">'
+        . '<p style="margin:0 0 8px;color:#f5f5f6;font-size:13px;font-weight:800;">Follow Zalo VPN</p>'
+        . $socialHtml
+        . '<p style="margin:16px 0 0;color:#6f7178;font-size:11px;line-height:1.6;">You are receiving this because you purchased a Zalo VPN plan.<br>&copy; Zalo VPN</p>'
+        . '</td></tr>'
+        . '</table></td></tr></table></body></html>';
+
+    $textLines = [
+        'ZALO VPN',
+        $headline,
+        '',
+        $greeting . ' your ' . $planName . ' plan is active.',
+        'Zalo VPN automatically connects you to the best available server near you.',
+        '',
+    ];
+    foreach ($rows as [$label, $value]) { $textLines[] = $label . ': ' . $value; }
+    $textLines[] = '';
+    $textLines[] = 'Open my account: ' . $accountUrl;
+    $textLines[] = 'Questions? Email us at ' . $support;
+    $textLines[] = '';
+    $textLines[] = 'Follow Zalo VPN:';
+    foreach ($socials as $label => $url) { $textLines[] = '- ' . $label . ': ' . $url; }
+    $textLines[] = '';
+    $textLines[] = 'You are receiving this because you purchased a Zalo VPN plan.';
+    $text = implode("\n", $textLines) . "\n";
+
+    return ['subject' => $subject, 'html' => $html, 'text' => $text];
+}
+
+// Send the thank-you email for a paid invoice, exactly once per invoice.
+// The sent_emails row is claimed BEFORE sending, so Stripe webhook retries
+// (or a duplicate invoice.paid event) never double-send. If mail() fails the
+// claim is released and an exception is thrown so Stripe retries the webhook.
+function send_purchase_thank_you_email(PDO $db, ?int $userId, array $invoice, $metadata): void
+{
+    global $config;
+    $invoiceId = $invoice['id'] ?? null;
+    if (!is_string($invoiceId) || $invoiceId === '') { return; }
+
+    $recipient = null;
+    $name = '';
+    if ($userId !== null) {
+        $stmt = $db->prepare('SELECT name, email FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch();
+        if ($row) { $name = (string)$row['name']; $recipient = (string)$row['email']; }
+    }
+    if (($recipient === null || $recipient === '') && is_string($invoice['customer_email'] ?? null)) {
+        $recipient = $invoice['customer_email'];
+    }
+    if (!is_string($recipient) || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+        error_log('Zalo VPN thank-you email skipped: no valid recipient for invoice ' . $invoiceId);
+        return;
+    }
+
+    $plan = is_array($metadata) ? ($metadata['zalovpn_plan'] ?? null) : null;
+    $interval = is_array($metadata) ? ($metadata['zalovpn_interval'] ?? null) : null;
+    $amountPaidCents = is_int($invoice['amount_paid'] ?? null) ? $invoice['amount_paid'] : 0;
+    $currency = strtoupper(is_string($invoice['currency'] ?? null) ? $invoice['currency'] : 'usd');
+    $periodEnd = $invoice['lines']['data'][0]['period']['end'] ?? null;
+    $email = build_thank_you_email([
+        'name' => $name,
+        'plan_name' => plan_display_name(is_string($plan) ? $plan : null),
+        'interval' => is_string($interval) ? $interval : '',
+        'amount_paid' => $amountPaidCents > 0 ? '$' . number_format($amountPaidCents / 100, 2) . ' ' . $currency : '',
+        'renewal_date' => is_int($periodEnd) ? gmdate('F j, Y', $periodEnd) : '',
+        'points_earned' => $amountPaidCents > 0 ? intdiv($amountPaidCents + 5, 10) : 0,
+        'is_renewal' => ($invoice['billing_reason'] ?? '') === 'subscription_cycle',
+        'origin' => is_string($config['app_origin'] ?? null) ? $config['app_origin'] : 'https://zalovpn.com',
+        'support_email' => mail_from_address(),
+    ]);
+
+    $sourceKey = 'thankyou:invoice:' . $invoiceId;
+    $claim = $db->prepare('INSERT IGNORE INTO sent_emails (user_id, source_key, recipient, subject, status, created_at) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())');
+    $claim->execute([$userId, $sourceKey, $recipient, $email['subject'], 'pending']);
+    if ($claim->rowCount() === 0) { return; } // already sent/claimed for this invoice
+
+    $from = mail_from_address();
+    $boundary = 'zalovpn_' . bin2hex(random_bytes(16));
+    $headers = [
+        'From: Zalo VPN <' . $from . '>',
+        'Reply-To: ' . $from,
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
+        'X-Mailer: Zalo VPN',
+    ];
+    $body = '--' . $boundary . "\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($email['text']))
+        . '--' . $boundary . "\r\n"
+        . "Content-Type: text/html; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($email['html']))
+        . '--' . $boundary . "--\r\n";
+    $subjectHeader = '=?UTF-8?B?' . base64_encode($email['subject']) . '?=';
+
+    if (!mail($recipient, $subjectHeader, $body, implode("\r\n", $headers))) {
+        $del = $db->prepare('DELETE FROM sent_emails WHERE source_key = ? AND status = ?');
+        $del->execute([$sourceKey, 'pending']);
+        throw new RuntimeException('Thank-you email could not be sent for invoice ' . $invoiceId);
+    }
+    $upd = $db->prepare("UPDATE sent_emails SET status = 'sent', sent_at = UTC_TIMESTAMP() WHERE source_key = ?");
+    $upd->execute([$sourceKey]);
 }
 
 function reserve_points_for_invoice(PDO $db, array $invoice, array $settings): void
@@ -685,6 +893,8 @@ function handle_stripe_webhook(): void
                     }
                 }
                 activate_membership($db, $userId, $metadata, $object['subscription'] ?? null, 'active', $object['lines']['data'][0]['period']['end'] ?? null);
+                // Branded thank-you email, once per paid invoice (idempotent).
+                send_purchase_thank_you_email($db, $userId, $object, $metadata);
                 break;
             case 'invoice.voided':
             case 'invoice.payment_failed':
