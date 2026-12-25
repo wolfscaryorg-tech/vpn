@@ -118,6 +118,11 @@
       .install-card strong { font-size: 12px; }
       #install-note { min-height: 15px; }
       .page-footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid #24252a; color: #777981; font-size: 10px; line-height: 1.6; text-align: center; }
+      .social-heading { margin: 18px 0 0; color: #f5f5f6; font-size: 14px; font-weight: 700; }
+      .social-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+      .social-links a { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border: 1px solid #3a3b42; border-radius: 999px; background: var(--panel); color: #f5f5f6; font-size: 13px; font-weight: 700; text-decoration: none; }
+      .social-links a:hover, .social-links a:focus-visible { border-color: var(--orange); color: var(--orange-light); }
+      .social-links svg { width: 18px; height: 18px; flex: none; }
 
       .welcome-dialog { width: min(470px, calc(100% - 28px)); max-height: min(90vh, 760px); padding: 25px; overflow-y: auto; border: 1px solid #45464c; border-radius: 20px; background: #17181c; color: #f4f4f5; box-shadow: 0 30px 110px rgb(0 0 0 / 75%); }
       .welcome-dialog::backdrop { background: rgb(0 0 0 / 76%); backdrop-filter: blur(7px); }
@@ -366,6 +371,13 @@
 
       <footer class="page-footer">
         Zalo VPN servers are launching soon and do not route traffic yet. Checkout is in Stripe test mode until live payments are enabled.
+        <p class="social-heading">Follow Zalo VPN</p>
+        <nav class="social-links" aria-label="Zalo VPN on social media">
+          <a href="https://instagram.com/zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none"/></svg>Instagram</a>
+          <a href="https://x.com/zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>X</a>
+          <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener" aria-label="Zalo VPN on Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.7c0-.9.3-1.6 1.6-1.6h1.7V4.2c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.4V14h2.7v8h3.4z"/></svg>Facebook</a>
+          <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on YouTube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.2 9.3v5.4l4.8-2.7z" fill="currentColor" stroke="none"/></svg>YouTube</a>
+        </nav>
       </footer>
     </main>
 
