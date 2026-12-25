@@ -151,6 +151,9 @@ function public_user(array $row): array
         'plan' => $row['plan'] ?? null,
         'planInterval' => $row['plan_interval'] ?? null,
         'subscriptionStatus' => $row['subscription_status'] ?? null,
+        'currentPeriodEnd' => $row['current_period_end'] ?? null,
+        'cancelAtPeriodEnd' => !empty($row['cancel_at_period_end']),
+        'canceledAt' => $row['canceled_at'] ?? null,
         'points' => isset($row['points_balance']) ? (int)$row['points_balance'] : 0,
     ];
 }
@@ -163,6 +166,7 @@ function current_user(): ?array
     }
 
     $db = database();
+    ensure_billing_schema($db);
     $tokenHash = hash('sha256', $token);
     $statement = $db->prepare(
         'SELECT users.*, account_sessions.token_hash, COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS points_balance
@@ -268,7 +272,7 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     }
     if ($status < 200 || $status >= 300 || !is_array($response)) {
         error_log('Zalo VPN Stripe sandbox request returned HTTP ' . $status . '.');
-        respond(502, ['error' => 'Stripe sandbox could not create the checkout. Check its test-price setup.']);
+        respond(502, ['error' => 'Stripe sandbox could not complete the request. Check its test-mode setup.']);
     }
     return $response;
 }
@@ -410,6 +414,8 @@ function ensure_billing_schema(PDO $db): void
         'subscription_status' => "VARCHAR(32) NULL",
         'stripe_subscription_id' => "VARCHAR(64) NULL",
         'current_period_end' => "DATETIME NULL",
+        'cancel_at_period_end' => "TINYINT(1) NOT NULL DEFAULT 0",
+        'canceled_at' => "DATETIME NULL",
     ];
     $existing = [];
     foreach ($db->query("SHOW COLUMNS FROM users")->fetchAll() as $row) {
@@ -821,13 +827,22 @@ function reverse_points_for_refund(PDO $db, array $charge): void
     }
 }
 
-function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, string $status, $periodEnd): void
+function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, string $status, $periodEnd, $cancelAtPeriodEnd = null, $canceledAt = null): void
 {
     if ($userId === null) { return; }
     $plan = is_array($metadata) ? ($metadata['zalovpn_plan'] ?? null) : null;
     $interval = is_array($metadata) ? ($metadata['zalovpn_interval'] ?? null) : null;
+    // A subscription set to cancel at period end is still active (premium)
+    // until Stripe deletes it at the end of the paid period.
     $active = in_array($status, ['active', 'trialing'], true);
-    $stmt = $db->prepare('UPDATE users SET membership = ?, plan = COALESCE(?, plan), plan_interval = COALESCE(?, plan_interval), subscription_status = ?, stripe_subscription_id = COALESCE(?, stripe_subscription_id), current_period_end = ? WHERE id = ?');
+    $stmt = $db->prepare(
+        'UPDATE users SET membership = ?, plan = COALESCE(?, plan), plan_interval = COALESCE(?, plan_interval),
+         subscription_status = ?, stripe_subscription_id = COALESCE(?, stripe_subscription_id),
+         current_period_end = COALESCE(?, current_period_end),
+         cancel_at_period_end = COALESCE(?, cancel_at_period_end),
+         canceled_at = COALESCE(?, canceled_at)
+         WHERE id = ?'
+    );
     $stmt->execute([
         $active ? 'premium' : 'free',
         is_string($plan) ? $plan : null,
@@ -835,7 +850,94 @@ function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, 
         $status,
         is_string($subscriptionId) ? $subscriptionId : null,
         is_int($periodEnd) ? gmdate('Y-m-d H:i:s', $periodEnd) : null,
+        is_bool($cancelAtPeriodEnd) ? ($cancelAtPeriodEnd ? 1 : 0) : null,
+        is_int($canceledAt) ? gmdate('Y-m-d H:i:s', $canceledAt) : null,
         $userId,
+    ]);
+}
+
+function subscription_state_payload(array $row): array
+{
+    return [
+        'plan' => $row['plan'] ?? null,
+        'planInterval' => $row['plan_interval'] ?? null,
+        'subscriptionStatus' => $row['subscription_status'] ?? null,
+        'currentPeriodEnd' => $row['current_period_end'] ?? null,
+        'cancelAtPeriodEnd' => !empty($row['cancel_at_period_end']),
+        'cancelsOn' => !empty($row['cancel_at_period_end']) ? ($row['current_period_end'] ?? null) : null,
+    ];
+}
+
+// Cancel (or undo cancellation of) the signed-in member's plan. Cancellation
+// is at period end: access and points remain until the paid period ends.
+function handle_subscription_cancellation(bool $cancel): void
+{
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in to manage your plan.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $stmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$user['id']]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        respond(401, ['error' => 'Sign in to manage your plan.']);
+    }
+    $subscriptionId = $row['stripe_subscription_id'] ?? null;
+    if (!is_string($subscriptionId) || $subscriptionId === ''
+        || in_array($row['subscription_status'] ?? '', ['canceled', 'incomplete_expired'], true)) {
+        respond(409, [
+            'error' => 'You do not have an active paid plan to cancel.',
+            'subscription' => subscription_state_payload($row),
+            'user' => current_user(),
+        ]);
+    }
+    $alreadyCancelling = !empty($row['cancel_at_period_end']);
+    if ($cancel === $alreadyCancelling) {
+        // Idempotent: already in the requested state, no Stripe call needed.
+        respond(200, [
+            'message' => $cancel
+                ? 'Your plan is already set to cancel at the end of the paid period.'
+                : 'Your plan is not set to cancel, so it will renew as normal.',
+            'subscription' => subscription_state_payload($row),
+            'user' => current_user(),
+        ]);
+    }
+    $settings = stripe_test_settings();
+    $subscription = stripe_api_request(
+        'POST',
+        'subscriptions/' . rawurlencode($subscriptionId),
+        ['cancel_at_period_end' => $cancel ? 'true' : 'false'],
+        $settings['secret_key']
+    );
+    if (($subscription['id'] ?? null) !== $subscriptionId) {
+        respond(502, ['error' => 'Stripe sandbox returned an unexpected subscription. Try again later.']);
+    }
+    $cancelAtPeriodEnd = !empty($subscription['cancel_at_period_end']);
+    $periodEnd = $subscription['current_period_end'] ?? null;
+    $status = is_string($subscription['status'] ?? null) ? $subscription['status'] : (string)($row['subscription_status'] ?? 'active');
+    $upd = $db->prepare(
+        'UPDATE users SET subscription_status = ?, cancel_at_period_end = ?,
+         current_period_end = COALESCE(?, current_period_end),
+         canceled_at = CASE WHEN ? = 1 THEN COALESCE(canceled_at, UTC_TIMESTAMP()) ELSE NULL END
+         WHERE id = ?'
+    );
+    $upd->execute([
+        $status,
+        $cancelAtPeriodEnd ? 1 : 0,
+        is_int($periodEnd) ? gmdate('Y-m-d H:i:s', $periodEnd) : null,
+        $cancelAtPeriodEnd ? 1 : 0,
+        $user['id'],
+    ]);
+    $stmt->execute([$user['id']]);
+    $fresh = $stmt->fetch() ?: $row;
+    respond(200, [
+        'message' => $cancelAtPeriodEnd
+            ? 'Your plan will cancel at the end of the paid period. You keep access and your points until then.'
+            : 'Your plan will renew as normal. Thanks for staying with Zalo VPN.',
+        'subscription' => subscription_state_payload($fresh),
+        'user' => current_user(),
     ]);
 }
 
@@ -917,7 +1019,16 @@ function handle_stripe_webhook(): void
             case 'customer.subscription.deleted':
                 $userId = user_id_for_customer($db, $object['customer'] ?? null, $object['metadata'] ?? null);
                 $status = $eventType === 'customer.subscription.deleted' ? 'canceled' : (string)($object['status'] ?? 'unknown');
-                activate_membership($db, $userId, $object['metadata'] ?? null, $object['id'] ?? null, $status, $object['current_period_end'] ?? null);
+                activate_membership(
+                    $db,
+                    $userId,
+                    $object['metadata'] ?? null,
+                    $object['id'] ?? null,
+                    $status,
+                    $object['current_period_end'] ?? null,
+                    $eventType === 'customer.subscription.deleted' ? false : (bool)($object['cancel_at_period_end'] ?? false),
+                    $object['canceled_at'] ?? ($eventType === 'customer.subscription.deleted' ? time() : null)
+                );
                 break;
         }
     } catch (Throwable $error) {
@@ -1468,6 +1579,12 @@ function handle_request(): void
         $payload = read_payload();
         if ($path === '/api/checkout/session') {
             handle_checkout_session($payload);
+        }
+        if ($path === '/api/subscription/cancel') {
+            handle_subscription_cancellation(true);
+        }
+        if ($path === '/api/subscription/resume') {
+            handle_subscription_cancellation(false);
         }
         if ($path === '/api/auth/signup') {
             handle_signup($payload);

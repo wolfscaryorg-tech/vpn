@@ -61,6 +61,34 @@ them, thank-you emails will land in spam or be rejected. No SMTP credentials
 are stored in the code; if the host requires authenticated SMTP instead of
 PHP `mail()`, switch the sender in `send_purchase_thank_you_email()` then.
 
+## Cancel your plan
+Signed-in members with an active paid plan see **Cancel your plan** on
+`account.html` (deep link: `https://zalovpn.com/account.html#cancel`, which
+scrolls to and highlights the cancel section; sign-in is required first).
+Cancelling calls `POST /api/subscription/cancel`, which sets Stripe
+`cancel_at_period_end=true` — the member keeps Premium access and their
+points until the end of the paid period, then the plan ends with no further
+charge. The account page then shows "Cancels on <date>" with a **Keep my
+plan** button (`POST /api/subscription/resume`, sets
+`cancel_at_period_end=false`). State is stored on `users`
+(`cancel_at_period_end`, `canceled_at`, `current_period_end`) and kept in
+sync by the `customer.subscription.updated` / `customer.subscription.deleted`
+webhooks. No active subscription / already-cancelled requests are handled
+gracefully (idempotent responses, no double Stripe calls).
+
+**Downloaded macOS app:** the repo only contains the compiled
+`VPN-Pro-macOS-arm64.dmg` — there is no app source (no Electron/Swift/etc.)
+to modify, and the binary must not be edited, so no Settings screen could be
+added to it from here. In the app source on Jude's computer, add a
+**Settings** screen/section containing: account/plan status, a
+**Settings → Cancel your plan** button that opens
+`https://zalovpn.com/account.html#cancel` in the browser (the app cannot
+share the website login session), or calls the same
+`POST /api/subscription/cancel` endpoint if the app gains its own signed-in
+session. Until then, cancelling from inside the downloaded app is not
+possible; the website account page (and Settings → Cancel your plan in the
+installable web app, `preview.html`) is the route.
+
 ## Google sign-in (Jude must do this in Google Cloud Console)
 1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").
 2. APIs & Services → OAuth consent screen: External, app name "Zalo VPN",

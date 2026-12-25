@@ -11,6 +11,9 @@ ALTER TABLE users ADD COLUMN plan_interval VARCHAR(16) NULL;
 ALTER TABLE users ADD COLUMN subscription_status VARCHAR(32) NULL;
 ALTER TABLE users ADD COLUMN stripe_subscription_id VARCHAR(64) NULL;
 ALTER TABLE users ADD COLUMN current_period_end DATETIME NULL;
+-- Cancel-at-period-end state, synced from Stripe subscription webhooks.
+ALTER TABLE users ADD COLUMN cancel_at_period_end TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN canceled_at DATETIME NULL;
 
 CREATE TABLE IF NOT EXISTS stripe_webhook_events (
     stripe_event_id VARCHAR(64) NOT NULL PRIMARY KEY,

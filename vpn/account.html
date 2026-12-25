@@ -64,6 +64,18 @@
       .account-facts div:last-child { border-bottom: 0; }
       .account-facts dt { color: #a4a6ad; }
       .account-facts dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+      .plan-management { margin-top: 20px; padding: 16px; border: 1px solid #303137; border-radius: 12px; background: #111114; scroll-margin-top: 24px; }
+      .plan-management.highlight { border-color: var(--orange); box-shadow: 0 0 0 3px rgb(255 146 43 / 35%); }
+      .plan-management h2 { margin: 0 0 6px; font-size: 16px; }
+      .plan-management p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+      .danger { width: 100%; min-height: 43px; margin-top: 14px; padding: 0 14px; border: 1px solid #7a3535; border-radius: 9px; background: #2a1414; color: #ff9898; font-size: 12px; font-weight: 850; cursor: pointer; }
+      .danger:hover { border-color: #ff9898; }
+      .cancel-confirm { margin-top: 14px; padding: 14px; border: 1px solid #7a5a2e; border-radius: 10px; background: #1d160d; }
+      .cancel-confirm p { color: #e6d4c3; }
+      #plan-message { min-height: 18px; margin-top: 10px; color: #c7a77e; font-size: 11px; }
+      #plan-message.error { color: #ff9898; }
+      #plan-message.success { color: #83d7a5; }
+      button:disabled { opacity: .55; cursor: default; }
       .disclaimer { margin-top: 20px; color: #85878f; font-size: 10px; line-height: 1.6; }
       [hidden] { display: none !important; }
       @media (max-width: 740px) {
@@ -129,6 +141,18 @@
           <div><dt>Plan</dt><dd id="account-plan">—</dd></div>
           <div><dt>Points</dt><dd id="account-points">0 points ($0.00 off renewal)</dd></div>
         </dl>
+        <section class="plan-management" id="cancel" aria-label="Manage your plan" hidden>
+          <h2>Your plan</h2>
+          <p id="plan-status"></p>
+          <button class="danger" id="cancel-plan" type="button">Cancel your plan</button>
+          <div class="cancel-confirm" id="cancel-confirm" hidden>
+            <p id="cancel-confirm-copy">Cancel your plan? You keep Premium access until the end of your paid period, and your points stay on your account. After that date your plan ends and you will not be charged again.</p>
+            <button class="danger" id="confirm-cancel" type="button">Yes, cancel my plan</button>
+            <button class="secondary" id="keep-plan-confirm" type="button">Keep my plan</button>
+          </div>
+          <button class="primary" id="resume-plan" type="button" hidden>Keep my plan</button>
+          <p id="plan-message" role="status" aria-live="polite"></p>
+        </section>
         <p class="privacy-note" id="admin-note" hidden>You are the super-admin. Use the user panel to review accounts and approve or remove Premium access.</p>
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
         <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
@@ -183,6 +207,7 @@
         document.querySelector("#account-plan").textContent = user.plan ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}` : "No paid plan yet";
         const pts = user.points || 0;
         document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
+        renderPlanManagement(user);
         if (user.role === "admin") {
           document.querySelector("#admin-link").href =
             location.hostname === "127.0.0.1" || location.hostname === "localhost"
@@ -192,6 +217,64 @@
           document.querySelector("#admin-link").hidden = false;
         }
       }
+
+      function formatDate(value) {
+        if (!value) return "the end of your paid period";
+        const date = new Date(String(value).replace(" ", "T") + (String(value).includes("T") ? "" : "Z"));
+        return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+      }
+
+      function renderPlanManagement(user) {
+        const section = document.querySelector("#cancel");
+        const active = user.plan && ["active", "trialing", "past_due"].includes(user.subscriptionStatus || "");
+        section.hidden = !active;
+        if (!active) return;
+        const endDate = formatDate(user.currentPeriodEnd);
+        const cancelling = Boolean(user.cancelAtPeriodEnd);
+        document.querySelector("#plan-status").textContent = cancelling
+          ? `Cancels on ${endDate}. You keep Premium access and your points until then. Changed your mind? Keep your plan below.`
+          : `Your ${user.plan} plan renews on ${endDate}. You can cancel anytime — you keep access and your points until ${endDate}.`;
+        document.querySelector("#cancel-plan").hidden = cancelling;
+        document.querySelector("#cancel-confirm").hidden = true;
+        document.querySelector("#resume-plan").hidden = !cancelling;
+        document.querySelector("#cancel-confirm-copy").textContent =
+          `Cancel your ${user.plan} plan? You keep Premium access until ${endDate}, and your points stay on your account. After ${endDate} your plan ends and you will not be charged again.`;
+        if (location.hash === "#cancel") {
+          section.classList.add("highlight");
+          section.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      async function changeCancellation(path, button) {
+        const message = document.querySelector("#plan-message");
+        button.disabled = true;
+        message.textContent = "Please wait…";
+        message.className = "";
+        try {
+          const result = await request(path, { method: "POST", body: "{}" });
+          if (result.user) enterAccount(result.user);
+          message.textContent = result.message || "Done.";
+          message.className = "success";
+        } catch (error) {
+          message.textContent = error.message;
+          message.className = "error";
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      document.querySelector("#cancel-plan").addEventListener("click", () => {
+        document.querySelector("#cancel-confirm").hidden = false;
+        document.querySelector("#cancel-plan").hidden = true;
+      });
+      document.querySelector("#keep-plan-confirm").addEventListener("click", () => {
+        document.querySelector("#cancel-confirm").hidden = true;
+        document.querySelector("#cancel-plan").hidden = false;
+      });
+      document.querySelector("#confirm-cancel").addEventListener("click", (event) =>
+        changeCancellation("/api/subscription/cancel", event.currentTarget));
+      document.querySelector("#resume-plan").addEventListener("click", (event) =>
+        changeCancellation("/api/subscription/resume", event.currentTarget));
 
       async function submitForm(form, path, body) {
         const button = form.querySelector('button[type="submit"]');

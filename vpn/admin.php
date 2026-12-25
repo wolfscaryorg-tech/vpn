@@ -183,6 +183,8 @@ function initialize_tables(PDO $connection): void
         'subscription_status' => 'VARCHAR(32) NULL',
         'stripe_subscription_id' => 'VARCHAR(64) NULL',
         'current_period_end' => 'DATETIME NULL',
+        'cancel_at_period_end' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'canceled_at' => 'DATETIME NULL',
     ] as $name => $definition) {
         if (!isset($existing[$name])) {
             $connection->exec("ALTER TABLE users ADD COLUMN $name $definition");
