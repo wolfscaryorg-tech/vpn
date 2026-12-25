@@ -50,7 +50,7 @@
       .ad-message { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
       .ad-unit { min-height: 90px; }
       .workspace { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, .85fr); gap: 18px; }
-      .connect-card, .location-card, .content-card, .plan-card, .permission-card, .install-card { border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(145deg, #17181c, #111215); }
+      .connect-card, .location-card, .content-card, .plan-card, .permission-card, .install-card, .download-card, .location-item, .faq-item { border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(145deg, #17181c, #111215); }
       .connect-card { position: relative; display: flex; min-height: 440px; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 32px; text-align: center; }
       .connect-card::before { position: absolute; top: 54px; left: 50%; width: 330px; height: 330px; border-radius: 50%; background: radial-gradient(circle, rgb(255 135 36 / 16%), transparent 68%); content: ""; transform: translateX(-50%); pointer-events: none; }
       .connect-topline, .connect-card h1, .connect-subtitle, .selected-location, .connect-control, .connection-status { position: relative; z-index: 1; }
@@ -90,7 +90,19 @@
       .primary-button:hover { background: var(--orange-light); }
       .small-print { margin: 9px 0 0; color: #8c8e95; font-size: 10px; line-height: 1.55; }
 
-      .plans-section, .settings-section, .download-section { margin-top: 38px; }
+      .plans-section, .settings-section, .download-section, .locations-section, .faq-section { margin-top: 38px; }
+      .location-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+      .location-item { padding: 18px 20px; }
+      .location-item h3 { margin: 0 0 4px; font-size: 15px; }
+      .location-item p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+      .soon-badge { display: inline-block; margin-top: 10px; padding: 4px 8px; border-radius: 999px; background: #28292e; color: #ffbc76; font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+      .faq-list { display: grid; gap: 10px; }
+      .faq-item { padding: 16px 20px; }
+      .faq-item summary { cursor: pointer; font-size: 13px; font-weight: 750; }
+      .faq-item p { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
+      .legal-links { margin-top: 14px; }
+      .legal-links a { color: #ffb25c; font-weight: 700; text-decoration: none; margin: 0 8px; }
+      .legal-links a:hover { color: var(--orange-light); }
       .download-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
       .download-card { padding: 20px; }
       .download-card h3 { margin: 0 0 4px; font-size: 15px; }
@@ -174,7 +186,7 @@
         .connect-card { min-height: 380px; padding: 24px 16px; }
         .connect-card h1 { font-size: 30px; }
         .connect-button { width: 100px; height: 100px; }
-        .lower-grid, .plan-grid, .settings-grid, .download-grid { grid-template-columns: 1fr; }
+        .lower-grid, .plan-grid, .settings-grid, .download-grid, .location-grid { grid-template-columns: 1fr; }
         .lower-grid { gap: 12px; margin-top: 12px; }
         .plans-section, .settings-section { margin-top: 30px; }
         .section-head { align-items: flex-start; flex-direction: column; gap: 4px; }
@@ -196,7 +208,9 @@
       <nav class="header-actions" aria-label="Zalo VPN navigation">
         <a class="header-link" href="#server-selection">Auto server</a>
         <a class="header-link" href="#plans">Plans</a>
+        <a class="header-link" href="#locations">Locations</a>
         <a class="header-link" href="#download">Download</a>
+        <a class="header-link" href="#faq">FAQ</a>
         <a class="header-link" href="account.html">Account</a>
         <button class="install-button" id="install" type="button" disabled>Install app</button>
       </nav>
@@ -341,6 +355,26 @@
         </div>
       </section>
 
+
+      <section class="locations-section" id="locations">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">Server locations</p>
+            <h2 class="section-heading">Six launch locations</h2>
+          </div>
+          <p class="section-copy">You don't pick a server. Press Play and Zalo VPN automatically chooses the best nearby server for you, based on distance and how full each server is — and switches you if a better one opens up.</p>
+        </div>
+        <div class="location-grid">
+          <article class="location-item"><h3>Frankfurt</h3><p>Germany</p><span class="soon-badge">Launching soon</span></article>
+          <article class="location-item"><h3>London</h3><p>United Kingdom</p><span class="soon-badge">Launching soon</span></article>
+          <article class="location-item"><h3>Tel Aviv</h3><p>Israel</p><span class="soon-badge">Launching soon</span></article>
+          <article class="location-item"><h3>New Jersey</h3><p>United States</p><span class="soon-badge">Launching soon</span></article>
+          <article class="location-item"><h3>Los Angeles</h3><p>United States</p><span class="soon-badge">Launching soon</span></article>
+          <article class="location-item"><h3>Singapore</h3><p>Singapore</p><span class="soon-badge">Launching soon</span></article>
+        </div>
+        <p class="small-print">Servers are not live yet — locations will switch on at launch. Every plan includes every location.</p>
+      </section>
+
       <section class="settings-section">
         <div class="section-head">
           <div>
@@ -432,6 +466,25 @@
         </div>
       </section>
 
+
+      <section class="faq-section" id="faq">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">FAQ</p>
+            <h2 class="section-heading">Questions, answered</h2>
+          </div>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item"><summary>How many devices can I use?</summary><p>Each person gets 1 device. Singular is for 1 person, Family Pack covers up to 6 people, and Business Pack up to 20 people — every person signs in on their own device.</p></details>
+          <details class="faq-item"><summary>Do I choose my server?</summary><p>No — Zalo VPN chooses for you. Press Play and it automatically connects you to the best nearby server based on distance and how full each server is, and switches you if a better one opens up.</p></details>
+          <details class="faq-item"><summary>What are the plans and prices?</summary><p>Singular: $4.99/month or $35.88/year. Family Pack (up to 6 people): $9.99/month or $71.88/year. Business Pack (up to 20 people): $24.99/month or $179.88/year. Every plan includes every server location.</p></details>
+          <details class="faq-item"><summary>How do points work?</summary><p>You earn 10 points for every $1 you pay. At renewal, 100 points = $1 off, applied automatically — you only pay the rest. Points expire after 12 months.</p></details>
+          <details class="faq-item"><summary>Can I cancel anytime?</summary><p>Yes. Cancel in Settings → Cancel your plan, on the website or in the app. You keep full access until the end of the time you already paid for, then it simply stops renewing. Your points stay on your account.</p></details>
+          <details class="faq-item"><summary>How do I download Zalo VPN?</summary><p>Android: download the APK from this site and install it. iPhone: open this site in Safari, tap Share, then Add to Home Screen (App Store version coming later). macOS: download the app file and drag it into Applications. Windows: installer coming soon. Full steps are in the <a href="#download" style="color:#ffb25c;font-weight:700">Download section</a> above.</p></details>
+          <details class="faq-item"><summary>How do I get support?</summary><p>Email us at <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a> and we'll help.</p></details>
+        </div>
+      </section>
+
       <section class="install-card" aria-label="Install Zalo VPN">
         <div>
           <strong>Keep Zalo VPN on your device</strong>
@@ -449,6 +502,7 @@
           <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener" aria-label="Zalo VPN on Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.7c0-.9.3-1.6 1.6-1.6h1.7V4.2c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.4V14h2.7v8h3.4z"/></svg>Facebook</a>
           <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on YouTube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.2 9.3v5.4l4.8-2.7z" fill="currentColor" stroke="none"/></svg>YouTube</a>
         </nav>
+        <p class="legal-links"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="mailto:support@zalovpn.com">support@zalovpn.com</a></p>
       </footer>
     </main>
 

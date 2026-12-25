@@ -152,3 +152,13 @@ the setup key, then member signup/Google/Facebook open up.
   Play button is still a preview and says so.
 - Rename the downloadable app files (`VPN-Pro-*.dmg/.exe`) when rebuilding
   the apps; filenames were left untouched.
+
+## Privacy Policy & Terms URLs (for stores / Meta)
+Once the site is live on zalovpn.com, use these exact URLs:
+- Privacy Policy: `https://zalovpn.com/privacy.html`
+- Terms of Service: `https://zalovpn.com/terms.html`
+
+Use them for: Google Play Console (privacy policy), Uptodown listing,
+Meta for Developers app settings (Privacy Policy URL + Terms of Service URL),
+and any other store. Pages are `vpn/privacy.html` and `vpn/terms.html`,
+linked from the site and account footers.
