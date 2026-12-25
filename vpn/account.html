@@ -76,6 +76,22 @@
       #plan-message.error { color: #ff9898; }
       #plan-message.success { color: #83d7a5; }
       button:disabled { opacity: .55; cursor: default; }
+      .settings { margin-top: 20px; padding: 16px; border: 1px solid #303137; border-radius: 12px; background: #111114; }
+      .settings h2 { margin: 0 0 4px; font-size: 16px; }
+      .settings h3 { margin: 18px 0 8px; color: #ffb25c; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+      .settings p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+      .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #26272d; font-size: 12px; }
+      .setting-row:last-child { border-bottom: 0; }
+      .setting-row small { display: block; margin-top: 2px; color: #85878f; font-size: 10px; line-height: 1.5; }
+      .soon { color: #ffb25c; font-weight: 700; }
+      .switch { position: relative; flex: none; width: 46px; height: 26px; border: 1px solid #414248; border-radius: 999px; background: #202126; cursor: pointer; }
+      .switch::after { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #a4a6ad; content: ""; transition: left .15s, background .15s; }
+      .switch[aria-checked="true"] { border-color: var(--orange); background: rgb(255 146 43 / 25%); }
+      .switch[aria-checked="true"]::after { left: 22px; background: var(--orange); }
+      .settings select { min-height: 38px; padding: 0 10px; border: 1px solid #393a40; border-radius: 9px; background: #0d0e11; color: white; font-size: 12px; }
+      .settings-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .settings-links a { padding: 9px 14px; border: 1px solid #3a3b42; border-radius: 999px; background: #15161a; font-size: 12px; font-weight: 700; }
+      .settings-links a:hover { border-color: var(--orange); color: #ffb25c; }
       .disclaimer { margin-top: 20px; color: #85878f; font-size: 10px; line-height: 1.6; }
       [hidden] { display: none !important; }
       @media (max-width: 740px) {
@@ -153,6 +169,54 @@
           <button class="primary" id="resume-plan" type="button" hidden>Keep my plan</button>
           <p id="plan-message" role="status" aria-live="polite"></p>
         </section>
+        <section class="settings" id="settings" aria-label="Settings">
+          <h2>Settings</h2>
+          <p>Your account, plan and app preferences. Preferences below are saved on this device only — VPN features marked <span class="soon">coming soon</span> do not work yet because the servers are still launching.</p>
+
+          <h3>Account</h3>
+          <div class="setting-row"><span>Email<small id="settings-email"></small></span></div>
+          <div class="setting-row"><span>Plan<small id="settings-plan"></small></span></div>
+          <div class="setting-row"><span>Renewal date<small id="settings-renewal"></small></span></div>
+          <div class="setting-row"><span>Points balance<small id="settings-points"></small></span></div>
+          <div class="setting-row"><span>Cancel your plan<small>Cancel or keep your plan in the plan section above.</small></span><a class="settings-links" href="#cancel" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Manage plan</span></a></div>
+
+          <h3>Connection preferences</h3>
+          <div class="setting-row"><span>Auto-connect on app start<small><span class="soon">Coming soon</span> — saved as a preference only.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Auto-connect on app start" data-pref="autoConnect"></button></div>
+          <div class="setting-row"><span>Kill switch<small><span class="soon">Coming soon</span> — saved as a preference only; it does not block traffic yet.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Kill switch" data-pref="killSwitch"></button></div>
+          <div class="setting-row"><span>Launch at login<small><span class="soon">Coming soon</span> — saved as a preference only.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Launch at login" data-pref="launchAtLogin"></button></div>
+          <div class="setting-row"><span>Notifications<small>Saved as a preference only; no push service yet.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Notifications" data-pref="notifications"></button></div>
+          <div class="setting-row"><span>Protocol<small><span class="soon">Coming soon</span> — preference only until the app/servers launch.</small></span>
+            <select id="pref-protocol" aria-label="Protocol"><option value="wireguard">WireGuard</option><option value="openvpn">OpenVPN</option></select></div>
+          <div class="setting-row"><span>Server location<small>Servers launching soon — Auto picks the best nearby server.</small></span>
+            <select id="pref-location" aria-label="Server location">
+              <option value="auto">Auto (best)</option>
+              <option value="frankfurt">Frankfurt, Germany</option>
+              <option value="london">London, United Kingdom</option>
+              <option value="tel-aviv">Tel Aviv, Israel</option>
+              <option value="new-jersey">New Jersey, United States</option>
+              <option value="los-angeles">Los Angeles, United States</option>
+              <option value="singapore">Singapore</option>
+            </select></div>
+          <p id="pref-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
+
+          <h3>Support</h3>
+          <p>Email us at <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a></p>
+
+          <h3>Follow Zalo VPN</h3>
+          <nav class="settings-links" aria-label="Zalo VPN on social media">
+            <a href="https://instagram.com/zalovpn" target="_blank" rel="noopener">Instagram</a>
+            <a href="https://x.com/zalovpn" target="_blank" rel="noopener">X</a>
+            <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener">Facebook</a>
+            <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener">YouTube</a>
+          </nav>
+
+          <h3>About</h3>
+          <div class="setting-row"><span>App version<small>Zalo VPN web app — preview</small></span></div>
+          <div class="setting-row"><span>Check for updates<small>Updates arrive with the website; reload to get the latest.</small></span><button class="secondary" id="check-updates" type="button" style="width:auto;margin:0">Check for updates</button></div>
+          <p id="update-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
+
+          <button class="secondary" id="settings-logout" type="button">Sign out</button>
+        </section>
         <p class="privacy-note" id="admin-note" hidden>You are the super-admin. Use the user panel to review accounts and approve or remove Premium access.</p>
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
         <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
@@ -208,6 +272,7 @@
         const pts = user.points || 0;
         document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
         renderPlanManagement(user);
+        renderSettings(user);
         if (user.role === "admin") {
           document.querySelector("#admin-link").href =
             location.hostname === "127.0.0.1" || location.hostname === "localhost"
@@ -275,6 +340,45 @@
         changeCancellation("/api/subscription/cancel", event.currentTarget));
       document.querySelector("#resume-plan").addEventListener("click", (event) =>
         changeCancellation("/api/subscription/resume", event.currentTarget));
+
+      const PREF_KEY = "zalovpn-settings-preferences";
+      function loadPreferences() {
+        try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch { return {}; }
+      }
+      function savePreference(name, value) {
+        const prefs = loadPreferences();
+        prefs[name] = value;
+        try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {}
+        document.querySelector("#pref-message").textContent = "Preference saved on this device.";
+      }
+      function renderSettings(user) {
+        document.querySelector("#settings-email").textContent = user.email;
+        document.querySelector("#settings-plan").textContent = user.plan
+          ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}${user.cancelAtPeriodEnd ? ", cancels at period end" : ""}`
+          : "No paid plan yet";
+        document.querySelector("#settings-renewal").textContent = user.currentPeriodEnd ? formatDate(user.currentPeriodEnd) : "—";
+        const pts = user.points || 0;
+        document.querySelector("#settings-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
+        const prefs = loadPreferences();
+        document.querySelectorAll("[data-pref]").forEach((toggle) => {
+          toggle.setAttribute("aria-checked", String(Boolean(prefs[toggle.dataset.pref])));
+        });
+        if (prefs.protocol) document.querySelector("#pref-protocol").value = prefs.protocol;
+        if (prefs.location) document.querySelector("#pref-location").value = prefs.location;
+      }
+      document.querySelectorAll("[data-pref]").forEach((toggle) => {
+        toggle.addEventListener("click", () => {
+          const next = toggle.getAttribute("aria-checked") !== "true";
+          toggle.setAttribute("aria-checked", String(next));
+          savePreference(toggle.dataset.pref, next);
+        });
+      });
+      document.querySelector("#pref-protocol").addEventListener("change", (e) => savePreference("protocol", e.target.value));
+      document.querySelector("#pref-location").addEventListener("change", (e) => savePreference("location", e.target.value));
+      document.querySelector("#check-updates").addEventListener("click", () => {
+        document.querySelector("#update-message").textContent = "You are on the latest web version. Reload the page anytime to refresh.";
+      });
+      document.querySelector("#settings-logout").addEventListener("click", () => document.querySelector("#logout").click());
 
       async function submitForm(form, path, body) {
         const button = form.querySelector('button[type="submit"]');

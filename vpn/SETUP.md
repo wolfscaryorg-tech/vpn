@@ -80,8 +80,18 @@ gracefully (idempotent responses, no double Stripe calls).
 `VPN-Pro-macOS-arm64.dmg` — there is no app source (no Electron/Swift/etc.)
 to modify, and the binary must not be edited, so no Settings screen could be
 added to it from here. In the app source on Jude's computer, add a
-**Settings** screen/section containing: account/plan status, a
-**Settings → Cancel your plan** button that opens
+**Settings** screen/section containing: Account (email, plan name, renewal
+date, points balance), **Settings → Cancel your plan / Keep my plan**,
+Auto-connect on app start, Kill switch, Launch at login, Notifications
+(toggles), Protocol (WireGuard/OpenVPN), Server location (Auto best / manual
+list: Frankfurt, London, Tel Aviv, New Jersey, Los Angeles, Singapore),
+Support (support@zalovpn.com), Follow Zalo VPN social links
+(Instagram/X/Facebook/YouTube @zalovpn), App version / Check for updates, and
+Sign out. Toggles that cannot work until the servers/app wiring exist must be
+stored as preferences only and marked "coming soon" — never fake VPN
+functionality. The website account page (`account.html#settings`) already
+implements this Settings list with device-local preferences. The app's
+Cancel your plan button opens
 `https://zalovpn.com/account.html#cancel` in the browser (the app cannot
 share the website login session), or calls the same
 `POST /api/subscription/cancel` endpoint if the app gains its own signed-in
