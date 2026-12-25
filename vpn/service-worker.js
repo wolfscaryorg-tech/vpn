@@ -1,4 +1,4 @@
-const CACHE_NAME = "vpnpro-v1.8.0";
+const CACHE_NAME = "zalovpn-v2.0.0";
 const APP_ASSETS = [
   "/preview.html",
   "/manifest.webmanifest",

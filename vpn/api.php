@@ -5,15 +5,39 @@ declare(strict_types=1);
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0');
 
-$configPath = dirname(__DIR__) . '/vpnpro-config.php';
+$configPath = dirname(__DIR__) . '/zalovpn-config.php';
 if (!is_file($configPath)) {
+    $configPath = dirname(__DIR__) . '/vpnpro-config.php'; // legacy name
+}
+$config = is_file($configPath) ? require $configPath : [];
+if (!is_array($config)) { $config = []; }
+// Environment variables override the config file. Secrets live ONLY in env/config
+// outside the web root and are never committed to Git.
+$envMap = [
+    'STRIPE_PUBLISHABLE_KEY' => ['stripe', 'publishable_key'],
+    'STRIPE_SECRET_KEY' => ['stripe', 'secret_key'],
+    'STRIPE_WEBHOOK_SECRET' => ['stripe', 'webhook_secret'],
+    'GOOGLE_CLIENT_ID' => ['google', 'client_id'],
+    'GOOGLE_CLIENT_SECRET' => ['google', 'client_secret'],
+    'FACEBOOK_APP_ID' => ['facebook', 'app_id'],
+    'FACEBOOK_APP_SECRET' => ['facebook', 'app_secret'],
+    'FACEBOOK_REDIRECT_URI' => ['facebook', 'redirect_uri'],
+    'GOOGLE_REDIRECT_URI' => ['google', 'redirect_uri'],
+    'APP_ORIGIN' => ['app_origin', null],
+];
+foreach ($envMap as $envName => $target) {
+    $value = getenv($envName);
+    if (is_string($value) && $value !== '') {
+        if ($target[1] === null) { $config[$target[0]] = $value; }
+        else { $config[$target[0]][$target[1]] = $value; }
+    }
+}
+if (empty($config['database'])) {
     http_response_code(503);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'The account service has not been configured.']);
     exit;
 }
-
-$config = require $configPath;
 
 function respond(int $status, array $payload): void
 {
@@ -49,7 +73,7 @@ function database(): PDO
         ]);
         $connection->exec("SET time_zone = '+00:00'");
     } catch (Throwable $error) {
-        error_log('VPN Pro database connection failed: ' . $error->getMessage());
+        error_log('Zalo VPN database connection failed: ' . $error->getMessage());
         respond(503, ['error' => 'The account database is unavailable. Check the hosting configuration.']);
     }
     return $connection;
@@ -123,12 +147,16 @@ function public_user(array $row): array
         'role' => $row['role'],
         'createdAt' => $row['created_at'],
         'lastLoginAt' => $row['last_login_at'],
+        'plan' => $row['plan'] ?? null,
+        'planInterval' => $row['plan_interval'] ?? null,
+        'subscriptionStatus' => $row['subscription_status'] ?? null,
+        'points' => isset($row['points_balance']) ? (int)$row['points_balance'] : 0,
     ];
 }
 
 function current_user(): ?array
 {
-    $token = $_COOKIE['vpnpro_session'] ?? '';
+    $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
         return null;
     }
@@ -136,7 +164,7 @@ function current_user(): ?array
     $db = database();
     $tokenHash = hash('sha256', $token);
     $statement = $db->prepare(
-        'SELECT users.*, account_sessions.token_hash
+        'SELECT users.*, account_sessions.token_hash, COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS points_balance
          FROM account_sessions JOIN users ON users.id = account_sessions.user_id
          WHERE account_sessions.token_hash = ? AND account_sessions.expires_at > UTC_TIMESTAMP()
            AND users.disabled = 0'
@@ -184,11 +212,12 @@ function stripe_test_settings(): array
     $settings = $config['stripe'] ?? [];
     $secretKey = $settings['secret_key'] ?? '';
     $webhookSecret = $settings['webhook_secret'] ?? '';
+    $publishableKey = $settings['publishable_key'] ?? '';
     if (!is_string($secretKey) || !preg_match('/^sk_test_[A-Za-z0-9_]+$/D', $secretKey)
         || !is_string($webhookSecret) || !preg_match('/^whsec_[A-Za-z0-9_]+$/D', $webhookSecret)) {
         respond(503, ['error' => 'Sandbox checkout is not configured. Live Stripe keys are not accepted.']);
     }
-    return ['secret_key' => $secretKey, 'webhook_secret' => $webhookSecret];
+    return ['secret_key' => $secretKey, 'webhook_secret' => $webhookSecret, 'publishable_key' => is_string($publishableKey) ? $publishableKey : ''];
 }
 
 function stripe_api_request(string $method, string $endpoint, array $parameters, string $secretKey): array
@@ -224,7 +253,7 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     $rawResponse = curl_exec($handle);
     $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
     if ($rawResponse === false) {
-        error_log('VPN Pro Stripe sandbox request failed: ' . curl_error($handle));
+        error_log('Zalo VPN Stripe sandbox request failed: ' . curl_error($handle));
         curl_close($handle);
         respond(502, ['error' => 'Stripe sandbox could not be reached. Try again later.']);
     }
@@ -233,14 +262,41 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     try {
         $response = json_decode($rawResponse, true, 32, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
-        error_log('VPN Pro Stripe sandbox returned invalid JSON.');
+        error_log('Zalo VPN Stripe sandbox returned invalid JSON.');
         respond(502, ['error' => 'Stripe sandbox returned an invalid response.']);
     }
     if ($status < 200 || $status >= 300 || !is_array($response)) {
-        error_log('VPN Pro Stripe sandbox request returned HTTP ' . $status . '.');
+        error_log('Zalo VPN Stripe sandbox request returned HTTP ' . $status . '.');
         respond(502, ['error' => 'Stripe sandbox could not create the checkout. Check its test-price setup.']);
     }
     return $response;
+}
+
+function plan_catalog(): array
+{
+    global $config;
+    // Stripe TEST-mode price IDs (renamed Zalo VPN test account). Override in
+    // config['stripe']['prices'] after live onboarding recreates live prices.
+    $defaults = [
+        'singular' => ['seats' => 1,  'monthly' => ['price_id' => 'price_1UmzFdJCXyGBVCJtgr9xJGAF', 'amount' => 499,  'interval' => 'month'],
+                                       'annual'  => ['price_id' => 'price_1UmzFkJCXyGBVCJtNUIy6nut', 'amount' => 3588, 'interval' => 'year']],
+        'family'   => ['seats' => 6,  'monthly' => ['price_id' => 'price_1UmzFyJCXyGBVCJtrMIuU4n0', 'amount' => 999,  'interval' => 'month'],
+                                       'annual'  => ['price_id' => 'price_1UmzG6JCXyGBVCJt4XBkrGjS', 'amount' => 7188, 'interval' => 'year']],
+        'business' => ['seats' => 20, 'monthly' => ['price_id' => 'price_1UmzGJJCXyGBVCJt4vGKlLTu', 'amount' => 2499, 'interval' => 'month'],
+                                       'annual'  => ['price_id' => 'price_1UmzGQJCXyGBVCJtPVHKUKMX', 'amount' => 17988,'interval' => 'year']],
+    ];
+    $override = $config['stripe']['prices'] ?? null;
+    if (is_array($override)) {
+        foreach ($override as $plan => $intervals) {
+            if (!isset($defaults[$plan]) || !is_array($intervals)) { continue; }
+            foreach ($intervals as $interval => $priceId) {
+                if (isset($defaults[$plan][$interval]) && is_string($priceId) && $priceId !== '') {
+                    $defaults[$plan][$interval]['price_id'] = $priceId;
+                }
+            }
+        }
+    }
+    return $defaults;
 }
 
 function handle_checkout_session(array $payload): void
@@ -249,77 +305,64 @@ function handle_checkout_session(array $payload): void
     $user = require_signed_in_member();
     $plan = $payload['plan'] ?? null;
     $interval = $payload['interval'] ?? null;
-    $expectedPrices = [
-        'individual' => [
-            'monthly' => ['lookup_key' => 'vpnpro_individual_monthly', 'amount' => 298, 'interval' => 'month'],
-            'annual' => ['lookup_key' => 'vpnpro_individual_annual', 'amount' => 3218, 'interval' => 'year'],
-        ],
-        'family' => [
-            'monthly' => ['lookup_key' => 'vpnpro_family_monthly', 'amount' => 1499, 'interval' => 'month'],
-            'annual' => ['lookup_key' => 'vpnpro_family_annual', 'amount' => 16189, 'interval' => 'year'],
-        ],
-        'business' => [
-            'monthly' => ['lookup_key' => 'vpnpro_business_monthly', 'amount' => 3000, 'interval' => 'month'],
-            'annual' => ['lookup_key' => 'vpnpro_business_annual', 'amount' => 32400, 'interval' => 'year'],
-        ],
-    ];
-    if (!is_string($plan) || !is_string($interval)
-        || !isset($expectedPrices[$plan][$interval])) {
+    $catalog = plan_catalog();
+    if (!is_string($plan) || !is_string($interval) || !isset($catalog[$plan][$interval])) {
         respond(400, ['error' => 'Choose a valid plan and billing interval.']);
     }
-
     $settings = stripe_test_settings();
-    $priceSettings = $expectedPrices[$plan][$interval];
-    $prices = stripe_api_request('GET', 'prices', [
-        'lookup_keys[0]' => $priceSettings['lookup_key'],
-        'active' => 'true',
-        'limit' => 2,
-    ], $settings['secret_key']);
-    $priceList = $prices['data'] ?? null;
-    $price = is_array($priceList) ? ($priceList[0] ?? null) : null;
-    $recurring = is_array($price) ? ($price['recurring'] ?? null) : null;
-    if (!is_array($priceList) || count($priceList) !== 1
-        || !is_array($price)
-        || ($price['active'] ?? false) !== true
-        || ($price['currency'] ?? '') !== 'usd'
-        || ($price['unit_amount'] ?? null) !== $priceSettings['amount']
-        || !is_array($recurring)
-        || ($recurring['interval'] ?? '') !== $priceSettings['interval']
-        || ($recurring['interval_count'] ?? 1) !== 1
-        || !is_string($price['id'] ?? null)) {
-        respond(503, ['error' => 'The matching active USD recurring test price is missing or has the wrong amount.']);
+    if (!preg_match('/^pk_test_[A-Za-z0-9_]+$/D', $settings['publishable_key'])) {
+        respond(503, ['error' => 'Stripe test publishable key is not configured (STRIPE_PUBLISHABLE_KEY).']);
     }
-
     $origin = $config['app_origin'] ?? '';
     if (!is_string($origin) || !preg_match('~^https://[^/]+$~D', $origin)) {
         respond(503, ['error' => 'The website HTTPS origin is not configured.']);
     }
+    ensure_billing_schema(database());
+    // Reuse the user's Stripe customer so renewals/points map to one customer.
+    $db = database();
+    $find = $db->prepare('SELECT stripe_customer_id FROM users WHERE id = ?');
+    $find->execute([$user['id']]);
+    $customerId = $find->fetchColumn();
+    if (!is_string($customerId) || $customerId === '') {
+        $customer = stripe_api_request('POST', 'customers', [
+            'email' => $user['email'],
+            'name' => $user['name'],
+            'metadata[zalovpn_user_id]' => (string)$user['id'],
+        ], $settings['secret_key']);
+        $customerId = is_string($customer['id'] ?? null) ? $customer['id'] : '';
+        if ($customerId === '') {
+            respond(502, ['error' => 'Stripe could not create the customer.']);
+        }
+        $save = $db->prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ?');
+        $save->execute([$customerId, $user['id']]);
+    }
     $metadata = [
-        'vpnpro_user_id' => (string)$user['id'],
-        'vpnpro_plan' => $plan,
-        'vpnpro_interval' => $interval,
-        'vpnpro_environment' => 'sandbox',
+        'zalovpn_user_id' => (string)$user['id'],
+        'zalovpn_plan' => $plan,
+        'zalovpn_interval' => $interval,
+        'zalovpn_environment' => 'test',
     ];
+    // Embedded Checkout: card is entered on zalovpn.com (Stripe-hosted iframe),
+    // never redirected to checkout.stripe.com and never touches our server.
     $parameters = [
+        'ui_mode' => 'embedded',
         'mode' => 'subscription',
-        'line_items[0][price]' => $price['id'],
+        'line_items[0][price]' => $catalog[$plan][$interval]['price_id'],
         'line_items[0][quantity]' => '1',
         'client_reference_id' => (string)$user['id'],
-        'customer_email' => $user['email'],
-        'success_url' => $origin . '/demo.html?checkout=returned',
-        'cancel_url' => $origin . '/demo.html?checkout=cancelled',
+        'customer' => $customerId,
+        'return_url' => $origin . '/account.html?checkout=returned&session_id={CHECKOUT_SESSION_ID}',
     ];
     foreach ($metadata as $key => $value) {
         $parameters['metadata[' . $key . ']'] = $value;
         $parameters['subscription_data[metadata][' . $key . ']'] = $value;
     }
     $session = stripe_api_request('POST', 'checkout/sessions', $parameters, $settings['secret_key']);
-    $checkoutUrl = $session['url'] ?? null;
-    if (!is_string($checkoutUrl) || strpos($checkoutUrl, 'https://checkout.stripe.com/') !== 0) {
-        error_log('VPN Pro Stripe sandbox returned a missing or unexpected Checkout URL.');
-        respond(502, ['error' => 'Stripe sandbox did not return a valid hosted checkout link.']);
+    $clientSecret = $session['client_secret'] ?? null;
+    if (!is_string($clientSecret) || $clientSecret === '') {
+        respond(502, ['error' => 'Stripe did not return an embedded checkout session.']);
     }
-    respond(200, ['url' => $checkoutUrl]);
+    respond(200, ['clientSecret' => $clientSecret, 'publishableKey' => $settings['publishable_key']]);
 }
 
 function valid_stripe_signature(string $payload, string $signatureHeader, string $secret): bool
@@ -352,6 +395,242 @@ function valid_stripe_signature(string $payload, string $signatureHeader, string
     return false;
 }
 
+function ensure_billing_schema(PDO $db): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    $columns = [
+        'stripe_customer_id' => "VARCHAR(64) NULL",
+        'google_sub' => "VARCHAR(64) NULL",
+        'facebook_id' => "VARCHAR(64) NULL",
+        'plan' => "VARCHAR(32) NULL",
+        'plan_interval' => "VARCHAR(16) NULL",
+        'subscription_status' => "VARCHAR(32) NULL",
+        'stripe_subscription_id' => "VARCHAR(64) NULL",
+        'current_period_end' => "DATETIME NULL",
+    ];
+    $existing = [];
+    foreach ($db->query("SHOW COLUMNS FROM users")->fetchAll() as $row) {
+        $existing[$row['Field']] = true;
+    }
+    foreach ($columns as $name => $definition) {
+        if (!isset($existing[$name])) {
+            $db->exec("ALTER TABLE users ADD COLUMN $name $definition");
+        }
+    }
+    $db->exec("CREATE TABLE IF NOT EXISTS stripe_webhook_events (
+        stripe_event_id VARCHAR(64) NOT NULL PRIMARY KEY,
+        event_type VARCHAR(100) NOT NULL,
+        received_at DATETIME NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS points_lots (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        source_key VARCHAR(128) NOT NULL,
+        original_points INT NOT NULL,
+        remaining_points INT NOT NULL,
+        expires_at DATETIME NOT NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY points_lots_source (source_key),
+        KEY points_lots_user (user_id, expires_at),
+        CONSTRAINT points_lots_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS points_ledger (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        delta_points INT NOT NULL,
+        reason VARCHAR(64) NOT NULL,
+        source_key VARCHAR(128) NOT NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY points_ledger_source (source_key),
+        KEY points_ledger_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS points_reservations (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        stripe_invoice_id VARCHAR(64) NOT NULL,
+        points INT NOT NULL,
+        coupon_id VARCHAR(64) NULL,
+        status ENUM('reserved','spent','released') NOT NULL DEFAULT 'reserved',
+        allocations JSON NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY points_reservations_invoice (stripe_invoice_id),
+        KEY points_reservations_user (user_id, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function points_balance(PDO $db, int $userId): int
+{
+    $stmt = $db->prepare('SELECT COALESCE(SUM(remaining_points),0) FROM points_lots WHERE user_id = ? AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()');
+    $stmt->execute([$userId]);
+    return (int)$stmt->fetchColumn();
+}
+
+function user_id_for_customer(PDO $db, $customerId, $metadata): ?int
+{
+    if (is_array($metadata) && isset($metadata['zalovpn_user_id']) && ctype_digit((string)$metadata['zalovpn_user_id'])) {
+        return (int)$metadata['zalovpn_user_id'];
+    }
+    if (is_string($customerId) && $customerId !== '') {
+        $stmt = $db->prepare('SELECT id FROM users WHERE stripe_customer_id = ? LIMIT 1');
+        $stmt->execute([$customerId]);
+        $id = $stmt->fetchColumn();
+        if ($id !== false) { return (int)$id; }
+    }
+    return null;
+}
+
+function earn_points(PDO $db, int $userId, int $amountPaidCents, string $sourceKey): void
+{
+    // 10 points per $1 paid; 100 points = $1 off. $4.99 -> 50, $35.88 -> 359.
+    $points = intdiv($amountPaidCents + 5, 10);
+    if ($points <= 0) { return; }
+    $db->beginTransaction();
+    try {
+        $lot = $db->prepare('INSERT IGNORE INTO points_lots (user_id, source_key, original_points, remaining_points, expires_at, created_at) VALUES (?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 12 MONTH), UTC_TIMESTAMP())');
+        $lot->execute([$userId, $sourceKey, $points, $points]);
+        if ($lot->rowCount() > 0) {
+            $ledger = $db->prepare('INSERT IGNORE INTO points_ledger (user_id, delta_points, reason, source_key, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())');
+            $ledger->execute([$userId, $points, 'earn', $sourceKey]);
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $e;
+    }
+}
+
+function reserve_points_for_invoice(PDO $db, array $invoice, array $settings): void
+{
+    $invoiceId = $invoice['id'] ?? null;
+    $amountDue = $invoice['amount_due'] ?? null;
+    if (!is_string($invoiceId) || !is_int($amountDue) || $amountDue <= 0) { return; }
+    if (($invoice['billing_reason'] ?? '') !== 'subscription_cycle') { return; } // renewals only
+    if (($invoice['status'] ?? '') !== 'draft') { return; }
+    $userId = user_id_for_customer($db, $invoice['customer'] ?? null, $invoice['subscription_details']['metadata'] ?? ($invoice['metadata'] ?? null));
+    if ($userId === null) { return; }
+    $check = $db->prepare('SELECT id FROM points_reservations WHERE stripe_invoice_id = ?');
+    $check->execute([$invoiceId]);
+    if ($check->fetch()) { return; } // idempotent
+    $balance = points_balance($db, $userId);
+    $use = min($balance, $amountDue); // 1 point = 1 cent
+    if ($use <= 0) { return; }
+    // Reserve oldest lots first.
+    $db->beginTransaction();
+    try {
+        $lots = $db->prepare('SELECT id, remaining_points FROM points_lots WHERE user_id = ? AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP() ORDER BY expires_at ASC, id ASC FOR UPDATE');
+        $lots->execute([$userId]);
+        $allocations = [];
+        $left = $use;
+        foreach ($lots->fetchAll() as $lot) {
+            if ($left <= 0) { break; }
+            $take = min($left, (int)$lot['remaining_points']);
+            $upd = $db->prepare('UPDATE points_lots SET remaining_points = remaining_points - ? WHERE id = ?');
+            $upd->execute([$take, $lot['id']]);
+            $allocations[] = ['lot_id' => (int)$lot['id'], 'points' => $take];
+            $left -= $take;
+        }
+        $use -= $left;
+        if ($use <= 0) { $db->rollBack(); return; }
+        $res = $db->prepare('INSERT INTO points_reservations (user_id, stripe_invoice_id, points, status, allocations, created_at) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())');
+        $res->execute([$userId, $invoiceId, $use, 'reserved', json_encode($allocations)]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $e;
+    }
+    // Attach a one-time coupon so Stripe charges only the remainder.
+    $coupon = stripe_api_request('POST', 'coupons', [
+        'amount_off' => (string)$use,
+        'currency' => 'usd',
+        'duration' => 'once',
+        'max_redemptions' => '1',
+        'name' => 'Zalo VPN points',
+        'metadata[zalovpn_invoice_id]' => $invoiceId,
+    ], $settings['secret_key']);
+    $couponId = is_string($coupon['id'] ?? null) ? $coupon['id'] : null;
+    if ($couponId !== null) {
+        stripe_api_request('POST', 'invoices/' . $invoiceId, [
+            'discounts[0][coupon]' => $couponId,
+        ], $settings['secret_key']);
+        $upd = $db->prepare('UPDATE points_reservations SET coupon_id = ? WHERE stripe_invoice_id = ?');
+        $upd->execute([$couponId, $invoiceId]);
+    }
+}
+
+function finalize_or_release_reservation(PDO $db, string $invoiceId, bool $spent): void
+{
+    $stmt = $db->prepare('SELECT * FROM points_reservations WHERE stripe_invoice_id = ? AND status = ? FOR UPDATE');
+    $db->beginTransaction();
+    try {
+        $stmt->execute([$invoiceId, 'reserved']);
+        $res = $stmt->fetch();
+        if (!$res) { $db->commit(); return; }
+        if ($spent) {
+            $ledger = $db->prepare('INSERT IGNORE INTO points_ledger (user_id, delta_points, reason, source_key, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())');
+            $ledger->execute([(int)$res['user_id'], -(int)$res['points'], 'redeem', 'redeem:' . $invoiceId]);
+            $upd = $db->prepare("UPDATE points_reservations SET status = 'spent' WHERE id = ?");
+            $upd->execute([$res['id']]);
+        } else {
+            foreach ((array)json_decode((string)$res['allocations'], true) as $alloc) {
+                $back = $db->prepare('UPDATE points_lots SET remaining_points = remaining_points + ? WHERE id = ?');
+                $back->execute([(int)$alloc['points'], (int)$alloc['lot_id']]);
+            }
+            $upd = $db->prepare("UPDATE points_reservations SET status = 'released' WHERE id = ?");
+            $upd->execute([$res['id']]);
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $e;
+    }
+}
+
+function reverse_points_for_refund(PDO $db, array $charge): void
+{
+    $invoiceId = $charge['invoice'] ?? null;
+    $amountRefunded = $charge['amount_refunded'] ?? null;
+    if (!is_string($invoiceId) || !is_int($amountRefunded) || $amountRefunded <= 0) { return; }
+    $sourceKey = 'earn:invoice:' . $invoiceId;
+    $stmt = $db->prepare('SELECT * FROM points_lots WHERE source_key = ? FOR UPDATE');
+    $db->beginTransaction();
+    try {
+        $stmt->execute([$sourceKey]);
+        $lot = $stmt->fetch();
+        if (!$lot) { $db->commit(); return; }
+        $remove = min((int)$lot['remaining_points'], intdiv($amountRefunded + 5, 10));
+        if ($remove > 0) {
+            $upd = $db->prepare('UPDATE points_lots SET remaining_points = remaining_points - ? WHERE id = ?');
+            $upd->execute([$remove, $lot['id']]);
+            $ledger = $db->prepare('INSERT IGNORE INTO points_ledger (user_id, delta_points, reason, source_key, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())');
+            $ledger->execute([(int)$lot['user_id'], -$remove, 'refund', 'refund:' . ($charge['id'] ?? $invoiceId)]);
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $e;
+    }
+}
+
+function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, string $status, $periodEnd): void
+{
+    if ($userId === null) { return; }
+    $plan = is_array($metadata) ? ($metadata['zalovpn_plan'] ?? null) : null;
+    $interval = is_array($metadata) ? ($metadata['zalovpn_interval'] ?? null) : null;
+    $active = in_array($status, ['active', 'trialing'], true);
+    $stmt = $db->prepare('UPDATE users SET membership = ?, plan = COALESCE(?, plan), plan_interval = COALESCE(?, plan_interval), subscription_status = ?, stripe_subscription_id = COALESCE(?, stripe_subscription_id), current_period_end = ? WHERE id = ?');
+    $stmt->execute([
+        $active ? 'premium' : 'free',
+        is_string($plan) ? $plan : null,
+        is_string($interval) ? $interval : null,
+        $status,
+        is_string($subscriptionId) ? $subscriptionId : null,
+        is_int($periodEnd) ? gmdate('Y-m-d H:i:s', $periodEnd) : null,
+        $userId,
+    ]);
+}
+
 function handle_stripe_webhook(): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -379,12 +658,66 @@ function handle_stripe_webhook(): void
         || !is_string($eventType) || strlen($eventType) > 100) {
         respond(400, ['error' => 'Stripe webhook event is malformed.']);
     }
-    $statement = database()->prepare(
+    $db = database();
+    ensure_billing_schema($db);
+    $statement = $db->prepare(
         'INSERT IGNORE INTO stripe_webhook_events (stripe_event_id, event_type, received_at)
          VALUES (?, ?, UTC_TIMESTAMP())'
     );
     $statement->execute([$eventId, $eventType]);
-    respond(200, ['received' => true, 'duplicate' => $statement->rowCount() === 0]);
+    if ($statement->rowCount() === 0) {
+        respond(200, ['received' => true, 'duplicate' => true]);
+    }
+    $object = $event['data']['object'] ?? [];
+    if (!is_array($object)) { $object = []; }
+    try {
+        switch ($eventType) {
+            case 'invoice.created':
+                reserve_points_for_invoice($db, $object, $settings);
+                break;
+            case 'invoice.paid':
+                $metadata = $object['subscription_details']['metadata'] ?? ($object['metadata'] ?? null);
+                $userId = user_id_for_customer($db, $object['customer'] ?? null, $metadata);
+                if (is_string($object['id'] ?? null)) {
+                    finalize_or_release_reservation($db, $object['id'], true);
+                    if ($userId !== null && is_int($object['amount_paid'] ?? null)) {
+                        earn_points($db, $userId, $object['amount_paid'], 'earn:invoice:' . $object['id']);
+                    }
+                }
+                activate_membership($db, $userId, $metadata, $object['subscription'] ?? null, 'active', $object['lines']['data'][0]['period']['end'] ?? null);
+                break;
+            case 'invoice.voided':
+            case 'invoice.payment_failed':
+                if (is_string($object['id'] ?? null)) {
+                    finalize_or_release_reservation($db, $object['id'], false);
+                }
+                break;
+            case 'charge.refunded':
+                reverse_points_for_refund($db, $object);
+                break;
+            case 'checkout.session.completed':
+                $userId = user_id_for_customer($db, $object['customer'] ?? null, $object['metadata'] ?? null);
+                if ($userId !== null && is_string($object['customer'] ?? null)) {
+                    $upd = $db->prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ?');
+                    $upd->execute([$object['customer'], $userId]);
+                }
+                // Membership activates on invoice.paid, not here.
+                break;
+            case 'customer.subscription.updated':
+            case 'customer.subscription.deleted':
+                $userId = user_id_for_customer($db, $object['customer'] ?? null, $object['metadata'] ?? null);
+                $status = $eventType === 'customer.subscription.deleted' ? 'canceled' : (string)($object['status'] ?? 'unknown');
+                activate_membership($db, $userId, $object['metadata'] ?? null, $object['id'] ?? null, $status, $object['current_period_end'] ?? null);
+                break;
+        }
+    } catch (Throwable $error) {
+        error_log('Zalo VPN Stripe webhook processing failed: ' . $error->getMessage());
+        // Delete the dedupe row so Stripe's retry can reprocess.
+        $del = $db->prepare('DELETE FROM stripe_webhook_events WHERE stripe_event_id = ?');
+        $del->execute([$eventId]);
+        respond(500, ['error' => 'Webhook processing failed.']);
+    }
+    respond(200, ['received' => true, 'duplicate' => false]);
 }
 
 function issue_session(int $userId): void
@@ -398,7 +731,7 @@ function issue_session(int $userId): void
     );
     $statement->execute([$hash, $userId]);
     $db->exec('DELETE FROM account_sessions WHERE expires_at <= UTC_TIMESTAMP()');
-    setcookie('vpnpro_session', $token, [
+    setcookie('zalovpn_session', $token, [
         'expires' => time() + 43200,
         'path' => '/',
         'secure' => true,
@@ -504,7 +837,7 @@ function handle_login(array $payload): void
         if ($db->inTransaction()) {
             $db->rollBack();
         }
-        error_log('VPN Pro login request failed: ' . $error->getMessage());
+        error_log('Zalo VPN login request failed: ' . $error->getMessage());
         respond(500, ['error' => 'Sign-in could not be completed.']);
     }
 }
@@ -683,8 +1016,236 @@ function handle_membership_change(array $payload, string $path): void
     }
 }
 
+
+// ---- Social sign-in (Google + Facebook; Apple can slot in the same way) ----
+
+function http_get_json(string $url, array $headers = []): ?array
+{
+    if (!function_exists('curl_init')) { return null; }
+    $handle = curl_init($url);
+    if ($handle === false) { return null; }
+    curl_setopt_array($handle, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers),
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $raw = curl_exec($handle);
+    $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    if (!is_string($raw) || $status < 200 || $status >= 300) { return null; }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : null;
+}
+
+function http_post_form_json(string $url, array $fields): ?array
+{
+    if (!function_exists('curl_init')) { return null; }
+    $handle = curl_init($url);
+    if ($handle === false) { return null; }
+    curl_setopt_array($handle, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query($fields),
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    $raw = curl_exec($handle);
+    $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    if (!is_string($raw) || $status < 200 || $status >= 300) { return null; }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : null;
+}
+
+/** Create or link a user by verified email + provider id, then sign in. */
+function social_sign_in(string $provider, string $providerId, string $email, string $name): void
+{
+    $db = database();
+    ensure_billing_schema($db);
+    if (!setup_is_complete($db)) {
+        respond(503, ['error' => 'The account service is being set up. Try again later.']);
+    }
+    $email = strtolower(trim($email));
+    $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
+    if ($name === '') { $name = strstr($email, '@', true) ?: 'Zalo VPN member'; }
+    $column = $provider === 'google' ? 'google_sub' : 'facebook_id';
+    $find = $db->prepare("SELECT * FROM users WHERE $column = ? OR email = ? ORDER BY ($column = ?) DESC LIMIT 1");
+    $find->execute([$providerId, $email, $providerId]);
+    $user = $find->fetch();
+    if ($user) {
+        if ((int)$user['disabled'] === 1) {
+            respond(403, ['error' => 'This account is disabled.']);
+        }
+        if (empty($user[$column])) {
+            $link = $db->prepare("UPDATE users SET $column = ? WHERE id = ?");
+            $link->execute([$providerId, $user['id']]);
+        }
+        $touch = $db->prepare('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?');
+        $touch->execute([$user['id']]);
+        $userId = (int)$user['id'];
+    } else {
+        // Random unusable password hash; social users can set one later.
+        $insert = $db->prepare("INSERT INTO users (name, email, password_hash, role, $column, created_at, last_login_at) VALUES (?, ?, ?, 'user', ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $insert->execute([$name, $email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $providerId]);
+        $userId = (int)$db->lastInsertId();
+    }
+    issue_session($userId);
+    $find2 = $db->prepare('SELECT * FROM users WHERE id = ?');
+    $find2->execute([$userId]);
+    respond(200, ['user' => public_user($find2->fetch())]);
+}
+
+function handle_google_sign_in(array $payload): void
+{
+    global $config;
+    $clientId = $config['google']['client_id'] ?? '';
+    if (!is_string($clientId) || $clientId === '' || strpos($clientId, 'REPLACE_') === 0) {
+        respond(503, ['error' => 'Google sign-in is not configured yet (GOOGLE_CLIENT_ID).']);
+    }
+    $claims = null;
+    $credential = $payload['credential'] ?? null;
+    $code = $payload['code'] ?? null;
+    if (is_string($credential) && $credential !== '' && strlen($credential) < 8192) {
+        // Google Identity Services ID token, verified server-side with Google.
+        $claims = http_get_json('https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($credential));
+    } elseif (is_string($code) && $code !== '') {
+        // Authorization-code flow (needs GOOGLE_CLIENT_SECRET + redirect URI).
+        $secret = $config['google']['client_secret'] ?? '';
+        $redirect = $config['google']['redirect_uri'] ?? (($config['app_origin'] ?? '') . '/account.html');
+        if (!is_string($secret) || $secret === '') {
+            respond(503, ['error' => 'Google code flow is not configured (GOOGLE_CLIENT_SECRET).']);
+        }
+        $tokens = http_post_form_json('https://oauth2.googleapis.com/token', [
+            'code' => $code,
+            'client_id' => $clientId,
+            'client_secret' => $secret,
+            'redirect_uri' => $redirect,
+            'grant_type' => 'authorization_code',
+        ]);
+        if (is_array($tokens) && is_string($tokens['id_token'] ?? null)) {
+            $claims = http_get_json('https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($tokens['id_token']));
+        }
+    }
+    if (!is_array($claims)
+        || ($claims['aud'] ?? '') !== $clientId
+        || !in_array($claims['iss'] ?? '', ['accounts.google.com', 'https://accounts.google.com'], true)
+        || (int)($claims['exp'] ?? 0) < time()
+        || ($claims['email_verified'] ?? '') !== 'true'
+        || !is_string($claims['sub'] ?? null)
+        || !is_string($claims['email'] ?? null)
+        || !filter_var($claims['email'], FILTER_VALIDATE_EMAIL)) {
+        respond(401, ['error' => 'Google sign-in could not be verified.']);
+    }
+    social_sign_in('google', $claims['sub'], $claims['email'], (string)($claims['name'] ?? ''));
+}
+
+function facebook_settings(): array
+{
+    global $config;
+    $appId = $config['facebook']['app_id'] ?? '';
+    $secret = $config['facebook']['app_secret'] ?? '';
+    $redirect = $config['facebook']['redirect_uri'] ?? '';
+    if (!is_string($redirect) || $redirect === '') {
+        $origin = $config['app_origin'] ?? '';
+        $redirect = (is_string($origin) ? $origin : '') . '/api.php?path=' . urlencode('/api/auth/facebook/callback');
+    }
+    return [
+        'app_id' => is_string($appId) ? $appId : '',
+        'app_secret' => is_string($secret) ? $secret : '',
+        'redirect_uri' => $redirect,
+    ];
+}
+
+function handle_facebook_start(): void
+{
+    $fb = facebook_settings();
+    if ($fb['app_id'] === '' || strpos($fb['app_id'], 'REPLACE_') === 0) {
+        respond(503, ['error' => 'Facebook sign-in is not configured yet (FACEBOOK_APP_ID).']);
+    }
+    $state = bin2hex(random_bytes(16));
+    setcookie('zalovpn_fb_state', $state, [
+        'expires' => time() + 600, 'path' => '/', 'secure' => true,
+        'httponly' => true, 'samesite' => 'Lax',
+    ]);
+    $url = 'https://www.facebook.com/v21.0/dialog/oauth?' . http_build_query([
+        'client_id' => $fb['app_id'],
+        'redirect_uri' => $fb['redirect_uri'],
+        'state' => $state,
+        'scope' => 'email,public_profile',
+        'response_type' => 'code',
+    ]);
+    header('Location: ' . $url, true, 302);
+    exit;
+}
+
+function handle_facebook_callback(): void
+{
+    global $config;
+    $fb = facebook_settings();
+    $origin = is_string($config['app_origin'] ?? null) ? $config['app_origin'] : '';
+    $fail = static function () use ($origin): void {
+        header('Location: ' . $origin . '/account.html?facebook=failed', true, 302);
+        exit;
+    };
+    $state = $_GET['state'] ?? '';
+    $cookieState = $_COOKIE['zalovpn_fb_state'] ?? '';
+    $code = $_GET['code'] ?? '';
+    if (!is_string($state) || !is_string($cookieState) || $state === ''
+        || !hash_equals($cookieState, $state) || !is_string($code) || $code === ''
+        || $fb['app_secret'] === '') {
+        $fail();
+    }
+    $tokens = http_get_json('https://graph.facebook.com/v21.0/oauth/access_token?' . http_build_query([
+        'client_id' => $fb['app_id'],
+        'client_secret' => $fb['app_secret'],
+        'redirect_uri' => $fb['redirect_uri'],
+        'code' => $code,
+    ]));
+    $accessToken = is_array($tokens) ? ($tokens['access_token'] ?? null) : null;
+    if (!is_string($accessToken) || $accessToken === '') { $fail(); }
+    $me = http_get_json('https://graph.facebook.com/v21.0/me?fields=id,name,email&access_token=' . urlencode($accessToken));
+    if (!is_array($me) || !is_string($me['id'] ?? null)
+        || !is_string($me['email'] ?? null)
+        || !filter_var($me['email'], FILTER_VALIDATE_EMAIL)) {
+        // Facebook only returns an email when the account has a confirmed one
+        // and the user grants the email permission.
+        $fail();
+    }
+    // social_sign_in responds JSON; for the redirect flow, sign in then bounce.
+    $db = database();
+    ensure_billing_schema($db);
+    if (!setup_is_complete($db)) { $fail(); }
+    $email = strtolower(trim($me['email']));
+    $find = $db->prepare('SELECT * FROM users WHERE facebook_id = ? OR email = ? ORDER BY (facebook_id = ?) DESC LIMIT 1');
+    $find->execute([$me['id'], $email, $me['id']]);
+    $user = $find->fetch();
+    if ($user && (int)$user['disabled'] === 1) { $fail(); }
+    if ($user) {
+        if (empty($user['facebook_id'])) {
+            $link = $db->prepare('UPDATE users SET facebook_id = ? WHERE id = ?');
+            $link->execute([$me['id'], $user['id']]);
+        }
+        $userId = (int)$user['id'];
+    } else {
+        $name = trim((string)($me['name'] ?? '')) ?: 'Zalo VPN member';
+        $insert = $db->prepare("INSERT INTO users (name, email, password_hash, role, facebook_id, created_at, last_login_at) VALUES (?, ?, ?, 'user', ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $insert->execute([$name, $email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $me['id']]);
+        $userId = (int)$db->lastInsertId();
+    }
+    issue_session($userId);
+    header('Location: ' . $origin . '/account.html', true, 302);
+    exit;
+}
+
 function handle_request(): void
 {
+    global $config;
     $path = request_path();
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -704,13 +1265,17 @@ function handle_request(): void
         if ($path === '/api/auth/login') {
             handle_login($payload);
         }
+        if ($path === '/api/auth/google') {
+            handle_google_sign_in($payload);
+        }
         if ($path === '/api/auth/logout') {
-            $token = $_COOKIE['vpnpro_session'] ?? '';
+            $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
             if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
                 $statement = database()->prepare('DELETE FROM account_sessions WHERE token_hash = ?');
                 $statement->execute([hash('sha256', $token)]);
             }
-            setcookie('vpnpro_session', '', [
+            setcookie('vpnpro_session', '', ['expires' => time() - 3600, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+            setcookie('zalovpn_session', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
                 'secure' => true,
@@ -732,8 +1297,20 @@ function handle_request(): void
         header('Allow: GET, POST');
         respond(405, ['error' => 'Method not allowed.']);
     }
+    if ($path === '/api/auth/facebook/start') {
+        handle_facebook_start();
+    }
+    if ($path === '/api/auth/facebook/callback') {
+        handle_facebook_callback();
+    }
     if ($path === '/api/auth/config') {
-        respond(200, ['googleEnabled' => false, 'googleClientId' => null]);
+        $googleId = $config['google']['client_id'] ?? '';
+        $fb = facebook_settings();
+        respond(200, [
+            'googleEnabled' => is_string($googleId) && $googleId !== '' && strpos($googleId, 'REPLACE_') !== 0,
+            'googleClientId' => is_string($googleId) && $googleId !== '' ? $googleId : null,
+            'facebookEnabled' => $fb['app_id'] !== '' && strpos($fb['app_id'], 'REPLACE_') !== 0,
+        ]);
     }
     if ($path === '/api/auth/me') {
         respond(200, ['user' => current_user()]);
@@ -753,6 +1330,6 @@ function handle_request(): void
 try {
     handle_request();
 } catch (Throwable $error) {
-    error_log('VPN Pro account request failed: ' . $error->getMessage());
+    error_log('Zalo VPN account request failed: ' . $error->getMessage());
     respond(500, ['error' => 'The account request could not be completed.']);
 }

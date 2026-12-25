@@ -1,7 +1,7 @@
 {
-  "name": "VPN Pro",
-  "short_name": "VPN Pro",
-  "description": "VPN Pro interface preview. It does not connect to a VPN.",
+  "name": "Zalo VPN",
+  "short_name": "Zalo VPN",
+  "description": "Zalo VPN — automatic best-server VPN. Servers launching soon.",
   "start_url": "/preview.html",
   "scope": "/",
   "display": "standalone",

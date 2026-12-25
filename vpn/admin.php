@@ -5,7 +5,8 @@ declare(strict_types=1);
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0'); 
 
-$configPath = dirname(__DIR__) . '/vpnpro-config.php';
+$configPath = dirname(__DIR__) . '/zalovpn-config.php';
+if (!is_file($configPath)) { $configPath = dirname(__DIR__) . '/vpnpro-config.php'; }
 if (!is_file($configPath)) {
     http_response_code(503);
     exit('Admin is not configured. See the hosting setup instructions.');
@@ -15,7 +16,7 @@ session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',
     'secure' => true,
-    'httponly' => true,is 
+    'httponly' => true,
     'samesite' => 'Strict',
 ]);
 session_start();
@@ -61,7 +62,7 @@ function db(): PDO
         $connection->exec("SET time_zone = '+00:00'");
         initialize_tables($connection);
     } catch (Throwable $error) {
-        error_log('VPN Pro admin database error: ' . $error->getMessage());
+        error_log('Zalo VPN admin database error: ' . $error->getMessage());
         fail(503, 'The account database is unavailable. Check your hosting setup.');
     }
     return $connection;
@@ -115,8 +116,65 @@ function initialize_tables(PDO $connection): void
             meta_value VARCHAR(255) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
+    $tables[] = "CREATE TABLE IF NOT EXISTS stripe_webhook_events (
+        stripe_event_id VARCHAR(64) NOT NULL PRIMARY KEY,
+        event_type VARCHAR(100) NOT NULL,
+        received_at DATETIME NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    $tables[] = "CREATE TABLE IF NOT EXISTS points_lots (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        source_key VARCHAR(128) NOT NULL,
+        original_points INT NOT NULL,
+        remaining_points INT NOT NULL,
+        expires_at DATETIME NOT NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY points_lots_source (source_key),
+        KEY points_lots_user (user_id, expires_at),
+        CONSTRAINT points_lots_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    $tables[] = "CREATE TABLE IF NOT EXISTS points_ledger (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        delta_points INT NOT NULL,
+        reason VARCHAR(64) NOT NULL,
+        source_key VARCHAR(128) NOT NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY points_ledger_source (source_key),
+        KEY points_ledger_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    $tables[] = "CREATE TABLE IF NOT EXISTS points_reservations (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        stripe_invoice_id VARCHAR(64) NOT NULL,
+        points INT NOT NULL,
+        coupon_id VARCHAR(64) NULL,
+        status ENUM('reserved','spent','released') NOT NULL DEFAULT 'reserved',
+        allocations JSON NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY points_reservations_invoice (stripe_invoice_id),
+        KEY points_reservations_user (user_id, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
     foreach ($tables as $sql) {
         $connection->exec($sql);
+    }
+    $existing = [];
+    foreach ($connection->query("SHOW COLUMNS FROM users")->fetchAll() as $row) {
+        $existing[$row['Field']] = true;
+    }
+    foreach ([
+        'stripe_customer_id' => 'VARCHAR(64) NULL',
+        'google_sub' => 'VARCHAR(64) NULL',
+        'facebook_id' => 'VARCHAR(64) NULL',
+        'plan' => 'VARCHAR(32) NULL',
+        'plan_interval' => 'VARCHAR(16) NULL',
+        'subscription_status' => 'VARCHAR(32) NULL',
+        'stripe_subscription_id' => 'VARCHAR(64) NULL',
+        'current_period_end' => 'DATETIME NULL',
+    ] as $name => $definition) {
+        if (!isset($existing[$name])) {
+            $connection->exec("ALTER TABLE users ADD COLUMN $name $definition");
+        }
     }
     $connection->exec(
         "INSERT IGNORE INTO app_meta (meta_key, meta_value) VALUES ('setup_complete', '0')"
@@ -178,7 +236,7 @@ function setup_complete(PDO $connection): bool
 
 function signed_in_admin(PDO $connection): ?array
 {
-    $token = $_COOKIE['vpnpro_session'] ?? '';
+    $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
         return null;
     }
@@ -209,7 +267,7 @@ function create_admin_session(PDO $connection, int $userId): void
     );
     $insert->execute([hash('sha256', $token), $userId]);
     $connection->exec('DELETE FROM account_sessions WHERE expires_at <= UTC_TIMESTAMP()');
-    setcookie('vpnpro_session', $token, [
+    setcookie('zalovpn_session', $token, [
         'expires' => time() + 43200,
         'path' => '/',
         'secure' => true,
@@ -401,14 +459,14 @@ try {
         }
 
         if ($action === 'logout') {
-            $token = $_COOKIE['vpnpro_session'] ?? '';
+            $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
             if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
                 $delete = $connection->prepare(
                     'DELETE FROM account_sessions WHERE token_hash = ?'
                 );
                 $delete->execute([hash('sha256', $token)]);
             }
-            setcookie('vpnpro_session', '', [
+            setcookie('zalovpn_session', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
                 'secure' => true,
@@ -500,7 +558,7 @@ try {
         )->fetchAll();
     }
 } catch (Throwable $error) {
-    error_log('VPN Pro admin request failed: ' . $error->getMessage());
+    error_log('Zalo VPN admin request failed: ' . $error->getMessage());
     fail(500, 'The admin page could not be loaded. Check the hosting error log.');
 }
 ?>
@@ -510,7 +568,7 @@ try {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>VPN Pro · Admin</title>
+  <title>Zalo VPN · Admin</title>
   <style>
     :root{color-scheme:dark;font:14px system-ui,sans-serif;background:#0b0c0f;color:#f5f5f6;--line:#303137;--muted:#a4a6ad;--orange:#ff922b}
     *{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}
@@ -532,7 +590,7 @@ try {
 </head>
 <body>
   <header>
-    <a class="brand" href="index.html">VPN Pro · Admin</a>
+    <a class="brand" href="index.html">Zalo VPN · Admin</a>
     <?php if ($admin): ?>
       <form class="inline" method="post">
         <input type="hidden" name="csrf" value="<?= h($csrf) ?>">

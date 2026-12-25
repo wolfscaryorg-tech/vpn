@@ -1,0 +1,98 @@
+# Zalo VPN site setup
+
+Stack: PHP + MySQL + plain HTML/JS. Design unchanged (dark/orange, Play
+auto-connect). Servers are not live yet; checkout is Stripe **test mode** only
+until live onboarding is done.
+
+## Plans (agreed)
+- Singular: 1 person, 1 device — $4.99/month or $35.88/year
+- Family Pack: up to 6 people, 1 device each — $9.99/month or $71.88/year
+- Business Pack: up to 20 people, 1 device each — $24.99/month or $179.88/year
+- All locations, automatic best-server switching.
+- Points: earn 10 per $1 paid, 100 points = $1 off renewal, automatic earn on
+  `invoice.paid`, automatic apply on renewal `invoice.created` (one-time
+  Stripe coupon for the points amount, Stripe charges only the remainder),
+  12-month expiry, reversal on refund. Idempotent via webhook event table +
+  unique source keys.
+
+## Config / secrets
+Copy `config.example.php` to `zalovpn-config.php` **one folder above** the
+web root (never commit real values), or set environment variables:
+`STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`,
+`FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI`,
+`APP_ORIGIN=https://zalovpn.com`.
+`api.php` rejects live Stripe keys on purpose until onboarding is finished.
+
+## Stripe (test mode)
+1. Use the renamed **Zalo VPN** test account that already holds Singular /
+   Family Pack / Business Pack test prices (ignore the empty second account).
+2. Developers → API keys: copy the **test** publishable + secret keys into
+   config/env.
+3. Developers → Webhooks → Add endpoint:
+   `https://zalovpn.com/api.php?path=%2Fapi%2Fwebhooks%2Fstripe`
+   Events: `invoice.created`, `invoice.paid`, `invoice.voided`,
+   `invoice.payment_failed`, `charge.refunded`,
+   `checkout.session.completed`, `customer.subscription.updated`,
+   `customer.subscription.deleted`. Copy the signing secret (`whsec_...`)
+   into config/env.
+4. Checkout is Embedded Checkout: card is entered on zalovpn.com inside
+   Stripe's iframe. Test card: `4242 4242 4242 4242`, any future date/CVC.
+5. Live mode later: finish business/identity/bank onboarding in that same
+   account, recreate the 3 plans/prices in live mode, put live price IDs in
+   `config['stripe']['prices']`, switch keys, and remove the test-only key
+   check in `stripe_test_settings()`.
+
+## Google sign-in (Jude must do this in Google Cloud Console)
+1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").
+2. APIs & Services → OAuth consent screen: External, app name "Zalo VPN",
+   support email, app domain `zalovpn.com`, privacy policy + terms URLs.
+   Add scopes `openid`, `email`, `profile`. Publish the app (or add test
+   users while in Testing).
+3. APIs & Services → Credentials → Create credentials → OAuth client ID →
+   Web application.
+   - Authorized JavaScript origins: `https://zalovpn.com`
+     (and `http://localhost:3000` for local dev if needed).
+   - Authorized redirect URIs: `https://zalovpn.com/account.html`
+     (used by the authorization-code flow; the on-page Google button uses
+     Google Identity Services with the JS origin above).
+4. Copy Client ID + Client secret into config/env
+   (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). Never paste them in chat.
+5. Server verifies the ID token with Google (audience, issuer, expiry,
+   verified email) and creates/links the account by verified email.
+
+## Facebook sign-in (Jude must do this in Meta for Developers)
+1. developers.facebook.com → My Apps → Create App → type "Consumer"
+   (or "Authenticate and request data from users with Facebook Login").
+   App name "Zalo VPN", contact email.
+2. Add product **Facebook Login** → Settings.
+3. Valid OAuth Redirect URIs — add exactly:
+   `https://zalovpn.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback`
+   (must match `FACEBOOK_REDIRECT_URI` character for character).
+4. Settings → Basic: App Domains `zalovpn.com`, Privacy Policy URL,
+   Terms of Service URL, app icon. Copy App ID + App Secret into config/env
+   (`FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`). Never paste them in chat.
+5. App Review: `email` + `public_profile` are default permissions; switch
+   the app to **Live** mode when ready for real users.
+6. Flow: button → Facebook dialog (state-checked) → code exchanged
+   server-side → profile email verified by Facebook → account created/linked
+   by email, same as Google.
+
+GitHub sign-in was intentionally **not** added for customers (most VPN
+customers don't have GitHub). Apple sign-in can be added later in the same
+`social_sign_in()` pattern.
+
+## Database
+MySQL. `admin.php` creates base tables; `api.php`/`admin.php` add billing +
+points tables/columns automatically (`schema.sql` is the same DDL for manual
+setup). First run: open `admin.php` from an allowed IP, create the admin with
+the setup key, then member signup/Google/Facebook open up.
+
+## Still needed before real launch
+- Buy/connect zalovpn.com + hosting with HTTPS + PHP cURL + MySQL.
+- Stripe live onboarding (above) — test mode cannot take real money.
+- Google + Facebook app credentials (above).
+- VPN servers (none bought yet) and the actual tunnel/client wiring; the
+  Play button is still a preview and says so.
+- Rename the downloadable app files (`VPN-Pro-*.dmg/.exe`) when rebuilding
+  the apps; filenames were left untouched.

@@ -1,0 +1,57 @@
+-- Zalo VPN billing + points schema (MySQL). api.php/admin.php also create
+-- these automatically; this file is for manual setup/review. Run once.
+-- Existing tables (users, account_sessions, membership_audit, login_attempts,
+-- app_meta) are created by admin.php initialize_tables().
+
+ALTER TABLE users ADD COLUMN stripe_customer_id VARCHAR(64) NULL;
+ALTER TABLE users ADD COLUMN google_sub VARCHAR(64) NULL;
+ALTER TABLE users ADD COLUMN facebook_id VARCHAR(64) NULL;
+ALTER TABLE users ADD COLUMN plan VARCHAR(32) NULL;
+ALTER TABLE users ADD COLUMN plan_interval VARCHAR(16) NULL;
+ALTER TABLE users ADD COLUMN subscription_status VARCHAR(32) NULL;
+ALTER TABLE users ADD COLUMN stripe_subscription_id VARCHAR(64) NULL;
+ALTER TABLE users ADD COLUMN current_period_end DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS stripe_webhook_events (
+    stripe_event_id VARCHAR(64) NOT NULL PRIMARY KEY,
+    event_type VARCHAR(100) NOT NULL,
+    received_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Points: earn 10 per $1 paid, 100 points = $1 off renewal, expire 12 months.
+CREATE TABLE IF NOT EXISTS points_lots (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    source_key VARCHAR(128) NOT NULL,
+    original_points INT NOT NULL,
+    remaining_points INT NOT NULL,
+    expires_at DATETIME NOT NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY points_lots_source (source_key),
+    KEY points_lots_user (user_id, expires_at),
+    CONSTRAINT points_lots_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS points_ledger (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    delta_points INT NOT NULL,
+    reason VARCHAR(64) NOT NULL,
+    source_key VARCHAR(128) NOT NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY points_ledger_source (source_key),
+    KEY points_ledger_user (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS points_reservations (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    stripe_invoice_id VARCHAR(64) NOT NULL,
+    points INT NOT NULL,
+    coupon_id VARCHAR(64) NULL,
+    status ENUM('reserved','spent','released') NOT NULL DEFAULT 'reserved',
+    allocations JSON NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY points_reservations_invoice (stripe_invoice_id),
+    KEY points_reservations_user (user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

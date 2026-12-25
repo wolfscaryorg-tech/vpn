@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101114">
-    <meta name="description" content="Sign in or create a VPN Pro account.">
+    <meta name="description" content="Sign in or create a Zalo VPN account.">
     <link rel="icon" href="logo.png" type="image/png">
-    <title>VPN Pro · Account</title>
+    <title>Zalo VPN · Account</title>
     <style>
       :root {
         color-scheme: dark;
@@ -78,16 +78,16 @@
   </head>
   <body>
     <header>
-      <a class="brand" href="./" aria-label="VPN Pro homepage"><img src="logo.png" alt="">VPN Pro</a>
-      <a class="header-link" href="preview.html">Back to VPN Pro</a>
+      <a class="brand" href="./" aria-label="Zalo VPN homepage"><img src="logo.png" alt="">Zalo VPN</a>
+      <a class="header-link" href="preview.html">Back to Zalo VPN</a>
     </header>
     <main>
       <div class="layout" id="auth-layout">
         <section class="intro">
-          <span class="eyebrow">Account preview</span>
-          <h1>Your VPN Pro account.</h1>
+          <span class="eyebrow">Account</span>
+          <h1>Your Zalo VPN account.</h1>
           <p>Sign in to see your account. Account details are stored securely by the site.</p>
-          <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. This account preview does not process payments or provide VPN service.</div>
+          <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. Payments are handled by Stripe; card details never touch Zalo VPN.</div>
         </section>
         <section class="auth-card" aria-label="Sign in or create account">
           <div class="tabs" role="tablist" aria-label="Account action">
@@ -106,14 +106,16 @@
             <p class="card-copy">Sign up for an account. New accounts are members and cannot access account management.</p>
             <div class="field"><label for="signup-name">Name</label><input id="signup-name" name="name" autocomplete="name" required maxlength="80"></div>
             <div class="field"><label for="signup-email">Email</label><input id="signup-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div class="field"><label for="signup-password">Password · 12–128 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></div>
+            <div class="field"><label for="signup-password">Password · 12–72 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></div>
             <button class="primary" type="submit">Create account</button>
           </form>
           <div class="separator">OR CONTINUE WITH GOOGLE</div>
           <div id="google-button"></div>
           <p id="google-message" role="status">Checking Google sign-in configuration…</p>
+          <button class="secondary" id="facebook-button" type="button" hidden style="width:100%;margin-top:10px">Continue with Facebook</button>
+          <p id="facebook-message" role="status"></p>
           <p id="status" role="status" aria-live="polite"></p>
-          <p class="security-copy">This is an account preview. Premium is manually granted and is not a paid subscription.</p>
+          <p class="security-copy">Checkout is in Stripe test mode until live payments are enabled. Earn 10 points per $1 paid; 100 points = $1 off renewal.</p>
         </section>
       </div>
       <section class="signed-in" id="signed-in" hidden>
@@ -124,12 +126,14 @@
           <div><dt>Email</dt><dd id="account-email"></dd></div>
           <div><dt>Membership</dt><dd id="account-membership"></dd></div>
           <div><dt>Account type</dt><dd id="account-role"></dd></div>
+          <div><dt>Plan</dt><dd id="account-plan">—</dd></div>
+          <div><dt>Points</dt><dd id="account-points">0 points ($0.00 off renewal)</dd></div>
         </dl>
         <p class="privacy-note" id="admin-note" hidden>You are the super-admin. Use the user panel to review accounts and approve or remove Premium access.</p>
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
-        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open VPN Pro</a>
+        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
         <button class="secondary" id="logout" type="button">Sign out</button>
-        <p class="disclaimer">This prototype does not connect to a VPN or process payments.</p>
+        <p class="disclaimer">VPN servers are launching soon. Checkout is in Stripe test mode until live payments are enabled.</p>
       </section>
     </main>
     <script>
@@ -176,6 +180,9 @@
         document.querySelector("#account-email").textContent = user.email;
         document.querySelector("#account-membership").textContent = user.membership === "premium" ? "Premium" : "Free";
         document.querySelector("#account-role").textContent = user.role === "admin" ? "Super-admin" : "Member";
+        document.querySelector("#account-plan").textContent = user.plan ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}` : "No paid plan yet";
+        const pts = user.points || 0;
+        document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
         if (user.role === "admin") {
           document.querySelector("#admin-link").href =
             location.hostname === "127.0.0.1" || location.hostname === "localhost"
@@ -265,7 +272,7 @@
             logo_alignment: "left",
             width: 300
           });
-          googleMessage.textContent = "Google verifies your account; passwords are never shared with VPN Pro.";
+          googleMessage.textContent = "Google verifies your account; passwords are never shared with Zalo VPN.";
         };
         script.onerror = () => {
           googleMessage.textContent = "Could not load Google sign-in. Email sign-in is still available.";
@@ -282,6 +289,15 @@
           if (user) {
             enterAccount(user);
             return;
+          }
+          if (config.facebookEnabled) {
+            const fb = document.querySelector("#facebook-button");
+            fb.hidden = false;
+            fb.addEventListener("click", () => {
+              const start = location.hostname === "127.0.0.1" || location.hostname === "localhost"
+                ? "/api/auth/facebook/start" : `/api.php?path=${encodeURIComponent("/api/auth/facebook/start")}`;
+              location.href = start;
+            });
           }
           if (config.googleEnabled && config.googleClientId) {
             googleClientId = config.googleClientId;
