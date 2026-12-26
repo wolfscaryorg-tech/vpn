@@ -170,3 +170,35 @@ CREATE TABLE IF NOT EXISTS password_resets (
     UNIQUE KEY password_resets_token (token_hash),
     KEY password_resets_user (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Family/Business plan seats: owner adds people by email invite.
+-- Singular 1 seat, Family 6 total, Business 20 total (owner included).
+-- Invite tokens are stored hashed only; pending invites count toward the cap.
+CREATE TABLE IF NOT EXISTS plan_seats (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    owner_user_id BIGINT UNSIGNED NOT NULL,
+    member_user_id BIGINT UNSIGNED NULL,
+    invite_email VARCHAR(254) NOT NULL,
+    token_hash CHAR(64) NULL,
+    status ENUM('invited','active','removed','left','cancelled','expired','ended') NOT NULL DEFAULT 'invited',
+    expires_at DATETIME NULL,
+    accepted_at DATETIME NULL,
+    removed_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE KEY plan_seats_token (token_hash),
+    KEY plan_seats_owner (owner_user_id, status),
+    KEY plan_seats_member (member_user_id, status),
+    KEY plan_seats_email (invite_email, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS seat_audit (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    seat_id BIGINT UNSIGNED NULL,
+    owner_user_id BIGINT UNSIGNED NOT NULL,
+    actor VARCHAR(64) NOT NULL,
+    event VARCHAR(64) NOT NULL,
+    detail VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL,
+    KEY seat_audit_owner (owner_user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

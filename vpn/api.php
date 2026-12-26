@@ -355,6 +355,11 @@ function handle_checkout_session(array $payload): void
         respond(503, ['error' => 'The website HTTPS origin is not configured.']);
     }
     ensure_billing_schema(database());
+    $seatCheck = database()->prepare("SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
+    $seatCheck->execute([$user['id']]);
+    if ($seatCheck->fetch()) {
+        respond(409, ['error' => 'You already have Premium through a Family/Business seat. Leave your seat first if you want your own plan.']);
+    }
     // Reuse the user's Stripe customer so renewals/points map to one customer.
     $db = database();
     $find = $db->prepare('SELECT stripe_customer_id FROM users WHERE id = ?');
@@ -506,6 +511,33 @@ function ensure_billing_schema(PDO $db): void
         created_at DATETIME NOT NULL,
         UNIQUE KEY password_resets_token (token_hash),
         KEY password_resets_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS plan_seats (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        owner_user_id BIGINT UNSIGNED NOT NULL,
+        member_user_id BIGINT UNSIGNED NULL,
+        invite_email VARCHAR(254) NOT NULL,
+        token_hash CHAR(64) NULL,
+        status ENUM('invited','active','removed','left','cancelled','expired','ended') NOT NULL DEFAULT 'invited',
+        expires_at DATETIME NULL,
+        accepted_at DATETIME NULL,
+        removed_at DATETIME NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
+        UNIQUE KEY plan_seats_token (token_hash),
+        KEY plan_seats_owner (owner_user_id, status),
+        KEY plan_seats_member (member_user_id, status),
+        KEY plan_seats_email (invite_email, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS seat_audit (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        seat_id BIGINT UNSIGNED NULL,
+        owner_user_id BIGINT UNSIGNED NOT NULL,
+        actor VARCHAR(64) NOT NULL,
+        event VARCHAR(64) NOT NULL,
+        detail VARCHAR(500) NULL,
+        created_at DATETIME NOT NULL,
+        KEY seat_audit_owner (owner_user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $db->exec("CREATE TABLE IF NOT EXISTS points_reservations (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -899,6 +931,9 @@ function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, 
     if (!$active) {
         revoke_user_vpn_peers($db, $userId);
     }
+    // Family/Business seats follow the owner: renewal extends members,
+    // downgrade trims excess seats, plan end revokes members + peers.
+    sync_owner_seats($db, $userId, 'stripe');
 }
 
 function subscription_state_payload(array $row): array
@@ -928,6 +963,13 @@ function handle_subscription_cancellation(bool $cancel): void
     $row = $stmt->fetch();
     if (!$row) {
         respond(401, ['error' => 'Sign in to manage your plan.']);
+    }
+    if (($row['subscription_status'] ?? '') === 'seat') {
+        respond(403, [
+            'error' => 'You are on someone else\'s plan, so you cannot cancel it. Only the plan owner can. You can leave your seat in Your people.',
+            'subscription' => subscription_state_payload($row),
+            'user' => current_user(),
+        ]);
     }
     $subscriptionId = $row['stripe_subscription_id'] ?? null;
     if (!is_string($subscriptionId) || $subscriptionId === ''
@@ -975,6 +1017,7 @@ function handle_subscription_cancellation(bool $cancel): void
         $cancelAtPeriodEnd ? 1 : 0,
         $user['id'],
     ]);
+    sync_owner_seats($db, (int)$user['id'], 'owner:' . $user['id']);
     $stmt->execute([$user['id']]);
     $fresh = $stmt->fetch() ?: $row;
     respond(200, [
@@ -1051,6 +1094,21 @@ function handle_stripe_webhook(): void
                 break;
             case 'charge.refunded':
                 reverse_points_for_refund($db, $object);
+                // Full refund ends access for the owner and every seat.
+                $refunded = $object['amount_refunded'] ?? null;
+                $charged = $object['amount'] ?? null;
+                if (is_int($refunded) && is_int($charged) && $charged > 0 && $refunded >= $charged) {
+                    $refundUserId = user_id_for_customer($db, $object['customer'] ?? null, $object['metadata'] ?? null);
+                    if ($refundUserId !== null) {
+                        $deactivate = $db->prepare(
+                            "UPDATE users SET membership = 'free', subscription_status = 'refunded',
+                             cancel_at_period_end = 0 WHERE id = ? AND subscription_status <> 'seat'"
+                        );
+                        $deactivate->execute([$refundUserId]);
+                        revoke_user_vpn_peers($db, $refundUserId);
+                        sync_owner_seats($db, $refundUserId, 'stripe:refund');
+                    }
+                }
                 break;
             case 'checkout.session.completed':
                 $userId = user_id_for_customer($db, $object['customer'] ?? null, $object['metadata'] ?? null);
@@ -1424,11 +1482,17 @@ function handle_admin_users(): void
 {
     require_signed_in_admin();
     $db = database();
+    ensure_billing_schema($db);
     $statement = $db->query(
         'SELECT users.*,
             (SELECT COUNT(*) FROM account_sessions
              WHERE account_sessions.user_id = users.id
-               AND account_sessions.expires_at > UTC_TIMESTAMP()) AS active_sessions
+               AND account_sessions.expires_at > UTC_TIMESTAMP()) AS active_sessions,
+            (SELECT COUNT(*) FROM plan_seats
+             WHERE plan_seats.owner_user_id = users.id
+               AND plan_seats.status IN (\'invited\', \'active\')) AS seats_taken,
+            (SELECT o.email FROM plan_seats s JOIN users o ON o.id = s.owner_user_id
+             WHERE s.member_user_id = users.id AND s.status = \'active\' LIMIT 1) AS seat_owner_email
          FROM users
          ORDER BY COALESCE(last_login_at, created_at) DESC, id DESC
          LIMIT 500'
@@ -1437,6 +1501,9 @@ function handle_admin_users(): void
     foreach ($statement->fetchAll() as $row) {
         $users[] = array_merge(public_user($row), [
             'activeSessions' => (int)$row['active_sessions'],
+            'seatsUsed' => 1 + (int)($row['seats_taken'] ?? 0),
+            'seatsTotal' => seat_capacity(is_string($row['plan'] ?? null) ? $row['plan'] : null),
+            'seatOwnerEmail' => $row['seat_owner_email'] ?? null,
             'disabled' => (bool)$row['disabled'],
         ]);
     }
@@ -1503,6 +1570,10 @@ function handle_membership_change(array $payload, string $path): void
             $audit->execute([$admin['id'], $target['id'], $old, $membership]);
         }
         $db->commit();
+        if ($membership === 'free') {
+            revoke_user_vpn_peers($db, (int)$target['id']);
+        }
+        sync_owner_seats($db, (int)$target['id'], 'admin:' . $admin['id']);
         $find->execute([(int)$matches[1]]);
         respond(200, ['user' => public_user($find->fetch())]);
     } catch (Throwable $error) {
@@ -1915,11 +1986,24 @@ function handle_vpn_config(array $payload): void
     $db = database();
     ensure_billing_schema($db);
     ensure_vpn_schema($db);
-    $stmt = $db->prepare('SELECT membership, plan, subscription_status FROM users WHERE id = ? LIMIT 1');
+    $stmt = $db->prepare('SELECT membership, plan, subscription_status, current_period_end FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$user['id']]);
     $account = $stmt->fetch();
+    if ($account && ($account['subscription_status'] ?? '') === 'seat') {
+        // Lazy propagation if the owner's period ended (Sham Cash expiry).
+        $ownerStmt = $db->prepare(
+            "SELECT owner_user_id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1"
+        );
+        $ownerStmt->execute([$user['id']]);
+        $seatOwnerId = $ownerStmt->fetchColumn();
+        if ($seatOwnerId) { sync_owner_seats($db, (int)$seatOwnerId); }
+        $stmt->execute([$user['id']]);
+        $account = $stmt->fetch();
+    }
     $paid = $account && $account['membership'] === 'premium'
-        && in_array($account['subscription_status'] ?? '', ['active', 'trialing'], true);
+        && in_array($account['subscription_status'] ?? '', ['active', 'trialing', 'seat'], true)
+        && seat_owner_is_active(array_merge($account, ['subscription_status' =>
+            ($account['subscription_status'] ?? '') === 'seat' ? 'active' : ($account['subscription_status'] ?? '')]));
     if (!$paid) {
         respond(402, ['error' => 'An active paid plan is required to connect. Choose Singular, Family Pack, or Business Pack.']);
     }
@@ -2097,6 +2181,608 @@ function handle_vpn_agent_report(array $payload): void
 }
 
 
+
+// ---- Family / Business plan seats --------------------------------------
+// Buyer (owner) adds people on their account: Singular = 1 seat (owner),
+// Family = 6 total, Business = 20 total, owner included. Each person has
+// their own account and 1 device (1 WireGuard peer). Members inherit the
+// owner's plan/period; points stay with the owner. Members cannot invite
+// others or cancel the owner's plan.
+
+function seat_capacity(?string $plan): int
+{
+    $catalog = plan_catalog();
+    return isset($catalog[$plan]) ? (int)$catalog[$plan]['seats'] : 1;
+}
+
+function seat_owner_is_active(array $owner): bool
+{
+    if (($owner['membership'] ?? '') !== 'premium') { return false; }
+    if (!in_array($owner['subscription_status'] ?? '', ['active', 'trialing'], true)) { return false; }
+    $end = $owner['current_period_end'] ?? null;
+    // Sham Cash has no auto-renew: a passed period end means access ended,
+    // even though no webhook fires. Stripe cancel-at-period-end keeps
+    // status active until period end, then subscription.deleted arrives.
+    if (is_string($end) && $end !== '' && strtotime($end . ' UTC') <= time()) { return false; }
+    return true;
+}
+
+function seat_audit(PDO $db, ?int $seatId, int $ownerId, string $actor, string $event, string $detail = ''): void
+{
+    $stmt = $db->prepare(
+        'INSERT INTO seat_audit (seat_id, owner_user_id, actor, event, detail, created_at)
+         VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+    );
+    $stmt->execute([$seatId, $ownerId, $actor, $event, substr($detail, 0, 500)]);
+}
+
+function seat_expire_invites(PDO $db, ?int $ownerId = null): void
+{
+    $sql = "UPDATE plan_seats SET status = 'expired', token_hash = NULL, updated_at = UTC_TIMESTAMP()
+            WHERE status = 'invited' AND expires_at <= UTC_TIMESTAMP()";
+    if ($ownerId !== null) {
+        $stmt = $db->prepare($sql . ' AND owner_user_id = ?');
+        $stmt->execute([$ownerId]);
+    } else {
+        $db->exec($sql);
+    }
+}
+
+// Seats used counts the owner + active members + pending (unexpired)
+// invites, so the cap is a hard cap even before people accept.
+function seat_used_count(PDO $db, int $ownerId): int
+{
+    seat_expire_invites($db, $ownerId);
+    $stmt = $db->prepare(
+        "SELECT COUNT(*) FROM plan_seats WHERE owner_user_id = ? AND status IN ('invited', 'active')"
+    );
+    $stmt->execute([$ownerId]);
+    return 1 + (int)$stmt->fetchColumn();
+}
+
+function seat_downgrade_member(PDO $db, ?int $memberId): void
+{
+    if ($memberId === null) { return; }
+    // Only touch accounts whose premium came from the seat; never strip a
+    // member's own paid plan.
+    $upd = $db->prepare(
+        "UPDATE users SET membership = 'free', plan = NULL, plan_interval = NULL,
+         subscription_status = 'seat_ended', current_period_end = NULL,
+         cancel_at_period_end = 0, canceled_at = NULL
+         WHERE id = ? AND subscription_status = 'seat'"
+    );
+    $upd->execute([$memberId]);
+    revoke_user_vpn_peers($db, $memberId);
+}
+
+// Propagate owner state to seats: plan/period/cancel mirroring, downgrade
+// trimming (newest invites cancelled first, then newest members removed),
+// and full revocation when the owner's plan ends (subscription deleted,
+// refund, Sham Cash period passed, admin removal, downgrade to Singular).
+function sync_owner_seats(PDO $db, int $ownerId, string $actor = 'system'): void
+{
+    ensure_billing_schema($db);
+    $stmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$ownerId]);
+    $owner = $stmt->fetch();
+    if (!$owner) { return; }
+    seat_expire_invites($db, $ownerId);
+    $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
+    $active = seat_owner_is_active($owner) && $capacity > 1;
+
+    $seatsStmt = $db->prepare(
+        "SELECT * FROM plan_seats WHERE owner_user_id = ? AND status IN ('invited', 'active')
+         ORDER BY created_at ASC, id ASC"
+    );
+    $seatsStmt->execute([$ownerId]);
+    $seats = $seatsStmt->fetchAll();
+
+    if (!$active) {
+        foreach ($seats as $seat) {
+            $newStatus = $seat['status'] === 'active' ? 'ended' : 'cancelled';
+            $upd = $db->prepare(
+                'UPDATE plan_seats SET status = ?, token_hash = NULL, removed_at = UTC_TIMESTAMP(),
+                 updated_at = UTC_TIMESTAMP() WHERE id = ?'
+            );
+            $upd->execute([$newStatus, $seat['id']]);
+            if ($seat['status'] === 'active') {
+                seat_downgrade_member($db, isset($seat['member_user_id']) ? (int)$seat['member_user_id'] : null);
+            }
+            seat_audit($db, (int)$seat['id'], $ownerId, $actor, 'seat_' . $newStatus, 'Owner plan no longer active');
+        }
+        return;
+    }
+
+    // Downgrade (e.g. Business -> Family): trim newest first, pending
+    // invites before active members, until owner + seats fit the new cap.
+    $excess = (1 + count($seats)) - $capacity;
+    if ($excess > 0) {
+        $newestFirst = array_reverse($seats);
+        foreach (['invited', 'active'] as $trimStatus) {
+            foreach ($newestFirst as $seat) {
+                if ($excess <= 0) { break 2; }
+                if ($seat['status'] !== $trimStatus) { continue; }
+                $newStatus = $trimStatus === 'active' ? 'removed' : 'cancelled';
+                $upd = $db->prepare(
+                    'UPDATE plan_seats SET status = ?, token_hash = NULL, removed_at = UTC_TIMESTAMP(),
+                     updated_at = UTC_TIMESTAMP() WHERE id = ?'
+                );
+                $upd->execute([$newStatus, $seat['id']]);
+                if ($trimStatus === 'active') {
+                    seat_downgrade_member($db, isset($seat['member_user_id']) ? (int)$seat['member_user_id'] : null);
+                }
+                seat_audit($db, (int)$seat['id'], $ownerId, $actor, 'seat_' . $newStatus, 'Plan downgrade seat limit');
+                $excess--;
+            }
+        }
+        $seatsStmt->execute([$ownerId]);
+        $seats = $seatsStmt->fetchAll();
+    }
+
+    // Mirror owner plan/period/cancel state onto active members. Access
+    // continues until period end when cancel-at-period-end is set; the
+    // subscription.deleted webhook (or passed Sham Cash period) ends it.
+    foreach ($seats as $seat) {
+        if ($seat['status'] !== 'active' || empty($seat['member_user_id'])) { continue; }
+        $upd = $db->prepare(
+            "UPDATE users SET membership = 'premium', plan = ?, plan_interval = ?,
+             subscription_status = 'seat', current_period_end = ?, cancel_at_period_end = ?
+             WHERE id = ? AND subscription_status IN ('seat', 'seat_ended')"
+        );
+        $upd->execute([
+            $owner['plan'], $owner['plan_interval'], $owner['current_period_end'],
+            !empty($owner['cancel_at_period_end']) ? 1 : 0, (int)$seat['member_user_id'],
+        ]);
+    }
+}
+
+function public_seat(array $seat): array
+{
+    return [
+        'id' => (int)$seat['id'],
+        'email' => $seat['invite_email'],
+        'name' => $seat['member_name'] ?? null,
+        'status' => $seat['status'],
+        'invitedAt' => $seat['created_at'],
+        'expiresAt' => $seat['expires_at'] ?? null,
+        'acceptedAt' => $seat['accepted_at'] ?? null,
+    ];
+}
+
+function seat_state_payload(PDO $db, array $user): array
+{
+    ensure_billing_schema($db);
+    // Lazy propagation: a passed Sham Cash period / downgrade is applied
+    // when the owner or a member next loads their account.
+    sync_owner_seats($db, (int)$user['id']);
+    $mySeatStmt = $db->prepare(
+        "SELECT s.*, o.name AS owner_name, o.email AS owner_email, o.plan AS owner_plan
+         FROM plan_seats s JOIN users o ON o.id = s.owner_user_id
+         WHERE s.member_user_id = ? AND s.status = 'active' LIMIT 1"
+    );
+    $mySeatStmt->execute([$user['id']]);
+    $mySeat = $mySeatStmt->fetch();
+    if ($mySeat) {
+        sync_owner_seats($db, (int)$mySeat['owner_user_id']);
+        $mySeatStmt->execute([$user['id']]);
+        $mySeat = $mySeatStmt->fetch() ?: null;
+    }
+
+    $stmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$user['id']]);
+    $owner = $stmt->fetch() ?: [];
+    $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
+    $canInvite = seat_owner_is_active($owner) && $capacity > 1 && !$mySeat;
+    $seatsStmt = $db->prepare(
+        "SELECT s.*, m.name AS member_name FROM plan_seats s
+         LEFT JOIN users m ON m.id = s.member_user_id
+         WHERE s.owner_user_id = ? AND s.status IN ('invited', 'active')
+         ORDER BY s.created_at ASC, s.id ASC"
+    );
+    $seatsStmt->execute([$user['id']]);
+    $seats = array_map('public_seat', $seatsStmt->fetchAll());
+
+    $message = null;
+    if ($mySeat) {
+        $message = 'You are on ' . ($mySeat['owner_name'] ?: $mySeat['owner_email']) . "'s "
+            . plan_display_name($mySeat['owner_plan']) . ' plan. Points and billing stay with the plan owner.';
+    } elseif (!seat_owner_is_active($owner)) {
+        $message = 'Family Pack (6 people) and Business Pack (20 people) owners can add people here.';
+    } elseif ($capacity <= 1) {
+        $message = 'Singular is for 1 person. Upgrade to Family Pack or Business Pack to add people.';
+    }
+    return [
+        'plan' => $owner['plan'] ?? null,
+        'planName' => plan_display_name(is_string($owner['plan'] ?? null) ? $owner['plan'] : null),
+        'seatsTotal' => $capacity,
+        'seatsUsed' => 1 + count($seats),
+        'canInvite' => $canInvite,
+        'message' => $message,
+        'seats' => $seats,
+        'mySeat' => $mySeat ? [
+            'id' => (int)$mySeat['id'],
+            'ownerName' => $mySeat['owner_name'],
+            'ownerEmail' => $mySeat['owner_email'],
+            'planName' => plan_display_name($mySeat['owner_plan']),
+        ] : null,
+    ];
+}
+
+function handle_seats_list(): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in to see your people.']); }
+    respond(200, ['seats' => seat_state_payload(database(), $user), 'user' => current_user()]);
+}
+
+function build_seat_invite_email(array $details): array
+{
+    $ownerName = trim((string)($details['owner_name'] ?? ''));
+    $planName = (string)($details['plan_name'] ?? 'Zalo VPN plan');
+    $acceptUrl = (string)($details['accept_url'] ?? 'https://zalovpn.com/account.html');
+    $expires = (string)($details['expires'] ?? '7 days');
+    $support = (string)($details['support_email'] ?? 'support@zalovpn.com');
+    $origin = rtrim((string)($details['origin'] ?? 'https://zalovpn.com'), '/');
+    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://zalovpn.com'; }
+    $who = $ownerName !== '' ? $ownerName : 'A Zalo VPN member';
+    $subject = "You've been invited to a Zalo VPN " . $planName;
+    $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+    $html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        . '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $esc($subject) . '</title></head>'
+        . '<body style="margin:0;padding:0;background:#0b0c0f;font-family:Inter,-apple-system,\'Segoe UI\',Roboto,Arial,sans-serif;">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c0f;padding:32px 16px;"><tr><td align="center">'
+        . '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#141519;border:1px solid #292a30;border-radius:20px;overflow:hidden;">'
+        . '<tr><td style="padding:28px 32px 8px;text-align:center;">'
+        . '<img src="' . $esc($origin . '/logo.png') . '" alt="Zalo VPN" width="72" height="72" style="display:block;margin:0 auto 10px;border:0;">'
+        . '<div style="color:#f5f5f6;font-size:22px;font-weight:800;">Zalo VPN</div>'
+        . '<div style="color:#ffb25c;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-top:4px;">Fast &middot; Private &middot; Automatic</div>'
+        . '</td></tr>'
+        . '<tr><td style="padding:16px 32px 0;text-align:center;">'
+        . '<h1 style="margin:0;color:#f5f5f6;font-size:26px;line-height:1.25;">You\'ve been invited to a Zalo VPN ' . $esc($planName) . '</h1>'
+        . '<p style="margin:12px 0 0;color:#a4a6ad;font-size:15px;line-height:1.6;">' . $esc($who)
+        . ' invited you to join their <strong style="color:#ffb25c;">Zalo VPN ' . $esc($planName) . '</strong>. '
+        . 'Create your own account (or sign in) with this email address and accept — no payment needed. '
+        . 'Your seat covers 1 device. This invite expires in ' . $esc($expires) . '.</p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:24px 32px 30px;text-align:center;">'
+        . '<a href="' . $esc($acceptUrl) . '" style="display:inline-block;padding:13px 28px;background:#ff922b;color:#241306;font-size:15px;font-weight:800;border-radius:999px;text-decoration:none;">Accept my seat</a>'
+        . '<p style="margin:14px 0 0;color:#a4a6ad;font-size:13px;line-height:1.6;">Questions? Email <a href="mailto:' . $esc($support) . '" style="color:#ffb25c;">' . $esc($support) . '</a></p>'
+        . '<p style="margin:22px 0 8px;color:#f5f5f6;font-size:13px;font-weight:800;">Follow Zalo VPN</p>'
+        . '<a href="https://instagram.com/zalovpn" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">Instagram</a>'
+        . '<a href="https://x.com/zalovpn" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">X</a>'
+        . '<a href="https://facebook.com/profile.php?id=61597507685344" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">Facebook</a>'
+        . '<a href="https://youtube.com/@zalovpn" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">YouTube</a>'
+        . '<p style="margin:16px 0 0;color:#6f7178;font-size:11px;line-height:1.6;">You are receiving this because someone added this email to their Zalo VPN plan.<br>Made by Zalo</p>'
+        . '</td></tr></table></td></tr></table></body></html>';
+    $text = "ZALO VPN\nYou've been invited to a Zalo VPN " . $planName . "\n\n"
+        . $who . ' invited you to join their Zalo VPN ' . $planName . ".\n"
+        . "Create your own account (or sign in) with this email address and accept — no payment needed.\n"
+        . 'Your seat covers 1 device. This invite expires in ' . $expires . ".\n\n"
+        . 'Accept my seat: ' . $acceptUrl . "\n\n"
+        . 'Questions? Email ' . $support . "\n\n"
+        . "Follow Zalo VPN:\n- Instagram: https://instagram.com/zalovpn\n- X: https://x.com/zalovpn\n"
+        . "- Facebook: https://facebook.com/profile.php?id=61597507685344\n- YouTube: https://youtube.com/@zalovpn\n\nMade by Zalo\n";
+    return ['subject' => $subject, 'html' => $html, 'text' => $text];
+}
+
+function send_seat_invite_email(array $owner, string $inviteEmail, string $token): bool
+{
+    global $config;
+    $origin = is_string($config['app_origin'] ?? null) ? rtrim($config['app_origin'], '/') : 'https://zalovpn.com';
+    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://zalovpn.com'; }
+    $email = build_seat_invite_email([
+        'owner_name' => (string)($owner['name'] ?? ''),
+        'plan_name' => plan_display_name(is_string($owner['plan'] ?? null) ? $owner['plan'] : null),
+        'accept_url' => $origin . '/account.html?seat=' . $token,
+        'expires' => '7 days',
+        'origin' => $origin,
+        'support_email' => mail_from_address(),
+    ]);
+    $from = mail_from_address();
+    $boundary = 'zalovpn_' . bin2hex(random_bytes(16));
+    $headers = [
+        'From: Zalo VPN <' . $from . '>',
+        'Reply-To: ' . $from,
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
+        'X-Mailer: Zalo VPN',
+    ];
+    $body = '--' . $boundary . "\r\nContent-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($email['text']))
+        . '--' . $boundary . "\r\nContent-Type: text/html; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($email['html']))
+        . '--' . $boundary . "--\r\n";
+    $subjectHeader = '=?UTF-8?B?' . base64_encode($email['subject']) . '?=';
+    return mail($inviteEmail, $subjectHeader, $body, implode("\r\n", $headers));
+}
+
+function handle_seat_invite(array $payload): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in to add people.']); }
+    $email = strtolower(trim((string)($payload['email'] ?? '')));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
+        respond(400, ['error' => 'Enter a valid email address for the person you are adding.']);
+    }
+    if ($email === strtolower((string)$user['email'])) {
+        respond(400, ['error' => 'That is your own email — your seat is already counted.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    sync_owner_seats($db, (int)$user['id']);
+    $token = bin2hex(random_bytes(32));
+    $owner = null;
+    $seatId = null;
+    $db->beginTransaction();
+    try {
+        $lock = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $lock->execute([$user['id']]);
+        $owner = $lock->fetch();
+        if (!$owner || !seat_owner_is_active($owner)) {
+            $db->rollBack();
+            respond(403, ['error' => 'Only an active Family Pack or Business Pack owner can add people.']);
+        }
+        $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
+        if ($capacity <= 1) {
+            $db->rollBack();
+            respond(403, ['error' => 'Singular is for 1 person. Upgrade to Family Pack or Business Pack to add people.']);
+        }
+        $mine = $db->prepare("SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
+        $mine->execute([$user['id']]);
+        if ($mine->fetch()) {
+            $db->rollBack();
+            respond(403, ['error' => 'You are on someone else\'s plan, so you cannot add people. Only the plan owner can.']);
+        }
+        $dup = $db->prepare(
+            "SELECT id, status FROM plan_seats WHERE owner_user_id = ? AND LOWER(invite_email) = ?
+             AND status IN ('invited', 'active') LIMIT 1"
+        );
+        $dup->execute([$user['id'], $email]);
+        if ($dup->fetch()) {
+            $db->rollBack();
+            respond(409, ['error' => 'That person is already invited or already has a seat on your plan.']);
+        }
+        $elsewhere = $db->prepare(
+            "SELECT s.id FROM plan_seats s JOIN users m ON m.id = s.member_user_id
+             WHERE s.status = 'active' AND LOWER(m.email) = ? LIMIT 1"
+        );
+        $elsewhere->execute([$email]);
+        if ($elsewhere->fetch()) {
+            $db->rollBack();
+            respond(409, ['error' => 'That person already has a seat on another plan.']);
+        }
+        $invitee = $db->prepare('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1');
+        $invitee->execute([$email]);
+        $inviteeRow = $invitee->fetch();
+        if ($inviteeRow && seat_owner_is_active($inviteeRow)) {
+            $db->rollBack();
+            respond(409, ['error' => 'That person already has their own active paid plan.']);
+        }
+        if (seat_used_count($db, (int)$user['id']) >= $capacity) {
+            $db->rollBack();
+            respond(409, ['error' => 'All ' . $capacity . ' seats are used (including pending invites). Remove someone first.']);
+        }
+        $insert = $db->prepare(
+            "INSERT INTO plan_seats (owner_user_id, invite_email, token_hash, status, expires_at, created_at, updated_at)
+             VALUES (?, ?, ?, 'invited', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        );
+        $insert->execute([$user['id'], $email, hash('sha256', $token)]);
+        $seatId = (int)$db->lastInsertId();
+        seat_audit($db, $seatId, (int)$user['id'], 'owner:' . $user['id'], 'invited', $email);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $error;
+    }
+    $sent = send_seat_invite_email($owner, $email, $token);
+    respond(201, [
+        'message' => $sent
+            ? 'Invite sent to ' . $email . '. They accept with their own account — the seat is reserved for 7 days.'
+            : 'Seat reserved for ' . $email . ', but the invite email could not be sent. Use Resend invite.',
+        'emailSent' => $sent,
+        'seats' => seat_state_payload($db, $user),
+    ]);
+}
+
+function handle_seat_action(array $payload, string $path): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in to manage your people.']); }
+    if (!preg_match('~^/api/seats/([0-9]+)/(resend|cancel|remove)$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $seatId = (int)$matches[1];
+    $action = $matches[2];
+    $db = database();
+    ensure_billing_schema($db);
+    $stmt = $db->prepare('SELECT * FROM plan_seats WHERE id = ? AND owner_user_id = ? LIMIT 1');
+    $stmt->execute([$seatId, $user['id']]);
+    $seat = $stmt->fetch();
+    if (!$seat) {
+        respond(404, ['error' => 'That seat is not on your plan. Only the plan owner can manage seats.']);
+    }
+    if ($action === 'resend') {
+        if ($seat['status'] !== 'invited') {
+            respond(409, ['error' => 'Only a pending invite can be resent.']);
+        }
+        $ownerStmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $ownerStmt->execute([$user['id']]);
+        $owner = $ownerStmt->fetch();
+        if (!$owner || !seat_owner_is_active($owner) || seat_capacity($owner['plan'] ?? null) <= 1) {
+            respond(403, ['error' => 'Your plan is not active, so invites cannot be resent.']);
+        }
+        $token = bin2hex(random_bytes(32));
+        $upd = $db->prepare(
+            "UPDATE plan_seats SET token_hash = ?, status = 'invited',
+             expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), updated_at = UTC_TIMESTAMP() WHERE id = ?"
+        );
+        $upd->execute([hash('sha256', $token), $seatId]);
+        seat_audit($db, $seatId, (int)$user['id'], 'owner:' . $user['id'], 'invite_resent', (string)$seat['invite_email']);
+        $sent = send_seat_invite_email($owner, (string)$seat['invite_email'], $token);
+        respond(200, [
+            'message' => $sent ? 'Invite resent to ' . $seat['invite_email'] . '.'
+                : 'Invite renewed, but the email could not be sent. Try Resend again.',
+            'emailSent' => $sent,
+            'seats' => seat_state_payload($db, $user),
+        ]);
+    }
+    if ($action === 'cancel') {
+        if ($seat['status'] !== 'invited') {
+            respond(409, ['error' => 'That invite is no longer pending.']);
+        }
+        $upd = $db->prepare(
+            "UPDATE plan_seats SET status = 'cancelled', token_hash = NULL, removed_at = UTC_TIMESTAMP(),
+             updated_at = UTC_TIMESTAMP() WHERE id = ?"
+        );
+        $upd->execute([$seatId]);
+        seat_audit($db, $seatId, (int)$user['id'], 'owner:' . $user['id'], 'invite_cancelled', (string)$seat['invite_email']);
+        respond(200, ['message' => 'Invite cancelled. The seat is free again.', 'seats' => seat_state_payload($db, $user)]);
+    }
+    // remove
+    if ($seat['status'] !== 'active') {
+        respond(409, ['error' => 'That person does not have an active seat.']);
+    }
+    $upd = $db->prepare(
+        "UPDATE plan_seats SET status = 'removed', token_hash = NULL, removed_at = UTC_TIMESTAMP(),
+         updated_at = UTC_TIMESTAMP() WHERE id = ?"
+    );
+    $upd->execute([$seatId]);
+    seat_downgrade_member($db, isset($seat['member_user_id']) ? (int)$seat['member_user_id'] : null);
+    seat_audit($db, $seatId, (int)$user['id'], 'owner:' . $user['id'], 'member_removed', (string)$seat['invite_email']);
+    respond(200, [
+        'message' => $seat['invite_email'] . ' was removed. Their Premium access and device connection are revoked.',
+        'seats' => seat_state_payload($db, $user),
+    ]);
+}
+
+function handle_seat_invite_preview(): void
+{
+    $token = (string)($_GET['token'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/D', $token)) {
+        respond(400, ['error' => 'This invite link is not valid.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    seat_expire_invites($db);
+    $stmt = $db->prepare(
+        "SELECT s.*, o.name AS owner_name, o.plan AS owner_plan FROM plan_seats s
+         JOIN users o ON o.id = s.owner_user_id WHERE s.token_hash = ? LIMIT 1"
+    );
+    $stmt->execute([hash('sha256', $token)]);
+    $seat = $stmt->fetch();
+    if (!$seat || $seat['status'] !== 'invited') {
+        respond(404, ['error' => 'This invite is no longer valid. Ask the plan owner to resend it.']);
+    }
+    respond(200, ['invite' => [
+        'email' => $seat['invite_email'],
+        'ownerName' => $seat['owner_name'],
+        'planName' => plan_display_name($seat['owner_plan']),
+        'expiresAt' => $seat['expires_at'],
+    ]]);
+}
+
+function handle_seat_accept(array $payload): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in or create your account first, then accept your seat.']); }
+    $token = (string)($payload['token'] ?? '');
+    if (!preg_match('/^[a-f0-9]{64}$/D', $token)) {
+        respond(400, ['error' => 'This invite link is not valid.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $already = $db->prepare(
+        "SELECT s.id, o.name AS owner_name, o.plan AS owner_plan FROM plan_seats s
+         JOIN users o ON o.id = s.owner_user_id
+         WHERE s.member_user_id = ? AND s.status = 'active' LIMIT 1"
+    );
+    $already->execute([$user['id']]);
+    if ($already->fetch()) {
+        // Idempotent: double-clicks / re-opening the link after accepting.
+        respond(200, [
+            'message' => 'Your seat is already active. Welcome to Zalo VPN!',
+            'seats' => seat_state_payload($db, $user),
+            'user' => current_user(),
+        ]);
+    }
+    seat_expire_invites($db);
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare('SELECT * FROM plan_seats WHERE token_hash = ? FOR UPDATE');
+        $stmt->execute([hash('sha256', $token)]);
+        $seat = $stmt->fetch();
+        if (!$seat || $seat['status'] !== 'invited') {
+            $db->rollBack();
+            respond(404, ['error' => 'This invite is no longer valid. Ask the plan owner to resend it.']);
+        }
+        if (strtolower((string)$seat['invite_email']) !== strtolower((string)$user['email'])) {
+            $db->rollBack();
+            respond(403, ['error' => 'This invite was sent to ' . $seat['invite_email']
+                . '. Sign in with that email address to accept it.']);
+        }
+        $ownerStmt = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $ownerStmt->execute([$seat['owner_user_id']]);
+        $owner = $ownerStmt->fetch();
+        if (!$owner || !seat_owner_is_active($owner) || seat_capacity($owner['plan'] ?? null) <= 1) {
+            $db->rollBack();
+            respond(409, ['error' => 'The plan owner\'s plan is not active right now, so this seat cannot be accepted yet.']);
+        }
+        $meStmt = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $meStmt->execute([$user['id']]);
+        $me = $meStmt->fetch();
+        if ($me && seat_owner_is_active($me) && ($me['subscription_status'] ?? '') !== 'seat') {
+            $db->rollBack();
+            respond(409, ['error' => 'You already have your own active paid plan, so you do not need a seat.']);
+        }
+        $upd = $db->prepare(
+            "UPDATE plan_seats SET status = 'active', member_user_id = ?, token_hash = NULL,
+             accepted_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'invited'"
+        );
+        $upd->execute([$user['id'], $seat['id']]);
+        if ($upd->rowCount() === 0) {
+            $db->rollBack();
+            respond(409, ['error' => 'This invite was already used.']);
+        }
+        seat_audit($db, (int)$seat['id'], (int)$seat['owner_user_id'], 'member:' . $user['id'], 'accepted', (string)$user['email']);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $error;
+    }
+    sync_owner_seats($db, (int)$seat['owner_user_id']);
+    respond(200, [
+        'message' => 'Your seat is active. You have Premium on 1 device — no payment needed.',
+        'seats' => seat_state_payload($db, $user),
+        'user' => current_user(),
+    ]);
+}
+
+function handle_seat_leave(): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in first.']); }
+    $db = database();
+    ensure_billing_schema($db);
+    $stmt = $db->prepare("SELECT * FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
+    $stmt->execute([$user['id']]);
+    $seat = $stmt->fetch();
+    if (!$seat) {
+        respond(409, ['error' => 'You do not have a seat on someone else\'s plan.']);
+    }
+    $upd = $db->prepare(
+        "UPDATE plan_seats SET status = 'left', removed_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP() WHERE id = ?"
+    );
+    $upd->execute([$seat['id']]);
+    seat_downgrade_member($db, (int)$user['id']);
+    seat_audit($db, (int)$seat['id'], (int)$seat['owner_user_id'], 'member:' . $user['id'], 'member_left', (string)$user['email']);
+    respond(200, [
+        'message' => 'You left the plan. Your Premium access and device connection are revoked.',
+        'seats' => seat_state_payload($db, $user),
+        'user' => current_user(),
+    ]);
+}
+
+
 // ---------------------------------------------------------------------------
 // Sham Cash (شام كاش) checkout — for Syria customers without credit cards.
 // Stripe stays the worldwide card option; this is the second option.
@@ -2237,6 +2923,11 @@ function handle_shamcash_order(array $payload): void
     $db = database();
     ensure_billing_schema($db);
     ensure_shamcash_schema($db);
+    $seatCheck = $db->prepare("SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
+    $seatCheck->execute([$user['id']]);
+    if ($seatCheck->fetch()) {
+        respond(409, ['error' => 'You already have Premium through a Family/Business seat. Leave your seat first if you want your own plan.']);
+    }
 
     $amountCents = (int)$catalog[$plan][$interval]['amount'];
     $stmt = $db->prepare('SELECT membership, current_period_end FROM users WHERE id = ? LIMIT 1');
@@ -2401,6 +3092,7 @@ function shamcash_activate_order(PDO $db, array $order, string $actor): bool
     );
     $upd->execute([$order['plan'], $order['plan_interval'], gmdate('Y-m-d H:i:s', $periodEnd), $userId]);
 
+    sync_owner_seats($db, $userId, 'shamcash');
     deduct_points_fifo($db, $userId, (int)$order['points_applied'], 'shamcash:order:' . $order['id'] . ':points');
     earn_points($db, $userId, (int)$order['amount_due_usd_cents'], 'shamcash:order:' . $order['id']);
     shamcash_audit($db, (int)$order['id'], $actor, 'activated',
@@ -2656,6 +3348,18 @@ function handle_request(): void
         if (preg_match('~^/api/admin/shamcash/orders/[0-9]+/decision$~D', $path)) {
             handle_admin_shamcash_decision($payload, $path);
         }
+        if ($path === '/api/seats/invite') {
+            handle_seat_invite($payload);
+        }
+        if ($path === '/api/seats/accept') {
+            handle_seat_accept($payload);
+        }
+        if ($path === '/api/seats/leave') {
+            handle_seat_leave();
+        }
+        if (preg_match('~^/api/seats/[0-9]+/(resend|cancel|remove)$~D', $path)) {
+            handle_seat_action($payload, $path);
+        }
         if ($path === '/api/subscription/cancel') {
             handle_subscription_cancellation(true);
         }
@@ -2723,6 +3427,12 @@ function handle_request(): void
             'googleClientId' => is_string($googleId) && $googleId !== '' ? $googleId : null,
             'facebookEnabled' => $fb['app_id'] !== '' && strpos($fb['app_id'], 'REPLACE_') !== 0,
         ]);
+    }
+    if ($path === '/api/seats') {
+        handle_seats_list();
+    }
+    if ($path === '/api/seats/invite-preview') {
+        handle_seat_invite_preview();
     }
     if ($path === '/api/auth/me') {
         respond(200, ['user' => current_user()]);

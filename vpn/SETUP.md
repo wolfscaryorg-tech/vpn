@@ -109,6 +109,35 @@ Unsigned builds need right-click → Open on first launch; signing +
 notarization needs the Apple Developer Program ($99/yr). Full steps in
 `macos/README.md`. The old `VPN-Pro-macOS-arm64.dmg` binary is untouched.
 
+## Family / Business seats (add your people)
+The buyer adds people on their account page (**Your people**,
+`account.html#people`): Singular = 1 seat (owner only), Family Pack = 6
+seats total, Business Pack = 20 seats total, owner included in both.
+Each person has their own account and 1 device (1 WireGuard peer).
+Pending invites count toward the cap, so it is a hard limit.
+
+Flow: owner enters an email -> branded invite email ("You've been invited
+to a Zalo VPN Family Pack" / "...Business Pack", owner name, logo, Follow
+Zalo VPN social links, Made by Zalo) with an accept link valid 7 days
+(token stored hashed only) -> invitee signs up or signs in (email, Google
+or Facebook) with that exact email -> seat activates Premium inherited
+from the owner's plan/period, no separate payment. Points stay with the
+owner. Owner can resend/cancel invites and remove members (removal
+revokes Premium + the WireGuard peer immediately, agent sync ~60s).
+Members can leave their seat; they cannot invite others or cancel the
+owner's plan.
+
+Propagation (`sync_owner_seats()` in `api.php`, audit in `seat_audit`):
+renewal extends members; cancel-at-period-end keeps everyone until period
+end, then `customer.subscription.deleted` ends seats; full refund ends
+owner + seats; Sham Cash period passing ends seats lazily on next account
+load / VPN config request; downgrade (e.g. Business -> Family) cancels
+newest pending invites first, then removes newest members, until the new
+cap fits; upgrade simply raises the cap. Admin account list shows seats
+used/total and whose plan a member is on. Invite emails need the same
+mailbox + SPF/DKIM/DMARC setup as the thank-you email; if sending fails
+the seat stays reserved and the owner can resend.
+
 ## Sham Cash (شام كاش) checkout — Syria, no credit card
 Second checkout option beside Stripe, for customers in Syria. Each plan card
 has **Pay with Sham Cash**: it creates a pending order with the exact SYP

@@ -74,6 +74,15 @@
       .cancel-confirm p { color: #e6d4c3; }
       #plan-message { min-height: 18px; margin-top: 10px; color: #c7a77e; font-size: 11px; }
       #plan-message.error { color: #ff9898; }
+      .seat-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid #26272d; font-size:12px; }
+      .seat-row small { display:block; margin-top:2px; color:#85878f; font-size:10px; overflow-wrap:anywhere; }
+      .seat-actions { display:flex; gap:6px; flex:none; }
+      .seat-actions button { min-height:32px; padding:0 11px; border:1px solid #414248; border-radius:999px; background:#202126; color:#f1f1f3; font-size:11px; font-weight:750; cursor:pointer; }
+      .seat-actions button.danger-small { border-color:#7a3535; background:#2a1414; color:#ff9898; }
+      #seats-message { min-height:18px; margin-top:10px; color:#c7a77e; font-size:11px; }
+      #seats-message.error { color:#ff9898; }
+      #seats-message.success { color:#83d7a5; }
+      #invite-banner { margin-bottom:16px; padding:14px; border:1px solid #7a5a2e; border-radius:12px; background:#1d160d; color:#e6d4c3; font-size:12px; line-height:1.65; }
       #plan-message.success { color: #83d7a5; }
       button:disabled { opacity: .55; cursor: default; }
       .settings { margin-top: 20px; padding: 16px; border: 1px solid #303137; border-radius: 12px; background: #111114; }
@@ -125,6 +134,7 @@
           <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. Payments are handled by Stripe; card details never touch Zalo VPN.</div>
         </section>
         <section class="auth-card" aria-label="Sign in or create account">
+          <div id="invite-banner" hidden></div>
           <div class="tabs" role="tablist" aria-label="Account action">
             <button class="tab" id="login-tab" type="button" role="tab" aria-selected="true" aria-controls="login-form">Sign in</button>
             <button class="tab" id="signup-tab" type="button" role="tab" aria-selected="false" aria-controls="signup-form">Create account</button>
@@ -190,6 +200,17 @@
           </div>
           <button class="primary" id="resume-plan" type="button" hidden>Keep my plan</button>
           <p id="plan-message" role="status" aria-live="polite"></p>
+        </section>
+        <section class="plan-management" id="people" aria-label="Your people" hidden>
+          <h2>Your people</h2>
+          <p id="seats-summary"></p>
+          <div id="seats-list"></div>
+          <form id="invite-form" hidden>
+            <div class="field"><label for="invite-email">Add a person by email</label><input id="invite-email" type="email" autocomplete="email" required maxlength="254" placeholder="person@example.com"></div>
+            <button class="primary" type="submit">Send invite</button>
+          </form>
+          <button class="danger" id="leave-seat" type="button" hidden>Leave this plan</button>
+          <p id="seats-message" role="status" aria-live="polite"></p>
         </section>
         <section class="settings" id="settings" aria-label="Settings">
           <h2>Settings</h2>
@@ -308,6 +329,7 @@
         document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
         renderPlanManagement(user);
         renderSettings(user);
+        loadSeats().then(acceptSeatIfPresent);
         if (user.role === "admin") {
           document.querySelector("#admin-link").href =
             location.hostname === "127.0.0.1" || location.hostname === "localhost"
@@ -376,17 +398,112 @@
       document.querySelector("#resume-plan").addEventListener("click", (event) =>
         changeCancellation("/api/subscription/resume", event.currentTarget));
 
+
+      let seatToken = new URLSearchParams(location.search).get("seat");
+      function seatMessage(text, type = "") {
+        const el = document.querySelector("#seats-message");
+        el.textContent = text; el.className = type;
+      }
+      function renderSeats(state) {
+        const section = document.querySelector("#people");
+        section.hidden = false;
+        const summary = document.querySelector("#seats-summary");
+        const list = document.querySelector("#seats-list");
+        list.replaceChildren();
+        document.querySelector("#invite-form").hidden = !state.canInvite;
+        document.querySelector("#leave-seat").hidden = !state.mySeat;
+        if (state.mySeat) {
+          summary.textContent = state.message || "";
+        } else if (state.canInvite) {
+          summary.textContent = `${state.seatsUsed} of ${state.seatsTotal} seats used on your ${state.planName} (including you and pending invites). Each person gets their own account on 1 device. Points stay with you.`;
+        } else {
+          summary.textContent = state.message || "";
+        }
+        for (const seat of state.seats || []) {
+          const row = document.createElement("div"); row.className = "seat-row";
+          const info = document.createElement("span");
+          info.textContent = seat.name ? `${seat.name} — ${seat.status}` : seat.status === "active" ? "Active member" : "Invite pending";
+          const small = document.createElement("small");
+          small.textContent = seat.status === "invited" && seat.expiresAt
+            ? `${seat.email} · expires ${formatDate(seat.expiresAt)}` : seat.email;
+          info.append(small); row.append(info);
+          const actions = document.createElement("span"); actions.className = "seat-actions";
+          const addButton = (label, action, danger) => {
+            const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+            if (danger) b.className = "danger-small";
+            b.addEventListener("click", async () => {
+              if (action === "remove" && !confirm(`Remove ${seat.email}? Their Premium access ends right away.`)) return;
+              b.disabled = true; seatMessage("Please wait…");
+              try {
+                const result = await request(`/api/seats/${seat.id}/${action}`, { method: "POST", body: "{}" });
+                renderSeats(result.seats); seatMessage(result.message || "Done.", "success");
+              } catch (error) { seatMessage(error.message, "error"); b.disabled = false; }
+            });
+            actions.append(b);
+          };
+          if (seat.status === "invited") { addButton("Resend invite", "resend"); addButton("Cancel invite", "cancel", true); }
+          if (seat.status === "active") addButton("Remove", "remove", true);
+          row.append(actions); list.append(row);
+        }
+        if (location.hash === "#people") section.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      async function loadSeats() {
+        try {
+          const result = await request("/api/seats");
+          renderSeats(result.seats);
+          if (result.user) {
+            document.querySelector("#account-membership").textContent = result.user.membership === "premium" ? "Premium" : "Free";
+            document.querySelector("#account-plan").textContent = result.user.plan ? `${result.user.plan} (${result.user.planInterval || ""}) — ${result.user.subscriptionStatus || ""}` : "No paid plan yet";
+          }
+        } catch (error) { seatMessage(error.message, "error"); }
+      }
+      document.querySelector("#invite-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true; seatMessage("Sending invite…");
+        try {
+          const result = await request("/api/seats/invite", { method: "POST", body: JSON.stringify({ email: document.querySelector("#invite-email").value.trim() }) });
+          form.reset(); renderSeats(result.seats); seatMessage(result.message, "success");
+        } catch (error) { seatMessage(error.message, "error"); }
+        finally { button.disabled = false; }
+      });
+      document.querySelector("#leave-seat").addEventListener("click", async (event) => {
+        if (!confirm("Leave this plan? Your Premium access ends right away.")) return;
+        event.currentTarget.disabled = true;
+        try {
+          const result = await request("/api/seats/leave", { method: "POST", body: "{}" });
+          if (result.user) enterAccount(result.user);
+          seatMessage(result.message, "success");
+        } catch (error) { seatMessage(error.message, "error"); event.currentTarget.disabled = false; }
+      });
+      async function acceptSeatIfPresent() {
+        if (!seatToken) return;
+        try {
+          const result = await request("/api/seats/accept", { method: "POST", body: JSON.stringify({ token: seatToken }) });
+          seatToken = null;
+          history.replaceState(null, "", location.pathname + "#people");
+          if (result.user) enterAccount(result.user);
+          seatMessage(result.message, "success");
+        } catch (error) { seatMessage(error.message, "error"); }
+      }
+      async function showInviteBanner() {
+        if (!seatToken) return;
+        try {
+          const result = await request(`/api/seats/invite-preview?token=${encodeURIComponent(seatToken)}`);
+          const banner = document.querySelector("#invite-banner");
+          banner.hidden = false;
+          banner.textContent = `You've been invited to a Zalo VPN ${result.invite.planName} by ${result.invite.ownerName || "the plan owner"}. Sign in or create your account with ${result.invite.email}, then your seat activates — no payment needed.`;
+          document.querySelector("#login-email").value = result.invite.email;
+          document.querySelector("#signup-email").value = result.invite.email;
+        } catch (error) { showStatus(error.message, "error"); }
+      }
+
       const PREF_KEY = "zalovpn-settings-preferences";
       function loadPreferences() {
         try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch { return {}; }
       }
       function savePreference(name, value) {
-        const hasPlan = Boolean(user.plan);
-        document.querySelector("#manage-plan-link").href = hasPlan ? "#cancel" : "preview.html#plans";
-        document.querySelector("#manage-plan-label").textContent = hasPlan ? "Manage plan" : "Get a plan";
-        document.querySelector("#manage-plan-note").textContent = hasPlan
-          ? "Cancel or keep your plan in the plan section above."
-          : "No paid plan yet — choose Singular, Family, or Business.";
         const prefs = loadPreferences();
         prefs[name] = value;
         try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {}
@@ -400,6 +517,15 @@
         document.querySelector("#settings-renewal").textContent = user.currentPeriodEnd ? formatDate(user.currentPeriodEnd) : "—";
         const pts = user.points || 0;
         document.querySelector("#settings-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
+        const isSeat = user.subscriptionStatus === "seat";
+        const hasPlan = Boolean(user.plan) && !isSeat;
+        document.querySelector("#manage-plan-link").href = isSeat ? "#people" : hasPlan ? "#cancel" : "preview.html#plans";
+        document.querySelector("#manage-plan-label").textContent = isSeat ? "Your people" : hasPlan ? "Manage plan" : "Get a plan";
+        document.querySelector("#manage-plan-note").textContent = isSeat
+          ? "You are on the plan owner's plan. Only they can cancel it; you can leave your seat above."
+          : hasPlan
+            ? "Cancel or keep your plan in the plan section above."
+            : "No paid plan yet — choose Singular, Family, or Business.";
         const prefs = loadPreferences();
         document.querySelectorAll("[data-pref]").forEach((toggle) => {
           toggle.setAttribute("aria-checked", String(Boolean(prefs[toggle.dataset.pref])));
@@ -529,6 +655,7 @@
             enterAccount(user);
             return;
           }
+          showInviteBanner();
           if (config.facebookEnabled) {
             const fb = document.querySelector("#facebook-button");
             fb.hidden = false;

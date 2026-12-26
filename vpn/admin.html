@@ -241,6 +241,17 @@
           const membership = document.createElement("span");
           membership.className = `pill${user.membership === "premium" ? " premium" : ""}`;
           membership.textContent = user.membership === "premium" ? "Premium" : "Free";
+          if (user.seatOwnerEmail) {
+            const seatNote = document.createElement("span");
+            seatNote.className = "user-email";
+            seatNote.textContent = `Seat on ${user.seatOwnerEmail}'s plan`;
+            membership.append(seatNote);
+          } else if (user.seatsTotal > 1) {
+            const seatNote = document.createElement("span");
+            seatNote.className = "user-email";
+            seatNote.textContent = `Seats ${user.seatsUsed}/${user.seatsTotal}`;
+            membership.append(seatNote);
+          }
           appendCell(row, membership);
           appendCell(row, formatDate(user.lastLoginAt));
           appendCell(row, user.activeSessions > 0 ? `${user.activeSessions} valid` : "Signed out");
