@@ -1092,5 +1092,30 @@
           if (user && user.membership !== "premium") document.querySelector("#free-ad-slot").hidden = false;
         }).catch(() => {});
 </script>
+
+    <script>
+      // Presence heartbeat for admin live stats (no IP/tracking data sent;
+      // random per-tab id, hashed server-side, pruned after 1 day).
+      (function () {
+        try {
+          let id = sessionStorage.getItem("zalovpn_presence");
+          if (!id) {
+            id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+              (b) => b.toString(16).padStart(2, "0")).join("");
+            sessionStorage.setItem("zalovpn_presence", id);
+          }
+          const url = location.hostname === "localhost" || location.hostname === "127.0.0.1"
+            ? "/api/presence" : "api.php?path=" + encodeURIComponent("/api/presence");
+          const beat = () => {
+            if (document.visibilityState === "hidden") return;
+            fetch(url, { method: "POST", credentials: "same-origin", keepalive: true,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ visitorId: id, page: location.pathname }) }).catch(() => {});
+          };
+          beat();
+          setInterval(beat, 30000);
+        } catch (e) { /* presence is best-effort */ }
+      })();
+    </script>
   </body>
 </html>

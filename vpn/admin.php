@@ -194,6 +194,15 @@ function initialize_tables(PDO $connection): void
         created_at DATETIME NOT NULL,
         KEY seat_audit_owner (owner_user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    $tables[] = "CREATE TABLE IF NOT EXISTS presence_sessions (
+        session_hash CHAR(64) NOT NULL PRIMARY KEY,
+        user_id BIGINT UNSIGNED NULL,
+        page VARCHAR(128) NULL,
+        first_seen_at DATETIME NOT NULL,
+        last_seen_at DATETIME NOT NULL,
+        KEY presence_last_seen (last_seen_at),
+        KEY presence_user (user_id, last_seen_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
     foreach ($tables as $sql) {
         $connection->exec($sql);
     }

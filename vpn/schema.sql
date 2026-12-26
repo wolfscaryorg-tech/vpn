@@ -207,3 +207,15 @@ CREATE TABLE IF NOT EXISTS seat_audit (
 
 -- Free plan locations (default): Frankfurt + London are free_eligible=1
 -- (api.php syncs this from FREE_SERVER_SLUGS config on schema ensure).
+
+-- Live presence for admin stats (admin-live.html): hashed random visitor id
+-- only, no IP/user-agent stored; rows pruned after 1 day by api.php.
+CREATE TABLE IF NOT EXISTS presence_sessions (
+    session_hash CHAR(64) NOT NULL PRIMARY KEY,
+    user_id BIGINT UNSIGNED NULL,
+    page VARCHAR(128) NULL,
+    first_seen_at DATETIME NOT NULL,
+    last_seen_at DATETIME NOT NULL,
+    KEY presence_last_seen (last_seen_at),
+    KEY presence_user (user_id, last_seen_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

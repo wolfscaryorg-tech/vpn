@@ -555,6 +555,17 @@ function ensure_billing_schema(PDO $db): void
         UNIQUE KEY points_reservations_invoice (stripe_invoice_id),
         KEY points_reservations_user (user_id, status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Privacy-light presence for admin live stats: hashed random visitor id
+    // only, no IP address / user-agent stored. Rows pruned after 1 day.
+    $db->exec("CREATE TABLE IF NOT EXISTS presence_sessions (
+        session_hash CHAR(64) NOT NULL PRIMARY KEY,
+        user_id BIGINT UNSIGNED NULL,
+        page VARCHAR(128) NULL,
+        first_seen_at DATETIME NOT NULL,
+        last_seen_at DATETIME NOT NULL,
+        KEY presence_last_seen (last_seen_at),
+        KEY presence_user (user_id, last_seen_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
 function points_balance(PDO $db, int $userId): int
@@ -1480,6 +1491,153 @@ function handle_admin_setup(array $payload): void
     $find = $db->prepare('SELECT * FROM users WHERE id = ?');
     $find->execute([$userId]);
     respond(201, ['user' => public_user($find->fetch())]);
+}
+
+
+// ---- Live presence + admin live stats (vpn/admin-live.html) ----
+// Heartbeat from preview/account pages every ~30s. Signed-in users are
+// linked by account id; anonymous visitors by a hashed random browser id.
+// No IP address or user-agent is stored.
+function handle_presence(array $payload): void
+{
+    $visitorId = $payload['visitorId'] ?? null;
+    if (!is_string($visitorId) || !preg_match('/^[a-f0-9]{32,64}$/D', $visitorId)) {
+        respond(400, ['error' => 'Invalid visitor id.']);
+    }
+    $page = $payload['page'] ?? null;
+    $page = is_string($page) ? substr(preg_replace('/[^A-Za-z0-9\/._-]/', '', $page), 0, 128) : null;
+    $user = current_user();
+    $db = database();
+    ensure_billing_schema($db);
+    $stmt = $db->prepare(
+        'INSERT INTO presence_sessions (session_hash, user_id, page, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+         ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), page = VALUES(page), last_seen_at = UTC_TIMESTAMP()'
+    );
+    $stmt->execute([hash('sha256', $visitorId), $user['id'] ?? null, $page]);
+    // Prune old presence rows (cheap, indexed by last_seen_at).
+    $db->exec("DELETE FROM presence_sessions WHERE last_seen_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)");
+    respond(200, ['ok' => true, 'signedIn' => $user !== null]);
+}
+
+function handle_admin_stats(): void
+{
+    require_signed_in_admin();
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_vpn_schema($db);
+    ensure_shamcash_schema($db);
+    $one = static function (string $sql) use ($db): int {
+        return (int)$db->query($sql)->fetchColumn();
+    };
+    $visitorsOnline = $one("SELECT COUNT(*) FROM presence_sessions WHERE last_seen_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)");
+    $signedInOnline = $one("SELECT COUNT(DISTINCT user_id) FROM presence_sessions WHERE user_id IS NOT NULL AND last_seen_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)");
+    $totalUsers = $one("SELECT COUNT(*) FROM users WHERE disabled = 0");
+    $paidOwners = $db->query(
+        "SELECT plan, plan_interval, COUNT(*) AS n FROM users
+         WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing')
+         GROUP BY plan, plan_interval"
+    )->fetchAll();
+    $catalog = plan_catalog();
+    $byPlan = ['singular' => 0, 'family' => 0, 'business' => 0];
+    $mrrCents = 0.0;
+    $paidCount = 0;
+    foreach ($paidOwners as $row) {
+        $plan = (string)($row['plan'] ?? '');
+        $interval = ($row['plan_interval'] ?? '') === 'annual' ? 'annual' : 'monthly';
+        $n = (int)$row['n'];
+        if (isset($byPlan[$plan])) { $byPlan[$plan] += $n; }
+        $paidCount += $n;
+        $amount = (int)($catalog[$plan][$interval]['amount'] ?? 0);
+        $mrrCents += $n * ($interval === 'annual' ? $amount / 12 : $amount);
+    }
+    $seatMembers = $one("SELECT COUNT(*) FROM users WHERE disabled = 0 AND subscription_status = 'seat' AND membership = 'premium'");
+    $premiumTotal = $paidCount + $seatMembers;
+    $points = $one("SELECT COALESCE(SUM(remaining_points),0) FROM points_lots WHERE remaining_points > 0 AND expires_at > UTC_TIMESTAMP()");
+    $seatsUsed = $one("SELECT COUNT(*) FROM plan_seats WHERE status IN ('invited','active')");
+    $seatCapacity = 0;
+    foreach ($db->query("SELECT plan FROM users WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing') AND plan IN ('family','business')")->fetchAll() as $row) {
+        $seatCapacity += max(0, seat_capacity((string)$row['plan']) - 1);
+    }
+    // People list: every account with name/email/plan + live presence.
+    $peopleRows = $db->query(
+        "SELECT users.id, users.name, users.email, users.membership, users.role, users.plan,
+                users.plan_interval, users.subscription_status, users.created_at, users.last_login_at,
+                (SELECT MAX(last_seen_at) FROM presence_sessions WHERE user_id = users.id) AS presence_at,
+                (SELECT page FROM presence_sessions WHERE user_id = users.id ORDER BY last_seen_at DESC LIMIT 1) AS presence_page,
+                (SELECT o.email FROM plan_seats s JOIN users o ON o.id = s.owner_user_id
+                 WHERE s.member_user_id = users.id AND s.status = 'active' LIMIT 1) AS seat_owner_email
+         FROM users WHERE users.disabled = 0
+         ORDER BY (presence_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)) DESC,
+                  COALESCE(presence_at, users.last_login_at, users.created_at) DESC
+         LIMIT 500"
+    )->fetchAll();
+    $people = [];
+    foreach ($peopleRows as $row) {
+        $online = $row['presence_at'] !== null
+            && strtotime($row['presence_at'] . ' UTC') >= time() - 300;
+        $planLabel = 'Free';
+        if (($row['subscription_status'] ?? '') === 'seat') {
+            $planLabel = 'Seat member';
+        } elseif (isset($byPlan[(string)($row['plan'] ?? '')])
+            && in_array($row['subscription_status'] ?? '', ['active', 'trialing'], true)) {
+            $planLabel = plan_display_name((string)$row['plan'])
+                . ' (' . (($row['plan_interval'] ?? '') === 'annual' ? 'yearly' : 'monthly') . ')';
+        } elseif (($row['membership'] ?? '') === 'premium') {
+            $planLabel = 'Premium (manual)';
+        }
+        $people[] = [
+            'id' => (int)$row['id'], 'name' => $row['name'], 'email' => $row['email'],
+            'plan' => $planLabel, 'role' => $row['role'], 'online' => $online,
+            'page' => $online ? $row['presence_page'] : null,
+            'lastSeenAt' => $row['presence_at'] ?? $row['last_login_at'],
+            'seatOwnerEmail' => $row['seat_owner_email'] ?? null,
+            'createdAt' => $row['created_at'],
+        ];
+    }
+    $peerCounts = [];
+    foreach ($db->query("SELECT server_id, COUNT(*) AS n FROM vpn_peers WHERE status = 'active' GROUP BY server_id")->fetchAll() as $row) {
+        $peerCounts[(int)$row['server_id']] = (int)$row['n'];
+    }
+    $servers = [];
+    foreach (vpn_server_rows($db, null, null) as $row) {
+        $servers[] = [
+            'slug' => $row['slug'], 'city' => $row['city'], 'country' => $row['country'],
+            'status' => $row['_online'] ? 'online' : 'launching_soon',
+            'activePeers' => $peerCounts[(int)$row['id']] ?? 0,
+            'reportedPeers' => (int)$row['peer_count'], 'capacity' => (int)$row['capacity'],
+            'loadPercent' => $row['_load_percent'], 'cpuLoad' => (float)$row['cpu_load'],
+            'freeEligible' => !empty($row['free_eligible']),
+            'lastReportAt' => $row['last_report_at'],
+        ];
+    }
+    respond(200, [
+        'generatedAt' => gmdate('Y-m-d H:i:s'),
+        'visitorsOnline' => $visitorsOnline,
+        'signedInOnline' => $signedInOnline,
+        'anonymousOnline' => max(0, $visitorsOnline - $one("SELECT COUNT(*) FROM presence_sessions WHERE user_id IS NOT NULL AND last_seen_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)")),
+        'totalUsers' => $totalUsers,
+        'freeUsers' => max(0, $totalUsers - $premiumTotal),
+        'paidUsers' => $paidCount,
+        'seatMembers' => $seatMembers,
+        'premiumTotal' => $premiumTotal,
+        'byPlan' => $byPlan,
+        'mrrCents' => (int)round($mrrCents),
+        'arrCents' => (int)round($mrrCents * 12),
+        'pointsOutstanding' => $points,
+        'pointsValueCents' => $points, // 100 points = $1, so 1 point = 1 cent
+        'pendingShamCash' => $one("SELECT COUNT(*) FROM shamcash_orders WHERE status IN ('pending','awaiting_review')"),
+        'awaitingReviewShamCash' => $one("SELECT COUNT(*) FROM shamcash_orders WHERE status = 'awaiting_review'"),
+        'seatsUsed' => $seatsUsed,
+        'seatCapacity' => $seatCapacity,
+        'newSignupsToday' => $one("SELECT COUNT(*) FROM users WHERE DATE(created_at) = UTC_DATE()"),
+        'newSignups7d' => $one("SELECT COUNT(*) FROM users WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)"),
+        'activePeers' => $one("SELECT COUNT(*) FROM vpn_peers WHERE status = 'active'"),
+        'freePeers' => $one("SELECT COUNT(*) FROM vpn_peers WHERE status = 'active' AND speed_tier = 'free'"),
+        'premiumPeers' => $one("SELECT COUNT(*) FROM vpn_peers WHERE status = 'active' AND speed_tier = 'premium'"),
+        'servers' => $servers,
+        'people' => $people,
+    ]);
 }
 
 function handle_admin_users(): void
@@ -3419,6 +3577,9 @@ function handle_request(): void
     if ($method === 'POST') {
         verify_origin();
         $payload = read_payload();
+        if ($path === '/api/presence') {
+            handle_presence($payload);
+        }
         if ($path === '/api/checkout/session') {
             handle_checkout_session($payload);
         }
@@ -3525,6 +3686,9 @@ function handle_request(): void
     }
     if ($path === '/api/admin/shamcash/orders') {
         handle_admin_shamcash_orders();
+    }
+    if ($path === '/api/admin/stats') {
+        handle_admin_stats();
     }
     if ($path === '/api/admin/users') {
         handle_admin_users();

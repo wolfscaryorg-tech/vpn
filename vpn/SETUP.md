@@ -313,3 +313,22 @@ linked from the site and account footers.
 - Still not live until domain/hosting/keys/servers exist: Stripe live
   payments, Google/Facebook sign-in keys, Sham Cash merchant account + rate,
   WireGuard servers, hosted APK/Windows installer.
+
+## Admin live stats (admin-live.html)
+
+- `vpn/admin-live.html` (linked from admin as **Live stats**) shows, for the
+  super-admin only (same IP restriction + admin account as `admin.html`):
+  visitors online now (heartbeat in last 5 minutes), signed-in vs anonymous,
+  total/free/paid users by plan, seat members, MRR/ARR estimate from active
+  subscriptions, points outstanding, pending Sham Cash orders, seats
+  used/capacity, new signups today/7 days, active VPN peers per server with
+  server status/load, and a people table (name, email, plan, online now,
+  page, last seen). It auto-refreshes every 15 seconds.
+- Data comes from `GET /api/admin/stats` (admin-only). Presence comes from
+  `POST /api/presence` heartbeats on the homepage/account page every 30s:
+  a random per-tab visitor id, stored hashed in `presence_sessions`, linked
+  to the account when signed in. **No IP address or user-agent is stored**,
+  and rows are pruned after 1 day.
+- Numbers are only real once the site is hosted with the database (and
+  servers reporting for peer/load numbers); before launch they read zero /
+  launching soon, honestly.

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101114">
+    <meta name="description" content="Zalo VPN live stats: who is on the site right now, users, plans, revenue and servers.">
+    <link rel="icon" href="logo.png" type="image/png">
+    <title>Zalo VPN · Live stats</title>
+    <style>
+      :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #f5f5f6; background: #0b0c0f; --line: #2c2d33; --orange: #ff922b; --muted: #a4a6ad; }
+      * { box-sizing: border-box; }
+      body { min-width: 320px; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 60% -15%, #261c13, #0b0c0f 45rem); }
+      a { color: inherit; text-decoration: none; }
+      button { font: inherit; }
+      button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #ffb25c; outline-offset: 3px; }
+      header { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 18px; padding: 14px max(18px, calc((100% - 1120px) / 2)); border-bottom: 1px solid rgb(255 255 255 / 8%); background: rgb(10 11 13 / 80%); }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 800; }
+      .brand img { width: 34px; height: 34px; object-fit: contain; }
+      .header-links { display: flex; align-items: center; gap: 15px; color: #c1c2c7; font-size: 11px; font-weight: 700; }
+      main { width: min(1120px, calc(100% - 36px)); margin: 34px auto 70px; }
+      .eyebrow { color: #ffb25c; font-size: 9px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
+      h1 { margin: 8px 0; font-size: clamp(29px, 5vw, 42px); letter-spacing: -.06em; }
+      .page-copy { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+      .live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #51cf66; box-shadow: 0 0 0 4px rgb(81 207 102 / 18%); vertical-align: 1px; }
+      .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin: 22px 0 11px; }
+      .stat, .panel { border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(145deg, #17181c, #111215); }
+      .stat { padding: 16px; }
+      .stat span { color: #a0a2a8; font-size: 9px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+      .stat strong { display: block; margin-top: 9px; font-size: 25px; letter-spacing: -.05em; }
+      .stat small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+      .stat.hero { border-color: #825221; background: linear-gradient(145deg, #2a1c0e, #171208); }
+      .panel { margin-top: 14px; padding: 18px; }
+      .panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 15px; margin-bottom: 13px; }
+      h2 { margin: 0; font-size: 17px; letter-spacing: -.04em; }
+      .muted { color: var(--muted); font-size: 10px; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; text-align: left; }
+      th { padding: 10px 9px; border-bottom: 1px solid #38393f; color: #a1a3aa; font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+      td { padding: 12px 9px; border-bottom: 1px solid #292a30; color: #e3e3e5; font-size: 11px; vertical-align: middle; }
+      tbody tr:last-child td { border-bottom: 0; }
+      .user-name { font-weight: 750; }
+      .user-email { display: block; margin-top: 4px; color: #9c9ea5; font-size: 10px; }
+      .pill { display: inline-flex; padding: 5px 8px; border: 1px solid #3a3b41; border-radius: 999px; background: #202126; color: #e3e3e5; font-size: 9px; font-weight: 800; white-space: nowrap; }
+      .pill.premium { border-color: #825221; background: #332212; color: #ffc078; }
+      .pill.online { border-color: #2b5d34; background: #122b18; color: #8ce99a; }
+      .pill.soon { border-color: #46474d; color: #a4a6ad; }
+      .button { min-height: 32px; padding: 0 10px; border: 1px solid #46474d; border-radius: 8px; background: #202126; color: #d3d4d8; font-size: 10px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+      .button:disabled { opacity: .55; cursor: default; }
+      .empty-row { padding: 20px; color: #a4a6ad; font-size: 11px; text-align: center; }
+      #page-status { min-height: 20px; margin: 12px 0; color: #c7a77e; font-size: 11px; line-height: 1.5; }
+      #page-status.error { color: #ff9898; }
+      .footnote { margin-top: 18px; color: #85878f; font-size: 10px; line-height: 1.65; }
+      [hidden] { display: none !important; }
+      @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panel { padding: 13px; } table { min-width: 720px; } }
+      @media (max-width: 480px) { header { padding-inline: 14px; } main { width: calc(100% - 24px); margin-top: 22px; } .stat { padding: 12px; } .stat strong { font-size: 22px; } .panel-heading { align-items: flex-start; flex-direction: column; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><img src="logo.png" alt="">Zalo VPN · Live</a>
+      <nav class="header-links" aria-label="Admin navigation">
+        <a href="admin.html">Admin</a>
+        <a href="account.html">My account</a>
+        <a href="preview.html">Zalo VPN</a>
+      </nav>
+    </header>
+    <main>
+      <section id="live-content" hidden>
+        <span class="eyebrow"><span class="live-dot"></span>Live stats · refreshes every 15 seconds</span>
+        <h1>Who's here right now</h1>
+        <p class="page-copy" id="updated-line">Loading…</p>
+
+        <div class="stats" aria-label="Live overview">
+          <div class="stat hero"><span>On the site now</span><strong id="visitors-online">0</strong><small id="visitors-detail">—</small></div>
+          <div class="stat hero"><span>Signed in now</span><strong id="signedin-online">0</strong><small>Accounts active in the last 5 minutes</small></div>
+          <div class="stat"><span>Total users</span><strong id="total-users">0</strong><small id="users-detail">—</small></div>
+          <div class="stat"><span>New signups</span><strong id="new-signups">0</strong><small id="new-detail">—</small></div>
+          <div class="stat"><span>Paid plans</span><strong id="paid-users">0</strong><small id="plans-detail">—</small></div>
+          <div class="stat"><span>Revenue / month est.</span><strong id="mrr">$0</strong><small id="arr-detail">—</small></div>
+          <div class="stat"><span>VPN connected now</span><strong id="active-peers">0</strong><small id="peers-detail">—</small></div>
+          <div class="stat"><span>Pending Sham Cash</span><strong id="pending-shamcash">0</strong><small id="shamcash-detail">—</small></div>
+          <div class="stat"><span>Points outstanding</span><strong id="points">0</strong><small id="points-detail">—</small></div>
+          <div class="stat"><span>Seats used</span><strong id="seats">0</strong><small>Family/Business invites + members</small></div>
+        </div>
+        <p id="page-status" role="status" aria-live="polite"></p>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>People</h2>
+            <span class="muted" id="people-count">—</span>
+          </div>
+          <div class="panel-heading">
+            <label class="muted" for="people-search">Search people</label>
+            <input id="people-search" type="search" placeholder="Name, email or plan…" style="min-height:36px;padding:0 11px;border:1px solid #393a40;border-radius:9px;background:#0d0e11;color:white;font-size:12px">
+            <button class="button" id="refresh-now" type="button">Refresh now</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Person</th><th>Plan</th><th>Status</th><th>Last seen</th><th>Joined</th></tr></thead>
+              <tbody id="people-body"><tr><td class="empty-row" colspan="5">Loading people…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading"><h2>Servers</h2><span class="muted">Status and load from server agents</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Location</th><th>Status</th><th>Connected</th><th>Load</th><th>Last report</th></tr></thead>
+              <tbody id="servers-body"><tr><td class="empty-row" colspan="5">Loading servers…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section class="panel" id="access-denied" hidden>
+        <h1>Admin sign-in required</h1>
+        <p class="page-copy" id="access-message">Sign in with the super-admin account to see live stats.</p>
+        <a class="button" href="account.html" style="display:inline-flex;align-items:center;margin-top:16px">Go to sign in</a>
+      </section>
+      <p class="footnote">Private admin area — restricted to the configured IP and the super-admin account.
+      Presence uses a hashed random visitor id only (no IP addresses stored) and is pruned after 1 day.
+      Numbers are real only once the site is hosted with its database and servers reporting.</p>
+    </main>
+
+    <script>
+      const pageStatus = document.querySelector("#page-status");
+      let people = [];
+      let timer = null;
+
+      async function request(url) {
+        const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
+          ? url : `api.php?path=${encodeURIComponent(url)}`;
+        const response = await fetch(apiUrl, { credentials: "same-origin", cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const error = new Error(result.error || `Request failed (${response.status}).`);
+          error.status = response.status;
+          throw error;
+        }
+        return result;
+      }
+      const money = (cents) => "$" + (cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const fmtDate = (value) => {
+        if (!value) return "Never";
+        const date = new Date(value.replace(" ", "T") + "Z");
+        return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+      };
+      const set = (id, value) => { document.querySelector(id).textContent = String(value); };
+      function appendCell(row, content) {
+        const cell = document.createElement("td");
+        if (content instanceof Node) cell.append(content); else cell.textContent = content;
+        row.append(cell);
+        return cell;
+      }
+      function pill(text, cls) {
+        const el = document.createElement("span");
+        el.className = "pill" + (cls ? " " + cls : "");
+        el.textContent = text;
+        return el;
+      }
+
+      function renderPeople() {
+        const query = document.querySelector("#people-search").value.trim().toLowerCase();
+        const rows = query
+          ? people.filter((p) => `${p.name} ${p.email} ${p.plan}`.toLowerCase().includes(query))
+          : people;
+        const body = document.querySelector("#people-body");
+        body.replaceChildren();
+        set("#people-count", `${people.filter((p) => p.online).length} online · ${people.length} accounts shown`);
+        if (!rows.length) {
+          const row = document.createElement("tr");
+          const empty = document.createElement("td");
+          empty.className = "empty-row"; empty.colSpan = 5;
+          empty.textContent = people.length ? "No people match that search." : "No accounts yet.";
+          row.append(empty); body.append(row); return;
+        }
+        for (const person of rows) {
+          const row = document.createElement("tr");
+          const who = document.createElement("div");
+          const name = document.createElement("span");
+          name.className = "user-name";
+          name.textContent = person.name + (person.role === "admin" ? " (you / admin)" : "");
+          const email = document.createElement("span");
+          email.className = "user-email";
+          email.textContent = person.email + (person.seatOwnerEmail ? ` · seat on ${person.seatOwnerEmail}` : "");
+          who.append(name, email);
+          appendCell(row, who);
+          appendCell(row, pill(person.plan, person.plan === "Free" ? "" : "premium"));
+          appendCell(row, person.online
+            ? pill("● Online now" + (person.page ? ` · ${person.page}` : ""), "online")
+            : pill("Offline", "soon"));
+          appendCell(row, person.online ? "Now" : fmtDate(person.lastSeenAt));
+          appendCell(row, fmtDate(person.createdAt));
+          body.append(row);
+        }
+      }
+
+      function renderServers(servers) {
+        const body = document.querySelector("#servers-body");
+        body.replaceChildren();
+        if (!servers.length) {
+          const row = document.createElement("tr");
+          const empty = document.createElement("td");
+          empty.className = "empty-row"; empty.colSpan = 5;
+          empty.textContent = "No servers yet.";
+          row.append(empty); body.append(row); return;
+        }
+        for (const server of servers) {
+          const row = document.createElement("tr");
+          appendCell(row, `${server.city}, ${server.country}${server.freeEligible ? " · Free plan" : ""}`);
+          appendCell(row, server.status === "online" ? pill("● Online", "online") : pill("Launching soon", "soon"));
+          appendCell(row, `${server.activePeers} / ${server.capacity}`);
+          appendCell(row, `${server.loadPercent}% · CPU ${server.cpuLoad}`);
+          appendCell(row, fmtDate(server.lastReportAt));
+          body.append(row);
+        }
+      }
+
+      async function loadStats() {
+        try {
+          const s = await request("/api/admin/stats");
+          document.querySelector("#live-content").hidden = false;
+          document.querySelector("#access-denied").hidden = true;
+          set("#visitors-online", s.visitorsOnline);
+          set("#visitors-detail", `${s.signedInOnline} signed in · ${s.anonymousOnline} just visiting`);
+          set("#signedin-online", s.signedInOnline);
+          set("#total-users", s.totalUsers);
+          set("#users-detail", `${s.freeUsers} free · ${s.premiumTotal} premium (incl. ${s.seatMembers} seat members)`);
+          set("#new-signups", s.newSignupsToday);
+          set("#new-detail", `today · ${s.newSignups7d} in the last 7 days`);
+          set("#paid-users", s.paidUsers);
+          set("#plans-detail", `Singular ${s.byPlan.singular} · Family ${s.byPlan.family} · Business ${s.byPlan.business}`);
+          set("#mrr", money(s.mrrCents));
+          set("#arr-detail", `${money(s.arrCents)} / year estimated from active plans`);
+          set("#active-peers", s.activePeers);
+          set("#peers-detail", `${s.premiumPeers} premium · ${s.freePeers} free`);
+          set("#pending-shamcash", s.pendingShamCash);
+          set("#shamcash-detail", s.awaitingReviewShamCash
+            ? `${s.awaitingReviewShamCash} waiting for your confirmation in Admin`
+            : "Nothing waiting for confirmation");
+          set("#points", s.pointsOutstanding.toLocaleString());
+          set("#points-detail", `worth ${money(s.pointsValueCents)} off renewals`);
+          set("#seats", `${s.seatsUsed} / ${s.seatCapacity}`);
+          set("#updated-line", `Updated ${fmtDate(s.generatedAt)} · auto-refreshes every 15 seconds`);
+          people = s.people;
+          renderPeople();
+          renderServers(s.servers);
+          pageStatus.textContent = "";
+          pageStatus.classList.remove("error");
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) {
+            document.querySelector("#live-content").hidden = true;
+            document.querySelector("#access-denied").hidden = false;
+            document.querySelector("#access-message").textContent = error.message;
+            if (timer) { clearInterval(timer); timer = null; }
+            return;
+          }
+          pageStatus.textContent = `Could not refresh live stats: ${error.message}`;
+          pageStatus.classList.add("error");
+        }
+      }
+
+      document.querySelector("#people-search").addEventListener("input", renderPeople);
+      document.querySelector("#refresh-now").addEventListener("click", loadStats);
+      loadStats();
+      timer = setInterval(() => { if (document.visibilityState !== "hidden") loadStats(); }, 15000);
+    </script>
+  </body>
+</html>
