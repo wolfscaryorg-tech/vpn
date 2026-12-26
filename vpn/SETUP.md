@@ -239,3 +239,27 @@ Use them for: Google Play Console (privacy policy), Uptodown listing,
 Meta for Developers app settings (Privacy Policy URL + Terms of Service URL),
 and any other store. Pages are `vpn/privacy.html` and `vpn/terms.html`,
 linked from the site and account footers.
+
+## Site functionality audit (2026-12-26)
+
+- Every page/button/link was audited: mobile menu, Features/How-it-works/
+  Compare-plans sections, live server-status badges from `/api/vpn/servers`,
+  download buttons that say "coming soon" instead of 404ing when a build is
+  not uploaded yet, checkout close/copy buttons, Sham Cash input validation.
+- Account page: show/hide password, **Forgot password** (emailed one-hour
+  reset link, hashed token in `password_resets`, max 3/hour, generic
+  response, all sessions signed out on reset), **Change password** in
+  Settings (other devices signed out), terms checkbox on signup.
+  Reset emails use PHP `mail()` from `MAIL_FROM` — same mailbox +
+  SPF/DKIM/DMARC requirement as the thank-you email.
+- API URLs are relative (`api.php?path=...`) so the site also works from a
+  subfolder. Clean `/api/...` URLs work via `vpn/router.php` locally:
+  `php -S localhost:3000 -t vpn vpn/router.php` (set `APP_ORIGIN` to your
+  localhost origin, or leave it unset, for local POST testing; production
+  https `APP_ORIGIN` disables the localhost allowance).
+- `GET /api/health` returns `{"ok":true}` for uptime checks.
+- Service worker is network-first and never caches API responses, so page
+  updates show immediately and account data is never stored in the cache.
+- Still not live until domain/hosting/keys/servers exist: Stripe live
+  payments, Google/Facebook sign-in keys, Sham Cash merchant account + rate,
+  WireGuard servers, hosted APK/Windows installer.

@@ -40,6 +40,15 @@ foreach ($envMap as $envName => $target) {
         else { $config[$target[0]][$target[1]] = $value; }
     }
 }
+// Health check answers even before the database is configured.
+$healthPath = $_GET['path'] ?? parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+if ($healthPath === '/api/health') {
+    http_response_code(200);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => true, 'service' => 'Zalo VPN', 'configured' => !empty($config['database'])]);
+    exit;
+}
 if (empty($config['database'])) {
     http_response_code(503);
     header('Content-Type: application/json; charset=utf-8');
@@ -90,7 +99,12 @@ function database(): PDO
 function request_path(): string
 {
     $path = $_GET['path'] ?? '';
-    return is_string($path) ? $path : '';
+    if (is_string($path) && $path !== '') {
+        return $path;
+    }
+    // Clean-URL form (/api/auth/me) via router.php or a rewrite rule.
+    $uri = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+    return is_string($uri) && str_starts_with($uri, '/api/') ? $uri : '';
 }
 
 function read_payload(): array
@@ -115,10 +129,21 @@ function verify_origin(): void
 {
     global $config;
     $origin = $config['app_origin'] ?? '';
-    if (!is_string($origin) || !preg_match('~^https://[^/]+$~D', $origin)
-        || !isset($_SERVER['HTTP_ORIGIN']) || !hash_equals($origin, $_SERVER['HTTP_ORIGIN'])) {
-        respond(403, ['error' => 'Request origin is not allowed.']);
+    $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)
+        && is_string($requestOrigin) && hash_equals($origin, $requestOrigin)) {
+        return;
     }
+    // Local development only: when no production https origin is configured,
+    // accept a localhost origin so php -S testing works. Production config
+    // (https APP_ORIGIN) never takes this branch.
+    $productionConfigured = is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)
+        && !str_contains($origin, 'localhost') && !str_contains($origin, '127.0.0.1');
+    if (!$productionConfigured && is_string($requestOrigin)
+        && preg_match('~^http://(localhost|127\.0\.0\.1)(:\d+)?$~D', $requestOrigin)) {
+        return;
+    }
+    respond(403, ['error' => 'Request origin is not allowed.']);
 }
 
 function admin_ip_allowed(): bool
@@ -471,6 +496,16 @@ function ensure_billing_schema(PDO $db): void
         created_at DATETIME NOT NULL,
         UNIQUE KEY points_ledger_source (source_key),
         KEY points_ledger_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS password_resets (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        token_hash CHAR(64) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        used_at DATETIME NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY password_resets_token (token_hash),
+        KEY password_resets_user (user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $db->exec("CREATE TABLE IF NOT EXISTS points_reservations (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -1202,6 +1237,137 @@ function handle_signup(array $payload): void
     $find = $db->prepare('SELECT * FROM users WHERE id = ?');
     $find->execute([$userId]);
     respond(201, ['user' => public_user($find->fetch())]);
+}
+
+
+function app_origin_url(): string
+{
+    global $config;
+    $origin = $config['app_origin'] ?? '';
+    if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)) {
+        return $origin;
+    }
+    return 'https://zalovpn.com';
+}
+
+function handle_password_reset_request(array $payload): void
+{
+    // Always the same response, whether or not the account exists, so this
+    // endpoint cannot be used to discover registered emails.
+    $generic = ['message' => 'If an account exists for that email, a reset link is on its way. It works for one hour.'];
+    $email = is_string($payload['email'] ?? null) ? strtolower(trim($payload['email'])) : '';
+    if ($email === '' || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        respond(200, $generic);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $find = $db->prepare('SELECT id, name, email FROM users WHERE email = ? AND disabled = 0 LIMIT 1');
+    $find->execute([$email]);
+    $user = $find->fetch();
+    if (!$user) {
+        respond(200, $generic);
+    }
+    // Rate limit: at most 3 reset emails per account per hour.
+    $recent = $db->prepare(
+        'SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)'
+    );
+    $recent->execute([$user['id']]);
+    if ((int)$recent->fetchColumn() >= 3) {
+        respond(200, $generic);
+    }
+    $token = bin2hex(random_bytes(32));
+    $insert = $db->prepare(
+        'INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
+         VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())'
+    );
+    $insert->execute([$user['id'], hash('sha256', $token)]);
+    $link = app_origin_url() . '/account.html?reset=' . $token;
+    $from = mail_from_address();
+    $subject = 'Reset your Zalo VPN password';
+    $text = "Hi {$user['name']},\n\n"
+        . "Someone asked to reset the password for your Zalo VPN account.\n"
+        . "Open this link within one hour to choose a new password:\n\n$link\n\n"
+        . "If this was not you, ignore this email — your password stays the same.\n\n"
+        . "Zalo VPN · support@zalovpn.com\n";
+    $headers = "From: Zalo VPN <$from>\r\nReply-To: $from\r\n"
+        . "Content-Type: text/plain; charset=utf-8\r\n";
+    if (!mail($user['email'], $subject, $text, $headers)) {
+        error_log('Zalo VPN password reset email could not be sent.');
+    }
+    respond(200, $generic);
+}
+
+function handle_password_reset_complete(array $payload): void
+{
+    $token = is_string($payload['token'] ?? null) ? $payload['token'] : '';
+    $password = is_string($payload['password'] ?? null) ? $payload['password'] : '';
+    if (!preg_match('/^[a-f0-9]{64}$/D', $token)) {
+        respond(400, ['error' => 'This reset link is invalid. Request a new one.']);
+    }
+    if (strlen($password) < 12 || strlen($password) > 72) {
+        respond(400, ['error' => 'Password must be 12–72 characters.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $db->beginTransaction();
+    try {
+        $find = $db->prepare(
+            'SELECT id, user_id FROM password_resets
+             WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() FOR UPDATE'
+        );
+        $find->execute([hash('sha256', $token)]);
+        $reset = $find->fetch();
+        if (!$reset) {
+            $db->rollBack();
+            respond(400, ['error' => 'This reset link has expired or was already used. Request a new one.']);
+        }
+        $update = $db->prepare('UPDATE users SET password_hash = ? WHERE id = ? AND disabled = 0');
+        $update->execute([password_hash($password, PASSWORD_DEFAULT), $reset['user_id']]);
+        $used = $db->prepare('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL');
+        $used->execute([$reset['user_id']]);
+        // Sign out every device after a reset.
+        $sessions = $db->prepare('DELETE FROM account_sessions WHERE user_id = ?');
+        $sessions->execute([$reset['user_id']]);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
+    respond(200, ['message' => 'Password updated. Sign in with your new password.']);
+}
+
+function handle_change_password(array $payload): void
+{
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in to continue.']);
+    }
+    $current = is_string($payload['currentPassword'] ?? null) ? $payload['currentPassword'] : '';
+    $new = is_string($payload['newPassword'] ?? null) ? $payload['newPassword'] : '';
+    if (strlen($new) < 12 || strlen($new) > 72) {
+        respond(400, ['error' => 'New password must be 12–72 characters.']);
+    }
+    if (hash_equals($current, $new)) {
+        respond(400, ['error' => 'New password must be different from your current password.']);
+    }
+    $db = database();
+    $find = $db->prepare('SELECT password_hash FROM users WHERE id = ? AND disabled = 0 LIMIT 1');
+    $find->execute([$user['id']]);
+    $hash = $find->fetchColumn();
+    if (!is_string($hash) || !password_verify($current, $hash)) {
+        respond(401, ['error' => 'Current password is incorrect.']);
+    }
+    $update = $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+    $update->execute([password_hash($new, PASSWORD_DEFAULT), $user['id']]);
+    // Keep this session, sign out other devices.
+    $token = ($_COOKIE['zalovpn_session'] ?? '') ?? '';
+    if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
+        $sessions = $db->prepare('DELETE FROM account_sessions WHERE user_id = ? AND token_hash <> ?');
+        $sessions->execute([$user['id'], hash('sha256', $token)]);
+    }
+    respond(200, ['message' => 'Password changed. Other devices have been signed out.']);
 }
 
 function handle_admin_setup(array $payload): void
@@ -2502,6 +2668,15 @@ function handle_request(): void
         if ($path === '/api/auth/login') {
             handle_login($payload);
         }
+        if ($path === '/api/auth/password-reset/request') {
+            handle_password_reset_request($payload);
+        }
+        if ($path === '/api/auth/password-reset/complete') {
+            handle_password_reset_complete($payload);
+        }
+        if ($path === '/api/auth/change-password') {
+            handle_change_password($payload);
+        }
         if ($path === '/api/auth/google') {
             handle_google_sign_in($payload);
         }
@@ -2566,6 +2741,9 @@ function handle_request(): void
     }
     if ($path === '/api/vpn/agent/peers') {
         handle_vpn_agent_peers();
+    }
+    if ($path === '/api/health') {
+        respond(200, ['ok' => true, 'service' => 'Zalo VPN']);
     }
     if ($path === '/api/setup-status') {
         respond(200, ['setupComplete' => setup_is_complete(database())]);

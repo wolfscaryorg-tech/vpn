@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Privacy Policy — Zalo VPN</title>
+    <meta name="theme-color" content="#101114">
     <meta name="description" content="How Zalo VPN handles your information: no selling data, Stripe payments, intended no-logs for browsing activity.">
     <link rel="icon" href="icon.svg">
     <style>
@@ -23,6 +24,8 @@
       a { color: var(--orange-light); font-weight: 700; }
       footer { width: min(860px, calc(100% - 40px)); margin: 0 auto 50px; color: #777981; font-size: 12px; text-align: center; line-height: 1.8; }
       footer a { margin: 0 8px; }
+      a:focus-visible { outline: 3px solid var(--orange-light); outline-offset: 3px; }
+      @media (max-width: 600px) { main { padding: 22px 18px; } h1 { font-size: 25px; } }
     </style>
   </head>
   <body>
@@ -40,6 +43,8 @@
         <li><strong>Account information:</strong> your email address and a securely hashed password (we never see or store your actual password), your plan, and your points balance.</li>
         <li><strong>Payment information:</strong> payments are processed by <strong>Stripe</strong>. Your card details go directly to Stripe — we never see or store your full card number. We keep a record of your plan, payments, and renewals so your subscription and points work correctly.</li>
         <li><strong>Sign-in with Google or Facebook:</strong> if you use these buttons, we receive your name and verified email address from Google or Meta to create or link your account. We do not receive your Google or Facebook password, and we do not post anything to your accounts.</li>
+        <li><strong>Sham Cash payments:</strong> if you pay with Sham Cash (شام كاش), we record the order amount, transaction ID, and sender number you enter so we can confirm your payment and activate your plan.</li>
+        <li><strong>Password resets:</strong> if you request one, we email a one-time reset link that expires after one hour. We store only a hashed version of the reset token.</li>
         <li><strong>Support messages:</strong> if you email us, we keep the conversation so we can help you.</li>
       </ul>
 

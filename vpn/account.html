@@ -94,6 +94,13 @@
       .settings-links a:hover { border-color: var(--orange); color: #ffb25c; }
       .disclaimer { margin-top: 20px; color: #85878f; font-size: 10px; line-height: 1.6; }
       [hidden] { display: none !important; }
+      .link-button { display:block; margin:12px auto 0; padding:6px; border:0; background:none; color:#ffb25c; font-size:12px; font-weight:700; cursor:pointer; }
+      .show-password { display:block; margin:6px 0 0 auto; padding:4px; border:0; background:none; color:#a4a6ad; font-size:11px; font-weight:700; cursor:pointer; }
+      .terms-row { display:flex; gap:9px; align-items:flex-start; margin-top:14px; color:#a4a6ad; font-size:11px; line-height:1.55; }
+      .terms-row input { width:auto; min-height:auto; margin-top:2px; }
+      .terms-row a { color:#ffb25c; font-weight:700; }
+      #signed-in-status { min-height:18px; color:#c7a77e; font-size:11px; }
+      #signed-in-status.error { color:#ff9898; }
       @media (max-width: 740px) {
         header { padding-inline: 16px; }
         main { margin-block: 25px; }
@@ -126,18 +133,33 @@
             <h2 class="form-title">Welcome back</h2>
             <p class="card-copy">Sign in with the email and password for your account.</p>
             <div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="72"></div>
+            <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button class="show-password" type="button" data-show-password="login-password" aria-pressed="false">Show password</button></div>
             <button class="primary" type="submit">Sign in</button>
+            <button class="link-button" id="forgot-open" type="button">Forgot password?</button>
+          </form>
+          <form id="forgot-form" hidden>
+            <h2 class="form-title">Reset your password</h2>
+            <p class="card-copy">Enter your account email. If an account exists, we email a reset link that works for one hour.</p>
+            <div class="field"><label for="forgot-email">Email</label><input id="forgot-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+            <button class="primary" type="submit">Email me a reset link</button>
+            <button class="link-button" id="forgot-back" type="button">Back to sign in</button>
+          </form>
+          <form id="reset-form" hidden>
+            <h2 class="form-title">Choose a new password</h2>
+            <p class="card-copy">12–72 characters. Resetting signs you out on every device.</p>
+            <div class="field"><label for="reset-password">New password</label><input id="reset-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button class="show-password" type="button" data-show-password="reset-password" aria-pressed="false">Show password</button></div>
+            <button class="primary" type="submit">Set new password</button>
           </form>
           <form id="signup-form" hidden>
             <h2 class="form-title">Create your account</h2>
             <p class="card-copy">Sign up for an account. New accounts are members and cannot access account management.</p>
             <div class="field"><label for="signup-name">Name</label><input id="signup-name" name="name" autocomplete="name" required maxlength="80"></div>
             <div class="field"><label for="signup-email">Email</label><input id="signup-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div class="field"><label for="signup-password">Password · 12–72 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></div>
+            <div class="field"><label for="signup-password">Password · 12–72 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button class="show-password" type="button" data-show-password="signup-password" aria-pressed="false">Show password</button></div>
+            <label class="terms-row"><input id="signup-terms" type="checkbox" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
             <button class="primary" type="submit">Create account</button>
           </form>
-          <div class="separator">OR CONTINUE WITH GOOGLE</div>
+          <div class="separator">OR CONTINUE WITH</div>
           <div id="google-button"></div>
           <p id="google-message" role="status">Checking Google sign-in configuration…</p>
           <button class="secondary" id="facebook-button" type="button" hidden style="width:100%;margin-top:10px">Continue with Facebook</button>
@@ -178,7 +200,15 @@
           <div class="setting-row"><span>Plan<small id="settings-plan"></small></span></div>
           <div class="setting-row"><span>Renewal date<small id="settings-renewal"></small></span></div>
           <div class="setting-row"><span>Points balance<small id="settings-points"></small></span></div>
-          <div class="setting-row"><span>Cancel your plan<small>Cancel or keep your plan in the plan section above.</small></span><a class="settings-links" href="#cancel" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Manage plan</span></a></div>
+          <div class="setting-row"><span>Cancel your plan<small id="manage-plan-note">Cancel or keep your plan in the plan section above.</small></span><a class="settings-links" id="manage-plan-link" href="#cancel" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700" id="manage-plan-label">Manage plan</span></a></div>
+          <div class="setting-row"><span>Download apps<small>Android, iPhone, macOS and Windows steps.</small></span><a class="settings-links" href="preview.html#download" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Get the app</span></a></div>
+          <h3>Change password</h3>
+          <form id="change-password-form">
+            <div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></div>
+            <div class="field"><label for="new-password">New password · 12–72 characters</label><input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></div>
+            <button class="secondary" type="submit">Change password</button>
+            <p id="change-password-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
+          </form>
 
           <h3>Connection preferences</h3>
           <div class="setting-row"><span>Auto-connect on app start<small><span class="soon">Coming soon</span> — saved as a preference only.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Auto-connect on app start" data-pref="autoConnect"></button></div>
@@ -221,6 +251,7 @@
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
         <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
         <button class="secondary" id="logout" type="button">Sign out</button>
+        <p id="signed-in-status" role="status" aria-live="polite"></p>
         <p class="disclaimer">VPN servers are launching soon. Checkout is in Stripe test mode until live payments are enabled.</p>
         <p class="disclaimer"><a href="privacy.html" style="color:#ffb25c;font-weight:700">Privacy Policy</a> · <a href="terms.html" style="color:#ffb25c;font-weight:700">Terms of Service</a> · <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a></p>
       </section>
@@ -243,6 +274,8 @@
         const signingUp = mode === "signup";
         loginForm.hidden = signingUp;
         signupForm.hidden = !signingUp;
+        document.querySelector("#forgot-form").hidden = true;
+        document.querySelector("#reset-form").hidden = true;
         loginTab.setAttribute("aria-selected", String(!signingUp));
         signupTab.setAttribute("aria-selected", String(signingUp));
         showStatus("");
@@ -251,13 +284,13 @@
       async function request(url, options = {}) {
         const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
           ? url
-          : `/api.php?path=${encodeURIComponent(url)}`;
+          : `api.php?path=${encodeURIComponent(url)}`;
         const response = await fetch(apiUrl, {
           credentials: "same-origin",
           ...options,
           headers: { "Content-Type": "application/json", ...options.headers }
         });
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
         return result;
       }
@@ -347,6 +380,12 @@
         try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch { return {}; }
       }
       function savePreference(name, value) {
+        const hasPlan = Boolean(user.plan);
+        document.querySelector("#manage-plan-link").href = hasPlan ? "#cancel" : "preview.html#plans";
+        document.querySelector("#manage-plan-label").textContent = hasPlan ? "Manage plan" : "Get a plan";
+        document.querySelector("#manage-plan-note").textContent = hasPlan
+          ? "Cancel or keep your plan in the plan section above."
+          : "No paid plan yet — choose Singular, Family, or Business.";
         const prefs = loadPreferences();
         prefs[name] = value;
         try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {}
@@ -377,7 +416,16 @@
       document.querySelector("#pref-protocol").addEventListener("change", (e) => savePreference("protocol", e.target.value));
       document.querySelector("#pref-location").addEventListener("change", (e) => savePreference("location", e.target.value));
       document.querySelector("#check-updates").addEventListener("click", () => {
-        document.querySelector("#update-message").textContent = "You are on the latest web version. Reload the page anytime to refresh.";
+        const updateMessage = document.querySelector("#update-message");
+        updateMessage.textContent = "Checking for updates…";
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.getRegistration().then(async (registration) => {
+            if (registration) await registration.update();
+            updateMessage.textContent = "You are on the latest web version. Reload anytime to refresh.";
+          }).catch(() => { updateMessage.textContent = "Could not check — reload the page to refresh."; });
+        } else {
+          updateMessage.textContent = "You are on the latest web version. Reload anytime to refresh.";
+        }
       });
       document.querySelector("#settings-logout").addEventListener("click", () => document.querySelector("#logout").click());
 
@@ -403,15 +451,15 @@
       loginForm.addEventListener("submit", (event) => {
         event.preventDefault();
         submitForm(loginForm, "/api/auth/login", {
-          email: loginForm.elements.email.value,
+          email: loginForm.elements.email.value.trim(),
           password: loginForm.elements.password.value
         });
       });
       signupForm.addEventListener("submit", (event) => {
         event.preventDefault();
         submitForm(signupForm, "/api/auth/signup", {
-          name: signupForm.elements.name.value,
-          email: signupForm.elements.email.value,
+          name: signupForm.elements.name.value.trim(),
+          email: signupForm.elements.email.value.trim(),
           password: signupForm.elements.password.value
         });
       });
@@ -420,7 +468,9 @@
           await request("/api/auth/logout", { method: "POST", body: "{}" });
           location.reload();
         } catch (error) {
-          showStatus(error.message, "error");
+          const el = document.querySelector("#signed-in-status");
+          el.textContent = `Could not sign out: ${error.message}`;
+          el.className = "error";
         }
       });
 
@@ -483,7 +533,7 @@
             fb.hidden = false;
             fb.addEventListener("click", () => {
               const start = location.hostname === "127.0.0.1" || location.hostname === "localhost"
-                ? "/api/auth/facebook/start" : `/api.php?path=${encodeURIComponent("/api/auth/facebook/start")}`;
+                ? "/api/auth/facebook/start" : `api.php?path=${encodeURIComponent("/api/auth/facebook/start")}`;
               location.href = start;
             });
           }
@@ -493,11 +543,95 @@
           } else {
             googleMessage.textContent = "Google sign-in is not configured yet. Email and password sign-in are ready.";
           }
+          if (!config.facebookEnabled) {
+            document.querySelector("#facebook-message").textContent = "Facebook sign-in is not configured yet.";
+          }
         } catch (error) {
           showStatus(`Could not connect to the account service: ${error.message}`, "error");
           googleMessage.textContent = "The account service may not be configured yet.";
         }
       }
+
+      // Show/hide password, forgot/reset, change password, tab keys.
+      document.querySelectorAll("[data-show-password]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const input = document.getElementById(button.dataset.showPassword);
+          const show = input.type === "password";
+          input.type = show ? "text" : "password";
+          button.textContent = show ? "Hide password" : "Show password";
+          button.setAttribute("aria-pressed", String(show));
+          input.focus();
+        });
+      });
+      const forgotForm = document.querySelector("#forgot-form");
+      const resetForm = document.querySelector("#reset-form");
+      document.querySelector("#forgot-open").addEventListener("click", () => {
+        loginForm.hidden = true; forgotForm.hidden = false;
+        document.querySelector("#forgot-email").value = loginForm.elements.email.value;
+        document.querySelector("#forgot-email").focus();
+      });
+      document.querySelector("#forgot-back").addEventListener("click", () => {
+        forgotForm.hidden = true; setTab("login");
+      });
+      forgotForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = forgotForm.querySelector('button[type="submit"]');
+        button.disabled = true; showStatus("Please wait…");
+        try {
+          const result = await request("/api/auth/password-reset/request", {
+            method: "POST",
+            body: JSON.stringify({ email: forgotForm.elements.email.value.trim() })
+          });
+          showStatus(result.message || "If an account exists for that email, a reset link is on its way.", "success");
+        } catch (error) { showStatus(error.message, "error"); }
+        finally { button.disabled = false; }
+      });
+      const resetToken = new URLSearchParams(location.search).get("reset");
+      if (resetToken) {
+        loginForm.hidden = true; signupForm.hidden = true; resetForm.hidden = false;
+        showStatus("Choose a new password to finish resetting your account.");
+      }
+      resetForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = resetForm.querySelector('button[type="submit"]');
+        button.disabled = true; showStatus("Please wait…");
+        try {
+          const result = await request("/api/auth/password-reset/complete", {
+            method: "POST",
+            body: JSON.stringify({ token: resetToken, password: resetForm.elements.password.value })
+          });
+          history.replaceState(null, "", location.pathname);
+          resetForm.hidden = true; setTab("login");
+          showStatus(result.message || "Password updated. Sign in with your new password.", "success");
+        } catch (error) { showStatus(error.message, "error"); }
+        finally { button.disabled = false; }
+      });
+      document.querySelector("#change-password-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const message = document.querySelector("#change-password-message");
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true; message.textContent = "Please wait…";
+        try {
+          const result = await request("/api/auth/change-password", {
+            method: "POST",
+            body: JSON.stringify({
+              currentPassword: document.querySelector("#current-password").value,
+              newPassword: document.querySelector("#new-password").value
+            })
+          });
+          form.reset();
+          message.textContent = result.message || "Password changed.";
+        } catch (error) { message.textContent = error.message; }
+        finally { button.disabled = false; }
+      });
+      [loginTab, signupTab].forEach((tab, index, tabs) => {
+        tab.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+          next.focus(); next.click();
+        });
+      });
 
       initialize();
     </script>

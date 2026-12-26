@@ -157,3 +157,16 @@ CREATE TABLE IF NOT EXISTS shamcash_audit (
     created_at DATETIME NOT NULL,
     KEY shamcash_audit_order (order_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Password reset tokens (hashed, 1-hour expiry, single use). api.php also
+-- creates this automatically.
+CREATE TABLE IF NOT EXISTS password_resets (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY password_resets_token (token_hash),
+    KEY password_resets_user (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
