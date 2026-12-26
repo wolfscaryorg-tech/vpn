@@ -32,6 +32,10 @@ $envMap = [
     'SHAMCASH_API_BASE' => ['shamcash', 'api_base'],
     'SHAMCASH_API_TOKEN' => ['shamcash', 'api_token'],
     'SHAMCASH_ORDER_EXPIRY_MINUTES' => ['shamcash', 'order_expiry_minutes'],
+    'FREE_SPEED_MBPS' => ['free', 'speed_mbps'],
+    'FREE_SERVER_SLUGS' => ['free', 'server_slugs'],
+    'ADS_PROVIDER' => ['ads', 'provider'],
+    'ADS_PUBLISHER_ID' => ['ads', 'publisher_id'],
 ];
 foreach ($envMap as $envName => $target) {
     $value = getenv($envName);
@@ -1826,6 +1830,47 @@ function handle_facebook_callback(): void
 // catalog honestly reports status "launching_soon".
 // ---------------------------------------------------------------------------
 
+
+function free_settings(): array
+{
+    global $config;
+    $speed = $config['free']['speed_mbps'] ?? 10;
+    $speed = is_numeric($speed) ? max(1, min(100, (int)$speed)) : 10;
+    $slugs = $config['free']['server_slugs'] ?? 'frankfurt,london';
+    if (is_array($slugs)) { $slugs = implode(',', $slugs); }
+    $list = array_values(array_filter(array_map(
+        static fn(string $v): string => trim($v),
+        explode(',', is_string($slugs) ? $slugs : 'frankfurt,london')
+    )));
+    if ($list === []) { $list = ['frankfurt', 'london']; }
+    $provider = $config['ads']['provider'] ?? null;
+    $publisher = $config['ads']['publisher_id'] ?? null;
+    $adsConfigured = is_string($provider) && $provider !== '' && strpos($provider, 'REPLACE_') !== 0
+        && is_string($publisher) && $publisher !== '' && strpos($publisher, 'REPLACE_') !== 0;
+    return [
+        'speed_mbps' => $speed,
+        'server_slugs' => $list,
+        // No ad network is signed up yet: placeholders only until Jude
+        // chooses one and fills provider + publisher ID in config.
+        'ads_configured' => $adsConfigured,
+        'ads_provider' => $adsConfigured ? $provider : null,
+    ];
+}
+
+// Premium = active paid plan or active Family/Business seat. Everyone else
+// with an account is Free: real connection, limited locations, speed cap,
+// ads, no points, no seats.
+function user_tier(array $account): string
+{
+    $status = (string)($account['subscription_status'] ?? '');
+    $active = ($account['membership'] ?? '') === 'premium'
+        && in_array($status, ['active', 'trialing', 'seat'], true)
+        && seat_owner_is_active(array_merge($account, [
+            'subscription_status' => $status === 'seat' ? 'active' : $status,
+        ]));
+    return $active ? 'premium' : 'free';
+}
+
 function ensure_vpn_schema(PDO $db): void
 {
     static $done = false;
@@ -1848,6 +1893,7 @@ function ensure_vpn_schema(PDO $db): void
         rx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
         tx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
         status ENUM('launching_soon','online','offline') NOT NULL DEFAULT 'launching_soon',
+        free_eligible TINYINT(1) NOT NULL DEFAULT 0,
         last_report_at DATETIME NULL,
         UNIQUE KEY vpn_servers_slug (slug)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -1860,6 +1906,7 @@ function ensure_vpn_schema(PDO $db): void
         preshared_key VARCHAR(64) NOT NULL,
         tunnel_ip VARCHAR(45) NOT NULL,
         status ENUM('active','revoked') NOT NULL DEFAULT 'active',
+        speed_tier ENUM('free','premium') NOT NULL DEFAULT 'premium',
         created_at DATETIME NOT NULL,
         revoked_at DATETIME NULL,
         UNIQUE KEY vpn_peers_public_key (public_key),
@@ -1881,6 +1928,20 @@ function ensure_vpn_schema(PDO $db): void
         'INSERT IGNORE INTO vpn_servers (slug, city, country, latitude, longitude) VALUES (?, ?, ?, ?, ?)'
     );
     foreach ($seed as $row) { $stmt->execute($row); }
+    // Columns for databases created before the free plan existed.
+    foreach (['vpn_servers' => ['free_eligible' => 'TINYINT(1) NOT NULL DEFAULT 0'],
+              'vpn_peers' => ['speed_tier' => "ENUM('free','premium') NOT NULL DEFAULT 'premium'"]] as $table => $cols) {
+        $existingCols = [];
+        foreach ($db->query("SHOW COLUMNS FROM $table")->fetchAll() as $col) { $existingCols[$col['Field']] = true; }
+        foreach ($cols as $name => $definition) {
+            if (!isset($existingCols[$name])) { $db->exec("ALTER TABLE $table ADD COLUMN $name $definition"); }
+        }
+    }
+    $free = free_settings();
+    $mark = $db->prepare('UPDATE vpn_servers SET free_eligible = ? WHERE slug = ?');
+    foreach ($seed as $row) {
+        $mark->execute([in_array($row[0], $free['server_slugs'], true) ? 1 : 0, $row[0]]);
+    }
 }
 
 function haversine_km(float $lat1, float $lon1, float $lat2, float $lon2): float
@@ -1931,6 +1992,7 @@ function public_vpn_server(array $row, bool $isBest): array
         'loadPercent' => $row['_load_percent'],
         'distanceKm' => $row['_distance_km'],
         'best' => $isBest,
+        'freeEligible' => !empty($row['free_eligible']),
     ];
 }
 
@@ -2000,13 +2062,11 @@ function handle_vpn_config(array $payload): void
         $stmt->execute([$user['id']]);
         $account = $stmt->fetch();
     }
-    $paid = $account && $account['membership'] === 'premium'
-        && in_array($account['subscription_status'] ?? '', ['active', 'trialing', 'seat'], true)
-        && seat_owner_is_active(array_merge($account, ['subscription_status' =>
-            ($account['subscription_status'] ?? '') === 'seat' ? 'active' : ($account['subscription_status'] ?? '')]));
-    if (!$paid) {
-        respond(402, ['error' => 'An active paid plan is required to connect. Choose Singular, Family Pack, or Business Pack.']);
+    if (!$account) {
+        respond(401, ['error' => 'Sign in to connect.']);
     }
+    $tier = user_tier($account);
+    $free = free_settings();
     $publicKey = $payload['publicKey'] ?? null;
     if (!is_string($publicKey) || !preg_match('~^[A-Za-z0-9+/]{43}=$~D', $publicKey)) {
         respond(400, ['error' => 'Send the device WireGuard public key (generated on the device).']);
@@ -2023,13 +2083,21 @@ function handle_vpn_config(array $payload): void
         if ($server === null) {
             respond(400, ['error' => 'Unknown server.']);
         }
+        if ($tier === 'free' && empty($server['free_eligible'])) {
+            respond(403, ['error' => $server['city'] . ' is a Premium location. Free plan locations: '
+                . implode(', ', $free['server_slugs']) . '. Upgrade for all 6 locations at full speed, no ads.']);
+        }
         if (!$server['_online']) {
             respond(503, ['error' => $server['city'] . ' is launching soon and cannot accept connections yet.']);
         }
     } else {
-        $server = best_vpn_server($rows);
+        $eligibleRows = $tier === 'free'
+            ? array_values(array_filter($rows, static fn(array $r): bool => !empty($r['free_eligible'])))
+            : $rows;
+        $server = best_vpn_server($eligibleRows);
         if ($server === null) {
-            respond(503, ['error' => 'Servers are launching soon. No location is online yet.']);
+            respond(503, ['error' => 'Servers are launching soon. No '
+                . ($tier === 'free' ? 'free-plan ' : '') . 'location is online yet.']);
         }
     }
 
@@ -2040,6 +2108,11 @@ function handle_vpn_config(array $payload): void
     );
     $existing->execute([$user['id']]);
     $peer = $existing->fetch();
+    if ($peer && $tier === 'free' && (int)$peer['server_id'] !== (int)$server['id']) {
+        // Downgraded to Free while connected to a Premium-only location.
+        revoke_user_vpn_peers($db, (int)$user['id']);
+        $peer = null;
+    }
     if ($peer && $peer['public_key'] !== $publicKey) {
         if (empty($payload['replace'])) {
             respond(409, ['error' => 'This account already has a device connected (1 device per person). Send replace:true to move it to this device.']);
@@ -2063,14 +2136,14 @@ function handle_vpn_config(array $payload): void
         }
         $deviceName = $payload['deviceName'] ?? null;
         $insert = $db->prepare(
-            'INSERT INTO vpn_peers (user_id, server_id, device_name, public_key, preshared_key, tunnel_ip, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+            'INSERT INTO vpn_peers (user_id, server_id, device_name, public_key, preshared_key, tunnel_ip, speed_tier, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
         );
         try {
             $insert->execute([
                 $user['id'], $server['id'],
                 is_string($deviceName) ? substr($deviceName, 0, 64) : null,
-                $publicKey, base64_encode(random_bytes(32)), $tunnelIp,
+                $publicKey, base64_encode(random_bytes(32)), $tunnelIp, $tier,
             ]);
         } catch (PDOException $error) {
             respond(409, ['error' => 'That device key is already registered. Generate a fresh keypair on the device.']);
@@ -2079,7 +2152,15 @@ function handle_vpn_config(array $payload): void
         $peer = $existing->fetch();
     }
 
+    if ($peer && ($peer['speed_tier'] ?? 'premium') !== $tier) {
+        $tierUpd = $db->prepare('UPDATE vpn_peers SET speed_tier = ? WHERE id = ?');
+        $tierUpd->execute([$tier, $peer['id']]);
+        $peer['speed_tier'] = $tier;
+    }
     respond(200, [
+        'tier' => $tier,
+        'speedLimitMbps' => $tier === 'free' ? $free['speed_mbps'] : null,
+        'ads' => $tier === 'free',
         'server' => public_vpn_server($server, true),
         'config' => [
             'address' => $peer['tunnel_ip'] . '/32',
@@ -2127,7 +2208,7 @@ function handle_vpn_agent_peers(): void
     $db = database();
     ensure_vpn_schema($db);
     $stmt = $db->prepare(
-        "SELECT p.public_key, p.preshared_key, p.tunnel_ip
+        "SELECT p.public_key, p.preshared_key, p.tunnel_ip, p.speed_tier
          FROM vpn_peers p JOIN vpn_servers s ON s.id = p.server_id
          WHERE s.slug = ? AND p.status = 'active'"
     );
@@ -2136,6 +2217,8 @@ function handle_vpn_agent_peers(): void
         'publicKey' => $row['public_key'],
         'presharedKey' => $row['preshared_key'],
         'tunnelIp' => $row['tunnel_ip'],
+        'speedTier' => $row['speed_tier'] ?? 'premium',
+        'speedLimitMbps' => ($row['speed_tier'] ?? 'premium') === 'free' ? free_settings()['speed_mbps'] : null,
     ], $stmt->fetchAll());
     respond(200, ['server' => $slug, 'peers' => $peers]);
 }
@@ -3426,6 +3509,9 @@ function handle_request(): void
             'googleEnabled' => is_string($googleId) && $googleId !== '' && strpos($googleId, 'REPLACE_') !== 0,
             'googleClientId' => is_string($googleId) && $googleId !== '' ? $googleId : null,
             'facebookEnabled' => $fb['app_id'] !== '' && strpos($fb['app_id'], 'REPLACE_') !== 0,
+            'freeSpeedMbps' => free_settings()['speed_mbps'],
+            'freeLocations' => free_settings()['server_slugs'],
+            'adsConfigured' => free_settings()['ads_configured'],
         ]);
     }
     if ($path === '/api/seats') {

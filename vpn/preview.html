@@ -115,7 +115,7 @@
       .download-button { display: inline-flex; align-items: center; justify-content: center; width: 100%; text-decoration: none; box-sizing: border-box; }
       .download-note { margin: 10px 0 0; color: #8c8e95; font-size: 10px; line-height: 1.55; }
       .section-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 14px; }
-      .plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+      .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
       .skip-link { position:absolute; left:-9999px; top:0; z-index:50; padding:10px 16px; background:var(--orange); color:#211105; font-weight:800; border-radius:0 0 10px 0; }
       .skip-link:focus { left:0; }
       .menu-button { display:none; min-height:40px; padding:0 14px; border:1px solid var(--line); border-radius:999px; background:#000; color:#fff; font-size:12px; font-weight:700; cursor:pointer; }
@@ -328,6 +328,7 @@
         <div class="compare-wrap"><table class="compare">
           <thead><tr><th scope="col">Plan</th><th scope="col">People</th><th scope="col">Devices</th><th scope="col">Monthly</th><th scope="col">Yearly</th><th scope="col">Locations &amp; points</th></tr></thead>
           <tbody>
+            <tr><th scope="row">Free</th><td>1</td><td>1</td><td>$0</td><td>$0</td><td>2 basic locations · slower · ads</td></tr>
             <tr><th scope="row">Singular</th><td>1</td><td>1</td><td>$4.99</td><td>$35.88</td><td>All locations · 10 pts/$1</td></tr>
             <tr><th scope="row">Family Pack</th><td>Up to 6</td><td>1 each</td><td>$9.99</td><td>$71.88</td><td>All locations · 10 pts/$1</td></tr>
             <tr><th scope="row">Business Pack</th><td>Up to 20</td><td>1 each</td><td>$24.99</td><td>$179.88</td><td>All locations · 10 pts/$1</td></tr>
@@ -343,6 +344,20 @@
           <p class="section-copy">All plans include every server location and automatic best-server switching. Earn 10 points per $1 paid; 100 points = $1 off your renewal, applied automatically. Card checkout below is Stripe <strong>test mode</strong> until live payments are enabled — no real card is charged yet. In Syria without a card? Use <strong>Sham Cash (شام كاش)</strong> under any plan.</p>
         </div>
         <div class="plan-grid">
+          <article class="plan-card">
+            <div class="plan-top"><h3 class="plan-name">Free</h3><span class="plan-tag">START FREE</span></div>
+            <p class="plan-price">$0 <span>/ forever</span></p>
+            <p class="annual-price">Real VPN connection, slower</p>
+            <ul class="plan-features">
+              <li>VPN access for 1 person, 1 device</li>
+              <li>2 basic locations (Frankfurt, London)</li>
+              <li>Speed limited to 10 Mbps</li>
+              <li>Ads shown · no points · no seats</li>
+            </ul>
+            <a class="secondary-button plan-button" href="account.html" style="display:block;text-align:center;text-decoration:none;padding-top:13px">Start free</a>
+            <button class="primary-button plan-button" data-upgrade-chart type="button" style="margin-top:8px">Upgrade</button>
+            <p class="plan-status" aria-live="polite">Servers launching soon — free connects at launch.</p>
+          </article>
           <article class="plan-card featured">
             <div class="plan-top"><h3 class="plan-name">Singular</h3><span class="plan-tag">1 PERSON</span></div>
             <p class="plan-price">$4.99 <span>/ month</span></p>
@@ -423,6 +438,29 @@
         </div>
       </section>
 
+
+      <section id="free-ad-slot" hidden aria-label="Advertisement" style="margin:20px 0;padding:18px;border:1px dashed #3a3b42;border-radius:16px;text-align:center;color:#a4a6ad;font-size:12px">
+        <strong style="color:#ffb25c">Ad</strong> — free plan ad space. Premium has no ads.
+        <button class="primary-button" data-upgrade-chart type="button" style="display:block;margin:12px auto 0;padding:10px 22px;border:0;border-radius:999px;background:#ff922b;color:#241306;font-weight:850;cursor:pointer">Upgrade — no ads</button>
+      </section>
+      <dialog id="upgrade-dialog" aria-labelledby="upgrade-title" style="border:1px solid #303137;border-radius:20px;background:#141519;color:#f5f5f6;padding:24px;max-width:min(640px,92vw)">
+        <h2 id="upgrade-title" style="margin:0 0 6px">Free vs Premium</h2>
+        <p style="color:#a4a6ad;font-size:13px;line-height:1.6;margin:0 0 14px">Free really connects — slower, 2 locations, with ads. Premium removes every limit.</p>
+        <div class="compare-wrap"><table class="compare">
+          <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Premium</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Server locations</th><td>✕ 2 basic locations</td><td>✓ All 6 locations</td></tr>
+            <tr><th scope="row">Speed</th><td>✕ Limited (10 Mbps)</td><td>✓ Full speed</td></tr>
+            <tr><th scope="row">Ads</th><td>✕ Ads shown</td><td>✓ No ads</td></tr>
+            <tr><th scope="row">Auto best-server</th><td>✕ Basic locations only</td><td>✓ Automatic best server</td></tr>
+            <tr><th scope="row">Points (10 per $1)</th><td>✕</td><td>✓</td></tr>
+            <tr><th scope="row">Add your people (seats)</th><td>✕</td><td>✓ Family 6 · Business 20</td></tr>
+            <tr><th scope="row">Devices</th><td>1 device</td><td>1 device per person</td></tr>
+            <tr><th scope="row">Support</th><td>Standard support</td><td>✓ Priority support</td></tr>
+          </tbody></table></div>
+        <a class="primary-button" href="#plans" id="upgrade-cta" style="display:block;text-align:center;text-decoration:none;margin-top:16px;padding:13px;border-radius:999px;background:#ff922b;color:#241306;font-weight:850">See Premium plans</a>
+        <button class="secondary-button" id="upgrade-close" type="button" style="width:100%;margin-top:8px;padding:12px;border:1px solid #414248;border-radius:999px;background:#202126;color:#f1f1f3;font-weight:750;cursor:pointer">Keep Free for now</button>
+      </dialog>
 
       <section class="locations-section" id="locations">
         <div class="section-head">
@@ -543,6 +581,7 @@
           </div>
         </div>
         <div class="faq-list">
+          <details class="faq-item" name="faq"><summary>Is there a free plan?</summary><p>Yes — Free really connects on 1 device to 2 basic locations (Frankfurt, London) at limited speed (10 Mbps) with ads, no points and no seats. Premium (Singular/Family/Business) gets all 6 locations at full speed, no ads, auto best-server and points. Press Upgrade on the Free card to compare.</p></details>
           <details class="faq-item" name="faq"><summary>How many devices can I use?</summary><p>Each person gets 1 device. Singular is for 1 person, Family Pack covers up to 6 people, and Business Pack up to 20 people — every person signs in on their own device. The buyer adds people by email invite from their account page (Your people); each person accepts with their own account, no extra payment.</p></details>
           <details class="faq-item" name="faq"><summary>Do I choose my server?</summary><p>No — Zalo VPN chooses for you. Press Play and it automatically connects you to the best nearby server based on distance and how full each server is, and switches you if a better one opens up.</p></details>
           <details class="faq-item" name="faq"><summary>What are the plans and prices?</summary><p>Singular: $4.99/month or $35.88/year. Family Pack (up to 6 people): $9.99/month or $71.88/year. Business Pack (up to 20 people): $24.99/month or $179.88/year. Every plan includes every server location.</p></details>
@@ -1042,6 +1081,16 @@
       } else {
         installNote.textContent = "This browser does not support installable web apps. You can still use the preview here.";
       }
-    </script>
+    
+      const upgradeDialog = document.querySelector("#upgrade-dialog");
+      document.querySelectorAll("[data-upgrade-chart]").forEach((b) => b.addEventListener("click", () => upgradeDialog.showModal()));
+      document.querySelector("#upgrade-close").addEventListener("click", () => upgradeDialog.close());
+      document.querySelector("#upgrade-cta").addEventListener("click", () => upgradeDialog.close());
+      // Ads only for signed-in Free users; Premium never sees the slot.
+      fetch(location.hostname === "localhost" || location.hostname === "127.0.0.1" ? "/api/auth/me" : "api.php?path=" + encodeURIComponent("/api/auth/me"), { credentials: "same-origin" })
+        .then((r) => r.json()).then(({ user }) => {
+          if (user && user.membership !== "premium") document.querySelector("#free-ad-slot").hidden = false;
+        }).catch(() => {});
+</script>
   </body>
 </html>

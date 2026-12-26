@@ -19,3 +19,10 @@ build it on a Windows PC (or CI) as below.
 ## Before real release
 - Bundle a WireGuard tunnel (wireguard-windows / wireguard-go) + service.
 - Wire sign-in to the backend; auto-update via electron-updater.
+
+## Free plan + ads
+Free accounts: 1 device, Frankfurt/London only, 10 Mbps cap, ads.
+Premium: all locations, full speed, no ads. Show an ad slot only when the
+backend config response says `"tier":"free"` / `"ads":true`, with an
+Upgrade button opening the Free vs Premium chart. No ad network is signed
+up yet — placeholder only until Jude chooses one.

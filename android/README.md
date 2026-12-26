@@ -28,3 +28,11 @@ Google Play later: one-time $25 developer fee + 12 testers for 14 days (personal
 - Sign with a release keystore (keep it backed up; losing it blocks updates).
 - Wire account sign-in to the backend instead of opening account.html.
 - Add the WireGuard tunnel + foreground notification; test kill switch.
+
+## Free plan + ads
+Free accounts: 1 device, Frankfurt/London only, 10 Mbps cap, ads.
+Premium: all locations, full speed, no ads. The app must show an ad slot
+only when the backend config response says `"tier":"free"` / `"ads":true`,
+and an Upgrade button opening the Free vs Premium chart. No ad network is
+signed up yet — placeholder only, do not add an ads SDK until Jude chooses
+a network and privacy disclosure is updated.

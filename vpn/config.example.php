@@ -57,6 +57,19 @@ return [
         'api_token' => 'REPLACE_SHAMCASH_API_TOKEN',
         'order_expiry_minutes' => 60,
     ],
+    'free' => [
+        // Free plan: real connection, slower, limited locations, ads.
+        'speed_mbps' => 10,
+        'server_slugs' => 'frankfurt,london',
+    ],
+    'ads' => [
+        // NO ad network is signed up yet. After Jude chooses one (e.g.
+        // Google AdSense needs the live domain + approval), put the
+        // provider name + publisher ID here. Until then free users see a
+        // clearly marked ad placeholder; Premium never sees ads.
+        'provider' => 'REPLACE_AD_PROVIDER',
+        'publisher_id' => 'REPLACE_AD_PUBLISHER_ID',
+    ],
     'facebook' => [
         'app_id' => 'REPLACE_FACEBOOK_APP_ID',
         'app_secret' => 'REPLACE_FACEBOOK_APP_SECRET',

@@ -138,6 +138,27 @@ used/total and whose plan a member is on. Invite emails need the same
 mailbox + SPF/DKIM/DMARC setup as the thank-you email; if sending fails
 the seat stays reserved and the owner can resend.
 
+## Free plan + ads + Upgrade chart
+Free really connects (at server launch): 1 device, free-eligible locations
+only (default Frankfurt + London, `FREE_SERVER_SLUGS`), speed capped
+(default 10 Mbps, `FREE_SPEED_MBPS`; agent applies `tc` HTB per free peer,
+upgrade removes it next sync), ads, no points, no seats, standard support.
+Premium: all 6 locations, full speed, no ads, auto best-server, points,
+seats on Family/Business, priority support (Jude must actually answer
+Premium first for that claim to stay truthful). Pressing **Upgrade** (Free
+card / account page / ad slot) opens the Free vs Premium chart with ✕/✓
+rows. Backend: `/api/vpn/config` returns `tier`, `speedLimitMbps`, `ads`;
+agent peers carry `speedTier`/`speedLimitMbps`.
+
+**Ads decision still needed:** no ad network is signed up. Site/app show a
+clearly marked placeholder to Free users only. Options: Google AdSense
+(needs live zalovpn.com + approval, ads.txt, privacy disclosure — ad
+networks collect cookie/device data, so the "no selling data" line must be
+reworded before enabling), or direct/sponsor ads Jude sells himself (no
+third-party tracking). Fill `ads.provider`/`ads.publisher_id` in config
+only after choosing; update privacy.html first. Abuse: 1 account = 1
+device; add email verification before public free launch.
+
 ## Sham Cash (شام كاش) checkout — Syria, no credit card
 Second checkout option beside Stripe, for customers in Syria. Each plan card
 has **Pay with Sham Cash**: it creates a pending order with the exact SYP

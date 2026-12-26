@@ -140,3 +140,17 @@ as `launching_soon`.
 - A /24 subnet = max 253 devices per server. At $6/month boxes, capacity
   200 peers/server is the sane default; add locations before raising it.
 - Keep the OS patched (`unattended-upgrades`) and SSH key-only.
+
+
+## Free plan speed limit
+Free accounts connect for real, but only to free-eligible locations
+(default Frankfurt + London, `FREE_SERVER_SLUGS` in site config) and are
+rate-limited (default **10 Mbps**, `FREE_SPEED_MBPS` in site config or
+`ZALOVPN_FREE_SPEED_MBPS` in `/etc/zalovpn/agent.env`). The backend sends
+`speedTier`/`speedLimitMbps` per peer; `zalovpn-agent.sh` applies a `tc`
+HTB class per free peer's tunnel IP and removes it when the user upgrades
+to Premium (next agent sync, ~60s). This caps download to the device;
+upload shaping needs an ingress/IFB setup if Jude wants it later. Manual
+`peerctl.sh` peers are not rate-limited — do not hand free users manual
+peers. Abuse controls: 1 account = 1 device/peer; add email verification
+before public launch to slow throwaway-account farming.

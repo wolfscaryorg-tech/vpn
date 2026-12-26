@@ -51,17 +51,21 @@ api() { # api <method> <path> [json-body]
 DESIRED_JSON="$(api GET "/api/vpn/agent/peers&server=${ZALOVPN_SERVER_SLUG}")" \
   || die "Could not fetch peer list from backend (check API base/token/site is live)."
 
-# Emit "publickey tunnelip presharedkey" lines for active peers.
+# Emit "publickey tunnelip presharedkey speedtier speedmbps" lines.
+# Free-tier peers are rate-limited with tc (HTB) per tunnel IP; premium
+# peers have no class/filter. ZALOVPN_FREE_SPEED_MBPS in agent.env can
+# override the backend value (default 10).
 DESIRED_FILE="$(mktemp)"; trap 'rm -f "$DESIRED_FILE"' EXIT
 echo "$DESIRED_JSON" | python3 -c '
 import json, sys
 data = json.load(sys.stdin)
 for peer in data.get("peers", []):
-    print(peer["publicKey"], peer["tunnelIp"], peer.get("presharedKey") or "-")
+    print(peer["publicKey"], peer["tunnelIp"], peer.get("presharedKey") or "-",
+          peer.get("speedTier") or "premium", peer.get("speedLimitMbps") or "-")
 ' > "$DESIRED_FILE"
 
 # Add/update desired peers (wg set is idempotent for the same values).
-while read -r pub ip psk; do
+while read -r pub ip psk tier mbps; do
   [ -n "$pub" ] || continue
   if [ "$psk" != "-" ]; then
     psk_file="$(mktemp)"; chmod 600 "$psk_file"; printf '%s' "$psk" > "$psk_file"
@@ -69,6 +73,21 @@ while read -r pub ip psk; do
     rm -f "$psk_file"
   else
     wg set "$WG_INTERFACE" peer "$pub" allowed-ips "${ip}/32"
+  fi
+  # Speed tier: free = tc HTB class capped per tunnel IP (download to the
+  # device). Class id from last IP octet (peers are .2-.254). Premium =
+  # remove any class/filter so upgrades take effect on the next sync.
+  if command -v tc >/dev/null 2>&1; then
+    octet="${ip##*.}"
+    tc qdisc add dev "$WG_INTERFACE" root handle 1: htb default 999 2>/dev/null || true
+    if [ "$tier" = "free" ]; then
+      rate="${ZALOVPN_FREE_SPEED_MBPS:-$mbps}"; [ "$rate" = "-" ] && rate=10
+      tc class replace dev "$WG_INTERFACE" parent 1: classid "1:${octet}" htb rate "${rate}mbit" ceil "${rate}mbit" 2>/dev/null || true
+      tc filter replace dev "$WG_INTERFACE" protocol ip parent 1: prio 1 u32 match ip dst "${ip}/32" flowid "1:${octet}" 2>/dev/null || true
+    else
+      tc filter del dev "$WG_INTERFACE" protocol ip parent 1: prio 1 u32 match ip dst "${ip}/32" 2>/dev/null || true
+      tc class del dev "$WG_INTERFACE" classid "1:${octet}" 2>/dev/null || true
+    fi
   fi
 done < "$DESIRED_FILE"
 

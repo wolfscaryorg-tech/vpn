@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS vpn_servers (
     rx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
     tx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
     status ENUM('launching_soon','online','offline') NOT NULL DEFAULT 'launching_soon',
+    free_eligible TINYINT(1) NOT NULL DEFAULT 0,
     last_report_at DATETIME NULL,
     UNIQUE KEY vpn_servers_slug (slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -109,6 +110,7 @@ CREATE TABLE IF NOT EXISTS vpn_peers (
     preshared_key VARCHAR(64) NOT NULL,
     tunnel_ip VARCHAR(45) NOT NULL,
     status ENUM('active','revoked') NOT NULL DEFAULT 'active',
+    speed_tier ENUM('free','premium') NOT NULL DEFAULT 'premium',
     created_at DATETIME NOT NULL,
     revoked_at DATETIME NULL,
     UNIQUE KEY vpn_peers_public_key (public_key),
@@ -202,3 +204,6 @@ CREATE TABLE IF NOT EXISTS seat_audit (
     created_at DATETIME NOT NULL,
     KEY seat_audit_owner (owner_user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Free plan locations (default): Frankfurt + London are free_eligible=1
+-- (api.php syncs this from FREE_SERVER_SLUGS config on schema ensure).

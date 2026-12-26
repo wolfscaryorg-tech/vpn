@@ -201,6 +201,30 @@
           <button class="primary" id="resume-plan" type="button" hidden>Keep my plan</button>
           <p id="plan-message" role="status" aria-live="polite"></p>
         </section>
+        <section class="plan-management" id="free-plan" aria-label="Free plan" hidden>
+          <h2>Free plan</h2>
+          <p>You are on Free: 1 device, 2 basic locations (Frankfurt, London), speed limited to 10 Mbps, with ads. Servers are launching soon — Free connects at launch.</p>
+          <button class="primary" data-upgrade-chart type="button">Upgrade</button>
+          <div id="free-ad-slot" aria-label="Advertisement" style="margin-top:14px;padding:16px;border:1px dashed #3a3b42;border-radius:12px;text-align:center;color:#a4a6ad;font-size:12px"><strong style="color:#ffb25c">Ad</strong> — free plan ad space. Premium has no ads.</div>
+        </section>
+        <dialog id="upgrade-dialog" aria-labelledby="upgrade-title" style="border:1px solid #303137;border-radius:20px;background:#141519;color:#f5f5f6;padding:24px;max-width:min(640px,92vw)">
+          <h2 id="upgrade-title" style="margin:0 0 6px">Free vs Premium</h2>
+          <p style="color:#a4a6ad;font-size:13px;line-height:1.6;margin:0 0 14px">Free really connects — slower, 2 locations, with ads. Premium removes every limit.</p>
+          <table style="width:100%;border-collapse:collapse;text-align:left;font-size:12px">
+            <thead><tr><th style="padding:10px;border-bottom:1px solid #292a30">Feature</th><th style="padding:10px;border-bottom:1px solid #292a30">Free</th><th style="padding:10px;border-bottom:1px solid #292a30">Premium</th></tr></thead>
+            <tbody>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Server locations</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ 2 basic locations</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ All 6 locations</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Speed</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Limited (10 Mbps)</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Full speed</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Ads</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Ads shown</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ No ads</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Auto best-server</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Basic locations only</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Automatic best server</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Points (10 per $1)</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Add your people (seats)</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Family 6 · Business 20</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Devices</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device per person</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Support</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">Standard support</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Priority support</td></tr>
+            </tbody></table>
+          <a class="primary" href="preview.html#plans" style="display:block;text-align:center;text-decoration:none;padding-top:13px">See Premium plans</a>
+          <button class="secondary" id="upgrade-close" type="button">Keep Free for now</button>
+        </dialog>
         <section class="plan-management" id="people" aria-label="Your people" hidden>
           <h2>Your people</h2>
           <p id="seats-summary"></p>
@@ -327,6 +351,7 @@
         document.querySelector("#account-plan").textContent = user.plan ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}` : "No paid plan yet";
         const pts = user.points || 0;
         document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
+        document.querySelector("#free-plan").hidden = user.membership === "premium";
         renderPlanManagement(user);
         renderSettings(user);
         loadSeats().then(acceptSeatIfPresent);
@@ -762,6 +787,10 @@
       });
 
       initialize();
-    </script>
+    
+      const upgradeDialog = document.querySelector("#upgrade-dialog");
+      document.querySelectorAll("[data-upgrade-chart]").forEach((b) => b.addEventListener("click", () => upgradeDialog.showModal()));
+      document.querySelector("#upgrade-close").addEventListener("click", () => upgradeDialog.close());
+</script>
   </body>
 </html>
