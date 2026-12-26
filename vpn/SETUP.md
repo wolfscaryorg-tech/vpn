@@ -142,8 +142,14 @@ the seat stays reserved and the owner can resend.
 Free really connects (at server launch): 1 device, free-eligible locations
 only (default Frankfurt + London, `FREE_SERVER_SLUGS`), speed capped
 (default 10 Mbps, `FREE_SPEED_MBPS`; agent applies `tc` HTB per free peer,
-upgrade removes it next sync), ads, no points, no seats, standard support.
-Premium: all 6 locations, full speed, no ads, auto best-server, points,
+upgrade removes it next sync), ads, daily free points, no seats, standard support.
+Free points: signed-in Free users claim 5/day (`POST /api/points/free-daily-claim`,
+account page button), once per UTC day server-side, idempotent via
+`points_lots.source_key = free-daily:<user>:<date>`, free-earned balance
+capped at 300 ($3), same 12-month expiry and 100 = $1 redemption as paid
+points (Stripe first-upgrade `subscription_create` + renewal invoices,
+Sham Cash orders). Premium users cannot claim daily points.
+Premium: all 6 locations, full speed, no ads, auto best-server, points (10/$1),
 seats on Family/Business, priority support (Jude must actually answer
 Premium first for that claim to stay truthful). Pressing **Upgrade** (Free
 card / account page / ad slot) opens the Free vs Premium chart with ✕/✓

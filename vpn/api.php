@@ -191,6 +191,12 @@ function public_user(array $row): array
         'cancelAtPeriodEnd' => !empty($row['cancel_at_period_end']),
         'canceledAt' => $row['canceled_at'] ?? null,
         'points' => isset($row['points_balance']) ? (int)$row['points_balance'] : 0,
+        'freePoints' => [
+            'balance' => isset($row['free_points_balance']) ? (int)$row['free_points_balance'] : 0,
+            'perDay' => 5,
+            'cap' => 300,
+            'claimedToday' => !empty($row['free_claimed_today']),
+        ],
     ];
 }
 
@@ -205,7 +211,9 @@ function current_user(): ?array
     ensure_billing_schema($db);
     $tokenHash = hash('sha256', $token);
     $statement = $db->prepare(
-        'SELECT users.*, account_sessions.token_hash, COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS points_balance
+        'SELECT users.*, account_sessions.token_hash, COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS points_balance,
+         COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND source_key LIKE \'free-daily:%\' AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS free_points_balance,
+         EXISTS(SELECT 1 FROM points_lots WHERE user_id = users.id AND source_key = CONCAT(\'free-daily:\', users.id, \':\', DATE_FORMAT(UTC_TIMESTAMP(), \'%Y-%m-%d\'))) AS free_claimed_today
          FROM account_sessions JOIN users ON users.id = account_sessions.user_id
          WHERE account_sessions.token_hash = ? AND account_sessions.expires_at > UTC_TIMESTAMP()
            AND users.disabled = 0'
@@ -809,7 +817,8 @@ function reserve_points_for_invoice(PDO $db, array $invoice, array $settings): v
     $invoiceId = $invoice['id'] ?? null;
     $amountDue = $invoice['amount_due'] ?? null;
     if (!is_string($invoiceId) || !is_int($amountDue) || $amountDue <= 0) { return; }
-    if (($invoice['billing_reason'] ?? '') !== 'subscription_cycle') { return; } // renewals only
+    // Renewals, plus first upgrade invoice so free-earned points discount it too.
+    if (!in_array($invoice['billing_reason'] ?? '', ['subscription_cycle', 'subscription_create'], true)) { return; }
     if (($invoice['status'] ?? '') !== 'draft') { return; }
     $userId = user_id_for_customer($db, $invoice['customer'] ?? null, $invoice['subscription_details']['metadata'] ?? ($invoice['metadata'] ?? null));
     if ($userId === null) { return; }
@@ -2017,7 +2026,7 @@ function free_settings(): array
 
 // Premium = active paid plan or active Family/Business seat. Everyone else
 // with an account is Free: real connection, limited locations, speed cap,
-// ads, no points, no seats.
+// ads, daily free points (capped), no seats.
 function user_tier(array $account): string
 {
     $status = (string)($account['subscription_status'] ?? '');
@@ -3555,6 +3564,62 @@ function handle_admin_shamcash_decision(array $payload, string $path): void
 }
 
 
+
+// Free-plan daily points: 5/day, free-earned balance capped at 300 ($3).
+// Server-side once per UTC day; source_key unique in points_lots makes
+// retries/double-taps idempotent. Same lots/ledger/expiry (12 months) and
+// redemption (100 = $1) as paid points, so they discount first upgrade
+// (Stripe subscription_create / Sham Cash order) and renewals.
+function handle_free_daily_points_claim(): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in to claim daily points.']); }
+    $db = database();
+    ensure_billing_schema($db);
+    $db->beginTransaction();
+    try {
+        $lock = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $lock->execute([$user['id']]);
+        $account = $lock->fetch();
+        if (!$account) { $db->rollBack(); respond(401, ['error' => 'Sign in to claim daily points.']); }
+        if (user_tier($account) !== 'free') {
+            $db->rollBack();
+            respond(403, ['error' => 'Daily points are for the Free plan. Premium earns 10 points per $1 paid.']);
+        }
+        $sourceKey = 'free-daily:' . (int)$user['id'] . ':' . gmdate('Y-m-d');
+        $existing = $db->prepare('SELECT original_points FROM points_lots WHERE source_key = ?');
+        $existing->execute([$sourceKey]);
+        $freeBalanceStmt = $db->prepare("SELECT COALESCE(SUM(remaining_points),0) FROM points_lots WHERE user_id = ? AND source_key LIKE 'free-daily:%' AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()");
+        $freeBalanceStmt->execute([$user['id']]);
+        $freeBalance = (int)$freeBalanceStmt->fetchColumn();
+        if ($existing->fetch()) {
+            $db->commit();
+            respond(200, ['awarded' => 0, 'alreadyClaimed' => true, 'freePointsBalance' => $freeBalance,
+                'points' => points_balance($db, (int)$user['id']), 'cap' => 300, 'perDay' => 5,
+                'message' => 'Already claimed today. Come back tomorrow for 5 more points.']);
+        }
+        $awarded = min(5, max(0, 300 - $freeBalance));
+        if ($awarded > 0) {
+            $lot = $db->prepare('INSERT IGNORE INTO points_lots (user_id, source_key, original_points, remaining_points, expires_at, created_at) VALUES (?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 12 MONTH), UTC_TIMESTAMP())');
+            $lot->execute([$user['id'], $sourceKey, $awarded, $awarded]);
+            if ($lot->rowCount() === 0) { $awarded = 0; }
+            else {
+                $ledger = $db->prepare('INSERT IGNORE INTO points_ledger (user_id, delta_points, reason, source_key, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())');
+                $ledger->execute([$user['id'], $awarded, 'free_daily', $sourceKey]);
+            }
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $e;
+    }
+    respond(200, ['awarded' => $awarded, 'alreadyClaimed' => $awarded === 0,
+        'freePointsBalance' => min(300, $freeBalance + $awarded),
+        'points' => points_balance($db, (int)$user['id']), 'cap' => 300, 'perDay' => 5,
+        'message' => $awarded > 0 ? "You earned $awarded points. 100 points = \$1 off your first upgrade."
+            : 'You reached the 300 free-points cap ($3 off). Upgrade to use them.']);
+}
+
 function handle_request(): void
 {
     global $config;
@@ -3579,6 +3644,9 @@ function handle_request(): void
         $payload = read_payload();
         if ($path === '/api/presence') {
             handle_presence($payload);
+        }
+        if ($path === '/api/points/free-daily-claim') {
+            handle_free_daily_points_claim();
         }
         if ($path === '/api/checkout/session') {
             handle_checkout_session($payload);
@@ -3673,6 +3741,8 @@ function handle_request(): void
             'freeSpeedMbps' => free_settings()['speed_mbps'],
             'freeLocations' => free_settings()['server_slugs'],
             'adsConfigured' => free_settings()['ads_configured'],
+            'freePointsPerDay' => 5,
+            'freePointsCap' => 300,
         ]);
     }
     if ($path === '/api/seats') {

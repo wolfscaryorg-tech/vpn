@@ -175,7 +175,7 @@
           <button class="secondary" id="facebook-button" type="button" hidden style="width:100%;margin-top:10px">Continue with Facebook</button>
           <p id="facebook-message" role="status"></p>
           <p id="status" role="status" aria-live="polite"></p>
-          <p class="security-copy">Checkout is in Stripe test mode until live payments are enabled. Earn 10 points per $1 paid; 100 points = $1 off renewal.</p>
+          <p class="security-copy">Checkout is in Stripe test mode until live payments are enabled. Free earns 5 points/day (cap 300); paid plans earn 10 points per $1 paid. 100 points = $1 off your first upgrade or renewal.</p>
         </section>
       </div>
       <section class="signed-in" id="signed-in" hidden>
@@ -204,6 +204,9 @@
         <section class="plan-management" id="free-plan" aria-label="Free plan" hidden>
           <h2>Free plan</h2>
           <p>You are on Free: 1 device, 2 basic locations (Frankfurt, London), speed limited to 10 Mbps, with ads. Servers are launching soon — Free connects at launch.</p>
+          <p id="free-points-copy">Daily points: earn 5 points/day, capped at 300 free points ($3 off your first upgrade). 100 points = $1.</p>
+          <button class="secondary" id="claim-free-points" type="button">Claim today's 5 points</button>
+          <p id="free-points-message" role="status" aria-live="polite"></p>
           <button class="primary" data-upgrade-chart type="button">Upgrade</button>
           <div id="free-ad-slot" aria-label="Advertisement" style="margin-top:14px;padding:16px;border:1px dashed #3a3b42;border-radius:12px;text-align:center;color:#a4a6ad;font-size:12px"><strong style="color:#ffb25c">Ad</strong> — free plan ad space. Premium has no ads.</div>
         </section>
@@ -217,7 +220,7 @@
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Speed</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Limited (10 Mbps)</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Full speed</td></tr>
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Ads</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Ads shown</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ No ads</td></tr>
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Auto best-server</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Basic locations only</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Automatic best server</td></tr>
-            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Points (10 per $1)</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Points</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ 5/day, cap 300 ($3)</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ 10 per $1 paid</td></tr>
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Add your people (seats)</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Family 6 · Business 20</td></tr>
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Devices</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device per person</td></tr>
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Support</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">Standard support</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Priority support</td></tr>
@@ -352,6 +355,13 @@
         const pts = user.points || 0;
         document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
         document.querySelector("#free-plan").hidden = user.membership === "premium";
+        const fp = user.freePoints || { balance: 0, perDay: 5, cap: 300, claimedToday: false };
+        document.querySelector("#free-points-copy").textContent =
+          `Daily points: ${fp.balance} of ${fp.cap} free points ($${(fp.balance / 100).toFixed(2)} off your first upgrade). Earn ${fp.perDay}/day; 100 points = $1.`;
+        const claimBtn = document.querySelector("#claim-free-points");
+        claimBtn.disabled = Boolean(fp.claimedToday) || fp.balance >= fp.cap;
+        claimBtn.textContent = fp.balance >= fp.cap ? "Free-points cap reached (300)"
+          : fp.claimedToday ? "Claimed today — come back tomorrow" : `Claim today's ${fp.perDay} points`;
         renderPlanManagement(user);
         renderSettings(user);
         loadSeats().then(acceptSeatIfPresent);
@@ -410,6 +420,22 @@
         }
       }
 
+      document.querySelector("#claim-free-points").addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        const message = document.querySelector("#free-points-message");
+        button.disabled = true;
+        message.textContent = "Please wait…";
+        try {
+          const result = await request("/api/points/free-daily-claim", { method: "POST", body: "{}" });
+          message.textContent = result.message || "Done.";
+          const me = await request("/api/auth/me");
+          if (me.user) enterAccount(me.user);
+          document.querySelector("#free-points-message").textContent = result.message || "Done.";
+        } catch (error) {
+          message.textContent = error.message;
+          button.disabled = false;
+        }
+      });
       document.querySelector("#cancel-plan").addEventListener("click", () => {
         document.querySelector("#cancel-confirm").hidden = false;
         document.querySelector("#cancel-plan").hidden = true;
