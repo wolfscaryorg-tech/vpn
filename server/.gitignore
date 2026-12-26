@@ -1,0 +1,6 @@
+# Never commit keys, live configs, or agent secrets.
+*.key
+*.conf
+agent.env
+server.env
+managed-peers.txt

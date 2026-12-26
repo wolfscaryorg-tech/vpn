@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101114">
-    <meta name="description" content="Sign in or create a VPN Pro account.">
+    <meta name="description" content="Sign in or create a Zalo VPN account.">
     <link rel="icon" href="logo.png" type="image/png">
-    <title>VPN Pro · Account</title>
+    <title>Zalo VPN · Account</title>
     <style>
       :root {
         color-scheme: dark;
@@ -64,8 +64,52 @@
       .account-facts div:last-child { border-bottom: 0; }
       .account-facts dt { color: #a4a6ad; }
       .account-facts dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+      .plan-management { margin-top: 20px; padding: 16px; border: 1px solid #303137; border-radius: 12px; background: #111114; scroll-margin-top: 24px; }
+      .plan-management.highlight { border-color: var(--orange); box-shadow: 0 0 0 3px rgb(255 146 43 / 35%); }
+      .plan-management h2 { margin: 0 0 6px; font-size: 16px; }
+      .plan-management p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+      .danger { width: 100%; min-height: 43px; margin-top: 14px; padding: 0 14px; border: 1px solid #7a3535; border-radius: 9px; background: #2a1414; color: #ff9898; font-size: 12px; font-weight: 850; cursor: pointer; }
+      .danger:hover { border-color: #ff9898; }
+      .cancel-confirm { margin-top: 14px; padding: 14px; border: 1px solid #7a5a2e; border-radius: 10px; background: #1d160d; }
+      .cancel-confirm p { color: #e6d4c3; }
+      #plan-message { min-height: 18px; margin-top: 10px; color: #c7a77e; font-size: 11px; }
+      #plan-message.error { color: #ff9898; }
+      .seat-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid #26272d; font-size:12px; }
+      .seat-row small { display:block; margin-top:2px; color:#85878f; font-size:10px; overflow-wrap:anywhere; }
+      .seat-actions { display:flex; gap:6px; flex:none; }
+      .seat-actions button { min-height:32px; padding:0 11px; border:1px solid #414248; border-radius:999px; background:#202126; color:#f1f1f3; font-size:11px; font-weight:750; cursor:pointer; }
+      .seat-actions button.danger-small { border-color:#7a3535; background:#2a1414; color:#ff9898; }
+      #seats-message { min-height:18px; margin-top:10px; color:#c7a77e; font-size:11px; }
+      #seats-message.error { color:#ff9898; }
+      #seats-message.success { color:#83d7a5; }
+      #invite-banner { margin-bottom:16px; padding:14px; border:1px solid #7a5a2e; border-radius:12px; background:#1d160d; color:#e6d4c3; font-size:12px; line-height:1.65; }
+      #plan-message.success { color: #83d7a5; }
+      button:disabled { opacity: .55; cursor: default; }
+      .settings { margin-top: 20px; padding: 16px; border: 1px solid #303137; border-radius: 12px; background: #111114; }
+      .settings h2 { margin: 0 0 4px; font-size: 16px; }
+      .settings h3 { margin: 18px 0 8px; color: #ffb25c; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+      .settings p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+      .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid #26272d; font-size: 12px; }
+      .setting-row:last-child { border-bottom: 0; }
+      .setting-row small { display: block; margin-top: 2px; color: #85878f; font-size: 10px; line-height: 1.5; }
+      .soon { color: #ffb25c; font-weight: 700; }
+      .switch { position: relative; flex: none; width: 46px; height: 26px; border: 1px solid #414248; border-radius: 999px; background: #202126; cursor: pointer; }
+      .switch::after { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #a4a6ad; content: ""; transition: left .15s, background .15s; }
+      .switch[aria-checked="true"] { border-color: var(--orange); background: rgb(255 146 43 / 25%); }
+      .switch[aria-checked="true"]::after { left: 22px; background: var(--orange); }
+      .settings select { min-height: 38px; padding: 0 10px; border: 1px solid #393a40; border-radius: 9px; background: #0d0e11; color: white; font-size: 12px; }
+      .settings-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .settings-links a { padding: 9px 14px; border: 1px solid #3a3b42; border-radius: 999px; background: #15161a; font-size: 12px; font-weight: 700; }
+      .settings-links a:hover { border-color: var(--orange); color: #ffb25c; }
       .disclaimer { margin-top: 20px; color: #85878f; font-size: 10px; line-height: 1.6; }
       [hidden] { display: none !important; }
+      .link-button { display:block; margin:12px auto 0; padding:6px; border:0; background:none; color:#ffb25c; font-size:12px; font-weight:700; cursor:pointer; }
+      .show-password { display:block; margin:6px 0 0 auto; padding:4px; border:0; background:none; color:#a4a6ad; font-size:11px; font-weight:700; cursor:pointer; }
+      .terms-row { display:flex; gap:9px; align-items:flex-start; margin-top:14px; color:#a4a6ad; font-size:11px; line-height:1.55; }
+      .terms-row input { width:auto; min-height:auto; margin-top:2px; }
+      .terms-row a { color:#ffb25c; font-weight:700; }
+      #signed-in-status { min-height:18px; color:#c7a77e; font-size:11px; }
+      #signed-in-status.error { color:#ff9898; }
       @media (max-width: 740px) {
         header { padding-inline: 16px; }
         main { margin-block: 25px; }
@@ -78,18 +122,19 @@
   </head>
   <body>
     <header>
-      <a class="brand" href="./" aria-label="VPN Pro homepage"><img src="logo.png" alt="">VPN Pro</a>
-      <a class="header-link" href="preview.html">Back to VPN Pro</a>
+      <a class="brand" href="./" aria-label="Zalo VPN homepage"><img src="logo.png" alt="">Zalo VPN</a>
+      <a class="header-link" href="preview.html">Back to Zalo VPN</a>
     </header>
     <main>
       <div class="layout" id="auth-layout">
         <section class="intro">
-          <span class="eyebrow">Account preview</span>
-          <h1>Your VPN Pro account.</h1>
+          <span class="eyebrow">Account</span>
+          <h1>Your Zalo VPN account.</h1>
           <p>Sign in to see your account. Account details are stored securely by the site.</p>
-          <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. This account preview does not process payments or provide VPN service.</div>
+          <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. Payments are handled by Stripe; card details never touch Zalo VPN.</div>
         </section>
         <section class="auth-card" aria-label="Sign in or create account">
+          <div id="invite-banner" hidden></div>
           <div class="tabs" role="tablist" aria-label="Account action">
             <button class="tab" id="login-tab" type="button" role="tab" aria-selected="true" aria-controls="login-form">Sign in</button>
             <button class="tab" id="signup-tab" type="button" role="tab" aria-selected="false" aria-controls="signup-form">Create account</button>
@@ -98,22 +143,39 @@
             <h2 class="form-title">Welcome back</h2>
             <p class="card-copy">Sign in with the email and password for your account.</p>
             <div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="72"></div>
+            <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button class="show-password" type="button" data-show-password="login-password" aria-pressed="false">Show password</button></div>
             <button class="primary" type="submit">Sign in</button>
+            <button class="link-button" id="forgot-open" type="button">Forgot password?</button>
+          </form>
+          <form id="forgot-form" hidden>
+            <h2 class="form-title">Reset your password</h2>
+            <p class="card-copy">Enter your account email. If an account exists, we email a reset link that works for one hour.</p>
+            <div class="field"><label for="forgot-email">Email</label><input id="forgot-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+            <button class="primary" type="submit">Email me a reset link</button>
+            <button class="link-button" id="forgot-back" type="button">Back to sign in</button>
+          </form>
+          <form id="reset-form" hidden>
+            <h2 class="form-title">Choose a new password</h2>
+            <p class="card-copy">12–72 characters. Resetting signs you out on every device.</p>
+            <div class="field"><label for="reset-password">New password</label><input id="reset-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button class="show-password" type="button" data-show-password="reset-password" aria-pressed="false">Show password</button></div>
+            <button class="primary" type="submit">Set new password</button>
           </form>
           <form id="signup-form" hidden>
             <h2 class="form-title">Create your account</h2>
             <p class="card-copy">Sign up for an account. New accounts are members and cannot access account management.</p>
             <div class="field"><label for="signup-name">Name</label><input id="signup-name" name="name" autocomplete="name" required maxlength="80"></div>
             <div class="field"><label for="signup-email">Email</label><input id="signup-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
-            <div class="field"><label for="signup-password">Password · 12–128 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></div>
+            <div class="field"><label for="signup-password">Password · 12–72 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button class="show-password" type="button" data-show-password="signup-password" aria-pressed="false">Show password</button></div>
+            <label class="terms-row"><input id="signup-terms" type="checkbox" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
             <button class="primary" type="submit">Create account</button>
           </form>
-          <div class="separator">OR CONTINUE WITH GOOGLE</div>
+          <div class="separator">OR CONTINUE WITH</div>
           <div id="google-button"></div>
           <p id="google-message" role="status">Checking Google sign-in configuration…</p>
+          <button class="secondary" id="facebook-button" type="button" hidden style="width:100%;margin-top:10px">Continue with Facebook</button>
+          <p id="facebook-message" role="status"></p>
           <p id="status" role="status" aria-live="polite"></p>
-          <p class="security-copy">This is an account preview. Premium is manually granted and is not a paid subscription.</p>
+          <p class="security-copy">Checkout is in Stripe test mode until live payments are enabled. Earn 10 points per $1 paid; 100 points = $1 off renewal.</p>
         </section>
       </div>
       <section class="signed-in" id="signed-in" hidden>
@@ -124,12 +186,120 @@
           <div><dt>Email</dt><dd id="account-email"></dd></div>
           <div><dt>Membership</dt><dd id="account-membership"></dd></div>
           <div><dt>Account type</dt><dd id="account-role"></dd></div>
+          <div><dt>Plan</dt><dd id="account-plan">—</dd></div>
+          <div><dt>Points</dt><dd id="account-points">0 points ($0.00 off renewal)</dd></div>
         </dl>
+        <section class="plan-management" id="cancel" aria-label="Manage your plan" hidden>
+          <h2>Your plan</h2>
+          <p id="plan-status"></p>
+          <button class="danger" id="cancel-plan" type="button">Cancel your plan</button>
+          <div class="cancel-confirm" id="cancel-confirm" hidden>
+            <p id="cancel-confirm-copy">Cancel your plan? You keep Premium access until the end of your paid period, and your points stay on your account. After that date your plan ends and you will not be charged again.</p>
+            <button class="danger" id="confirm-cancel" type="button">Yes, cancel my plan</button>
+            <button class="secondary" id="keep-plan-confirm" type="button">Keep my plan</button>
+          </div>
+          <button class="primary" id="resume-plan" type="button" hidden>Keep my plan</button>
+          <p id="plan-message" role="status" aria-live="polite"></p>
+        </section>
+        <section class="plan-management" id="free-plan" aria-label="Free plan" hidden>
+          <h2>Free plan</h2>
+          <p>You are on Free: 1 device, 2 basic locations (Frankfurt, London), speed limited to 10 Mbps, with ads. Servers are launching soon — Free connects at launch.</p>
+          <button class="primary" data-upgrade-chart type="button">Upgrade</button>
+          <div id="free-ad-slot" aria-label="Advertisement" style="margin-top:14px;padding:16px;border:1px dashed #3a3b42;border-radius:12px;text-align:center;color:#a4a6ad;font-size:12px"><strong style="color:#ffb25c">Ad</strong> — free plan ad space. Premium has no ads.</div>
+        </section>
+        <dialog id="upgrade-dialog" aria-labelledby="upgrade-title" style="border:1px solid #303137;border-radius:20px;background:#141519;color:#f5f5f6;padding:24px;max-width:min(640px,92vw)">
+          <h2 id="upgrade-title" style="margin:0 0 6px">Free vs Premium</h2>
+          <p style="color:#a4a6ad;font-size:13px;line-height:1.6;margin:0 0 14px">Free really connects — slower, 2 locations, with ads. Premium removes every limit.</p>
+          <table style="width:100%;border-collapse:collapse;text-align:left;font-size:12px">
+            <thead><tr><th style="padding:10px;border-bottom:1px solid #292a30">Feature</th><th style="padding:10px;border-bottom:1px solid #292a30">Free</th><th style="padding:10px;border-bottom:1px solid #292a30">Premium</th></tr></thead>
+            <tbody>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Server locations</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ 2 basic locations</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ All 6 locations</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Speed</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Limited (10 Mbps)</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Full speed</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Ads</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Ads shown</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ No ads</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Auto best-server</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕ Basic locations only</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Automatic best server</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Points (10 per $1)</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Add your people (seats)</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✕</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Family 6 · Business 20</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Devices</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device per person</td></tr>
+            <tr><th style="padding:10px;border-bottom:1px solid #292a30">Support</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">Standard support</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Priority support</td></tr>
+            </tbody></table>
+          <a class="primary" href="preview.html#plans" style="display:block;text-align:center;text-decoration:none;padding-top:13px">See Premium plans</a>
+          <button class="secondary" id="upgrade-close" type="button">Keep Free for now</button>
+        </dialog>
+        <section class="plan-management" id="people" aria-label="Your people" hidden>
+          <h2>Your people</h2>
+          <p id="seats-summary"></p>
+          <div id="seats-list"></div>
+          <form id="invite-form" hidden>
+            <div class="field"><label for="invite-email">Add a person by email</label><input id="invite-email" type="email" autocomplete="email" required maxlength="254" placeholder="person@example.com"></div>
+            <button class="primary" type="submit">Send invite</button>
+          </form>
+          <button class="danger" id="leave-seat" type="button" hidden>Leave this plan</button>
+          <p id="seats-message" role="status" aria-live="polite"></p>
+        </section>
+        <section class="settings" id="settings" aria-label="Settings">
+          <h2>Settings</h2>
+          <p>Your account, plan and app preferences. Preferences below are saved on this device only — VPN features marked <span class="soon">coming soon</span> do not work yet because the servers are still launching.</p>
+
+          <h3>Account</h3>
+          <div class="setting-row"><span>Email<small id="settings-email"></small></span></div>
+          <div class="setting-row"><span>Plan<small id="settings-plan"></small></span></div>
+          <div class="setting-row"><span>Renewal date<small id="settings-renewal"></small></span></div>
+          <div class="setting-row"><span>Points balance<small id="settings-points"></small></span></div>
+          <div class="setting-row"><span>Cancel your plan<small id="manage-plan-note">Cancel or keep your plan in the plan section above.</small></span><a class="settings-links" id="manage-plan-link" href="#cancel" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700" id="manage-plan-label">Manage plan</span></a></div>
+          <div class="setting-row"><span>Download apps<small>Android, iPhone, macOS and Windows steps.</small></span><a class="settings-links" href="preview.html#download" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Get the app</span></a></div>
+          <h3>Change password</h3>
+          <form id="change-password-form">
+            <div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></div>
+            <div class="field"><label for="new-password">New password · 12–72 characters</label><input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></div>
+            <button class="secondary" type="submit">Change password</button>
+            <p id="change-password-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
+          </form>
+
+          <h3>Connection preferences</h3>
+          <div class="setting-row"><span>Auto-connect on app start<small><span class="soon">Coming soon</span> — saved as a preference only.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Auto-connect on app start" data-pref="autoConnect"></button></div>
+          <div class="setting-row"><span>Kill switch<small><span class="soon">Coming soon</span> — saved as a preference only; it does not block traffic yet.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Kill switch" data-pref="killSwitch"></button></div>
+          <div class="setting-row"><span>Launch at login<small><span class="soon">Coming soon</span> — saved as a preference only.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Launch at login" data-pref="launchAtLogin"></button></div>
+          <div class="setting-row"><span>Notifications<small>Saved as a preference only; no push service yet.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Notifications" data-pref="notifications"></button></div>
+          <div class="setting-row"><span>Protocol<small><span class="soon">Coming soon</span> — preference only until the app/servers launch.</small></span>
+            <select id="pref-protocol" aria-label="Protocol"><option value="wireguard">WireGuard</option><option value="openvpn">OpenVPN</option></select></div>
+          <div class="setting-row"><span>Server location<small>Servers launching soon — Auto picks the best nearby server.</small></span>
+            <select id="pref-location" aria-label="Server location">
+              <option value="auto">Auto (best)</option>
+              <option value="frankfurt">Frankfurt, Germany</option>
+              <option value="london">London, United Kingdom</option>
+              <option value="tel-aviv">Tel Aviv, Israel</option>
+              <option value="new-jersey">New Jersey, United States</option>
+              <option value="los-angeles">Los Angeles, United States</option>
+              <option value="singapore">Singapore</option>
+            </select></div>
+          <p id="pref-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
+
+          <h3>Support</h3>
+          <p>Email us at <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a></p>
+
+          <h3>Follow Zalo VPN</h3>
+          <nav class="settings-links" aria-label="Zalo VPN on social media">
+            <a href="https://instagram.com/zalovpn" target="_blank" rel="noopener">Instagram</a>
+            <a href="https://x.com/zalovpn" target="_blank" rel="noopener">X</a>
+            <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener">Facebook</a>
+            <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener">YouTube</a>
+          </nav>
+
+          <h3>About</h3>
+          <div class="setting-row"><span>App version<small>Zalo VPN web app — preview</small></span></div>
+          <div class="setting-row"><span>Check for updates<small>Updates arrive with the website; reload to get the latest.</small></span><button class="secondary" id="check-updates" type="button" style="width:auto;margin:0">Check for updates</button></div>
+          <p id="update-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
+
+          <button class="secondary" id="settings-logout" type="button">Sign out</button>
+        </section>
         <p class="privacy-note" id="admin-note" hidden>You are the super-admin. Use the user panel to review accounts and approve or remove Premium access.</p>
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
-        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open VPN Pro</a>
+        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
         <button class="secondary" id="logout" type="button">Sign out</button>
-        <p class="disclaimer">This prototype does not connect to a VPN or process payments.</p>
+        <p id="signed-in-status" role="status" aria-live="polite"></p>
+        <p class="disclaimer">VPN servers are launching soon. Checkout is in Stripe test mode until live payments are enabled.</p>
+        <p class="disclaimer">Made by Zalo</p>
+        <p class="disclaimer"><a href="privacy.html" style="color:#ffb25c;font-weight:700">Privacy Policy</a> · <a href="terms.html" style="color:#ffb25c;font-weight:700">Terms of Service</a> · <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a></p>
       </section>
     </main>
     <script>
@@ -150,6 +320,8 @@
         const signingUp = mode === "signup";
         loginForm.hidden = signingUp;
         signupForm.hidden = !signingUp;
+        document.querySelector("#forgot-form").hidden = true;
+        document.querySelector("#reset-form").hidden = true;
         loginTab.setAttribute("aria-selected", String(!signingUp));
         signupTab.setAttribute("aria-selected", String(signingUp));
         showStatus("");
@@ -158,13 +330,13 @@
       async function request(url, options = {}) {
         const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
           ? url
-          : `/api.php?path=${encodeURIComponent(url)}`;
+          : `api.php?path=${encodeURIComponent(url)}`;
         const response = await fetch(apiUrl, {
           credentials: "same-origin",
           ...options,
           headers: { "Content-Type": "application/json", ...options.headers }
         });
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
         return result;
       }
@@ -176,6 +348,13 @@
         document.querySelector("#account-email").textContent = user.email;
         document.querySelector("#account-membership").textContent = user.membership === "premium" ? "Premium" : "Free";
         document.querySelector("#account-role").textContent = user.role === "admin" ? "Super-admin" : "Member";
+        document.querySelector("#account-plan").textContent = user.plan ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}` : "No paid plan yet";
+        const pts = user.points || 0;
+        document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
+        document.querySelector("#free-plan").hidden = user.membership === "premium";
+        renderPlanManagement(user);
+        renderSettings(user);
+        loadSeats().then(acceptSeatIfPresent);
         if (user.role === "admin") {
           document.querySelector("#admin-link").href =
             location.hostname === "127.0.0.1" || location.hostname === "localhost"
@@ -185,6 +364,222 @@
           document.querySelector("#admin-link").hidden = false;
         }
       }
+
+      function formatDate(value) {
+        if (!value) return "the end of your paid period";
+        const date = new Date(String(value).replace(" ", "T") + (String(value).includes("T") ? "" : "Z"));
+        return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+      }
+
+      function renderPlanManagement(user) {
+        const section = document.querySelector("#cancel");
+        const active = user.plan && ["active", "trialing", "past_due"].includes(user.subscriptionStatus || "");
+        section.hidden = !active;
+        if (!active) return;
+        const endDate = formatDate(user.currentPeriodEnd);
+        const cancelling = Boolean(user.cancelAtPeriodEnd);
+        document.querySelector("#plan-status").textContent = cancelling
+          ? `Cancels on ${endDate}. You keep Premium access and your points until then. Changed your mind? Keep your plan below.`
+          : `Your ${user.plan} plan renews on ${endDate}. You can cancel anytime — you keep access and your points until ${endDate}.`;
+        document.querySelector("#cancel-plan").hidden = cancelling;
+        document.querySelector("#cancel-confirm").hidden = true;
+        document.querySelector("#resume-plan").hidden = !cancelling;
+        document.querySelector("#cancel-confirm-copy").textContent =
+          `Cancel your ${user.plan} plan? You keep Premium access until ${endDate}, and your points stay on your account. After ${endDate} your plan ends and you will not be charged again.`;
+        if (location.hash === "#cancel") {
+          section.classList.add("highlight");
+          section.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      async function changeCancellation(path, button) {
+        const message = document.querySelector("#plan-message");
+        button.disabled = true;
+        message.textContent = "Please wait…";
+        message.className = "";
+        try {
+          const result = await request(path, { method: "POST", body: "{}" });
+          if (result.user) enterAccount(result.user);
+          message.textContent = result.message || "Done.";
+          message.className = "success";
+        } catch (error) {
+          message.textContent = error.message;
+          message.className = "error";
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      document.querySelector("#cancel-plan").addEventListener("click", () => {
+        document.querySelector("#cancel-confirm").hidden = false;
+        document.querySelector("#cancel-plan").hidden = true;
+      });
+      document.querySelector("#keep-plan-confirm").addEventListener("click", () => {
+        document.querySelector("#cancel-confirm").hidden = true;
+        document.querySelector("#cancel-plan").hidden = false;
+      });
+      document.querySelector("#confirm-cancel").addEventListener("click", (event) =>
+        changeCancellation("/api/subscription/cancel", event.currentTarget));
+      document.querySelector("#resume-plan").addEventListener("click", (event) =>
+        changeCancellation("/api/subscription/resume", event.currentTarget));
+
+
+      let seatToken = new URLSearchParams(location.search).get("seat");
+      function seatMessage(text, type = "") {
+        const el = document.querySelector("#seats-message");
+        el.textContent = text; el.className = type;
+      }
+      function renderSeats(state) {
+        const section = document.querySelector("#people");
+        section.hidden = false;
+        const summary = document.querySelector("#seats-summary");
+        const list = document.querySelector("#seats-list");
+        list.replaceChildren();
+        document.querySelector("#invite-form").hidden = !state.canInvite;
+        document.querySelector("#leave-seat").hidden = !state.mySeat;
+        if (state.mySeat) {
+          summary.textContent = state.message || "";
+        } else if (state.canInvite) {
+          summary.textContent = `${state.seatsUsed} of ${state.seatsTotal} seats used on your ${state.planName} (including you and pending invites). Each person gets their own account on 1 device. Points stay with you.`;
+        } else {
+          summary.textContent = state.message || "";
+        }
+        for (const seat of state.seats || []) {
+          const row = document.createElement("div"); row.className = "seat-row";
+          const info = document.createElement("span");
+          info.textContent = seat.name ? `${seat.name} — ${seat.status}` : seat.status === "active" ? "Active member" : "Invite pending";
+          const small = document.createElement("small");
+          small.textContent = seat.status === "invited" && seat.expiresAt
+            ? `${seat.email} · expires ${formatDate(seat.expiresAt)}` : seat.email;
+          info.append(small); row.append(info);
+          const actions = document.createElement("span"); actions.className = "seat-actions";
+          const addButton = (label, action, danger) => {
+            const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+            if (danger) b.className = "danger-small";
+            b.addEventListener("click", async () => {
+              if (action === "remove" && !confirm(`Remove ${seat.email}? Their Premium access ends right away.`)) return;
+              b.disabled = true; seatMessage("Please wait…");
+              try {
+                const result = await request(`/api/seats/${seat.id}/${action}`, { method: "POST", body: "{}" });
+                renderSeats(result.seats); seatMessage(result.message || "Done.", "success");
+              } catch (error) { seatMessage(error.message, "error"); b.disabled = false; }
+            });
+            actions.append(b);
+          };
+          if (seat.status === "invited") { addButton("Resend invite", "resend"); addButton("Cancel invite", "cancel", true); }
+          if (seat.status === "active") addButton("Remove", "remove", true);
+          row.append(actions); list.append(row);
+        }
+        if (location.hash === "#people") section.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      async function loadSeats() {
+        try {
+          const result = await request("/api/seats");
+          renderSeats(result.seats);
+          if (result.user) {
+            document.querySelector("#account-membership").textContent = result.user.membership === "premium" ? "Premium" : "Free";
+            document.querySelector("#account-plan").textContent = result.user.plan ? `${result.user.plan} (${result.user.planInterval || ""}) — ${result.user.subscriptionStatus || ""}` : "No paid plan yet";
+          }
+        } catch (error) { seatMessage(error.message, "error"); }
+      }
+      document.querySelector("#invite-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true; seatMessage("Sending invite…");
+        try {
+          const result = await request("/api/seats/invite", { method: "POST", body: JSON.stringify({ email: document.querySelector("#invite-email").value.trim() }) });
+          form.reset(); renderSeats(result.seats); seatMessage(result.message, "success");
+        } catch (error) { seatMessage(error.message, "error"); }
+        finally { button.disabled = false; }
+      });
+      document.querySelector("#leave-seat").addEventListener("click", async (event) => {
+        if (!confirm("Leave this plan? Your Premium access ends right away.")) return;
+        event.currentTarget.disabled = true;
+        try {
+          const result = await request("/api/seats/leave", { method: "POST", body: "{}" });
+          if (result.user) enterAccount(result.user);
+          seatMessage(result.message, "success");
+        } catch (error) { seatMessage(error.message, "error"); event.currentTarget.disabled = false; }
+      });
+      async function acceptSeatIfPresent() {
+        if (!seatToken) return;
+        try {
+          const result = await request("/api/seats/accept", { method: "POST", body: JSON.stringify({ token: seatToken }) });
+          seatToken = null;
+          history.replaceState(null, "", location.pathname + "#people");
+          if (result.user) enterAccount(result.user);
+          seatMessage(result.message, "success");
+        } catch (error) { seatMessage(error.message, "error"); }
+      }
+      async function showInviteBanner() {
+        if (!seatToken) return;
+        try {
+          const result = await request(`/api/seats/invite-preview?token=${encodeURIComponent(seatToken)}`);
+          const banner = document.querySelector("#invite-banner");
+          banner.hidden = false;
+          banner.textContent = `You've been invited to a Zalo VPN ${result.invite.planName} by ${result.invite.ownerName || "the plan owner"}. Sign in or create your account with ${result.invite.email}, then your seat activates — no payment needed.`;
+          document.querySelector("#login-email").value = result.invite.email;
+          document.querySelector("#signup-email").value = result.invite.email;
+        } catch (error) { showStatus(error.message, "error"); }
+      }
+
+      const PREF_KEY = "zalovpn-settings-preferences";
+      function loadPreferences() {
+        try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch { return {}; }
+      }
+      function savePreference(name, value) {
+        const prefs = loadPreferences();
+        prefs[name] = value;
+        try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {}
+        document.querySelector("#pref-message").textContent = "Preference saved on this device.";
+      }
+      function renderSettings(user) {
+        document.querySelector("#settings-email").textContent = user.email;
+        document.querySelector("#settings-plan").textContent = user.plan
+          ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}${user.cancelAtPeriodEnd ? ", cancels at period end" : ""}`
+          : "No paid plan yet";
+        document.querySelector("#settings-renewal").textContent = user.currentPeriodEnd ? formatDate(user.currentPeriodEnd) : "—";
+        const pts = user.points || 0;
+        document.querySelector("#settings-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
+        const isSeat = user.subscriptionStatus === "seat";
+        const hasPlan = Boolean(user.plan) && !isSeat;
+        document.querySelector("#manage-plan-link").href = isSeat ? "#people" : hasPlan ? "#cancel" : "preview.html#plans";
+        document.querySelector("#manage-plan-label").textContent = isSeat ? "Your people" : hasPlan ? "Manage plan" : "Get a plan";
+        document.querySelector("#manage-plan-note").textContent = isSeat
+          ? "You are on the plan owner's plan. Only they can cancel it; you can leave your seat above."
+          : hasPlan
+            ? "Cancel or keep your plan in the plan section above."
+            : "No paid plan yet — choose Singular, Family, or Business.";
+        const prefs = loadPreferences();
+        document.querySelectorAll("[data-pref]").forEach((toggle) => {
+          toggle.setAttribute("aria-checked", String(Boolean(prefs[toggle.dataset.pref])));
+        });
+        if (prefs.protocol) document.querySelector("#pref-protocol").value = prefs.protocol;
+        if (prefs.location) document.querySelector("#pref-location").value = prefs.location;
+      }
+      document.querySelectorAll("[data-pref]").forEach((toggle) => {
+        toggle.addEventListener("click", () => {
+          const next = toggle.getAttribute("aria-checked") !== "true";
+          toggle.setAttribute("aria-checked", String(next));
+          savePreference(toggle.dataset.pref, next);
+        });
+      });
+      document.querySelector("#pref-protocol").addEventListener("change", (e) => savePreference("protocol", e.target.value));
+      document.querySelector("#pref-location").addEventListener("change", (e) => savePreference("location", e.target.value));
+      document.querySelector("#check-updates").addEventListener("click", () => {
+        const updateMessage = document.querySelector("#update-message");
+        updateMessage.textContent = "Checking for updates…";
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.getRegistration().then(async (registration) => {
+            if (registration) await registration.update();
+            updateMessage.textContent = "You are on the latest web version. Reload anytime to refresh.";
+          }).catch(() => { updateMessage.textContent = "Could not check — reload the page to refresh."; });
+        } else {
+          updateMessage.textContent = "You are on the latest web version. Reload anytime to refresh.";
+        }
+      });
+      document.querySelector("#settings-logout").addEventListener("click", () => document.querySelector("#logout").click());
 
       async function submitForm(form, path, body) {
         const button = form.querySelector('button[type="submit"]');
@@ -208,15 +603,15 @@
       loginForm.addEventListener("submit", (event) => {
         event.preventDefault();
         submitForm(loginForm, "/api/auth/login", {
-          email: loginForm.elements.email.value,
+          email: loginForm.elements.email.value.trim(),
           password: loginForm.elements.password.value
         });
       });
       signupForm.addEventListener("submit", (event) => {
         event.preventDefault();
         submitForm(signupForm, "/api/auth/signup", {
-          name: signupForm.elements.name.value,
-          email: signupForm.elements.email.value,
+          name: signupForm.elements.name.value.trim(),
+          email: signupForm.elements.email.value.trim(),
           password: signupForm.elements.password.value
         });
       });
@@ -225,7 +620,9 @@
           await request("/api/auth/logout", { method: "POST", body: "{}" });
           location.reload();
         } catch (error) {
-          showStatus(error.message, "error");
+          const el = document.querySelector("#signed-in-status");
+          el.textContent = `Could not sign out: ${error.message}`;
+          el.className = "error";
         }
       });
 
@@ -265,7 +662,7 @@
             logo_alignment: "left",
             width: 300
           });
-          googleMessage.textContent = "Google verifies your account; passwords are never shared with VPN Pro.";
+          googleMessage.textContent = "Google verifies your account; passwords are never shared with Zalo VPN.";
         };
         script.onerror = () => {
           googleMessage.textContent = "Could not load Google sign-in. Email sign-in is still available.";
@@ -283,11 +680,24 @@
             enterAccount(user);
             return;
           }
+          showInviteBanner();
+          if (config.facebookEnabled) {
+            const fb = document.querySelector("#facebook-button");
+            fb.hidden = false;
+            fb.addEventListener("click", () => {
+              const start = location.hostname === "127.0.0.1" || location.hostname === "localhost"
+                ? "/api/auth/facebook/start" : `api.php?path=${encodeURIComponent("/api/auth/facebook/start")}`;
+              location.href = start;
+            });
+          }
           if (config.googleEnabled && config.googleClientId) {
             googleClientId = config.googleClientId;
             loadGoogleButton();
           } else {
             googleMessage.textContent = "Google sign-in is not configured yet. Email and password sign-in are ready.";
+          }
+          if (!config.facebookEnabled) {
+            document.querySelector("#facebook-message").textContent = "Facebook sign-in is not configured yet.";
           }
         } catch (error) {
           showStatus(`Could not connect to the account service: ${error.message}`, "error");
@@ -295,7 +705,117 @@
         }
       }
 
+      // Show/hide password, forgot/reset, change password, tab keys.
+      document.querySelectorAll("[data-show-password]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const input = document.getElementById(button.dataset.showPassword);
+          const show = input.type === "password";
+          input.type = show ? "text" : "password";
+          button.textContent = show ? "Hide password" : "Show password";
+          button.setAttribute("aria-pressed", String(show));
+          input.focus();
+        });
+      });
+      const forgotForm = document.querySelector("#forgot-form");
+      const resetForm = document.querySelector("#reset-form");
+      document.querySelector("#forgot-open").addEventListener("click", () => {
+        loginForm.hidden = true; forgotForm.hidden = false;
+        document.querySelector("#forgot-email").value = loginForm.elements.email.value;
+        document.querySelector("#forgot-email").focus();
+      });
+      document.querySelector("#forgot-back").addEventListener("click", () => {
+        forgotForm.hidden = true; setTab("login");
+      });
+      forgotForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = forgotForm.querySelector('button[type="submit"]');
+        button.disabled = true; showStatus("Please wait…");
+        try {
+          const result = await request("/api/auth/password-reset/request", {
+            method: "POST",
+            body: JSON.stringify({ email: forgotForm.elements.email.value.trim() })
+          });
+          showStatus(result.message || "If an account exists for that email, a reset link is on its way.", "success");
+        } catch (error) { showStatus(error.message, "error"); }
+        finally { button.disabled = false; }
+      });
+      const resetToken = new URLSearchParams(location.search).get("reset");
+      if (resetToken) {
+        loginForm.hidden = true; signupForm.hidden = true; resetForm.hidden = false;
+        showStatus("Choose a new password to finish resetting your account.");
+      }
+      resetForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = resetForm.querySelector('button[type="submit"]');
+        button.disabled = true; showStatus("Please wait…");
+        try {
+          const result = await request("/api/auth/password-reset/complete", {
+            method: "POST",
+            body: JSON.stringify({ token: resetToken, password: resetForm.elements.password.value })
+          });
+          history.replaceState(null, "", location.pathname);
+          resetForm.hidden = true; setTab("login");
+          showStatus(result.message || "Password updated. Sign in with your new password.", "success");
+        } catch (error) { showStatus(error.message, "error"); }
+        finally { button.disabled = false; }
+      });
+      document.querySelector("#change-password-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const message = document.querySelector("#change-password-message");
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true; message.textContent = "Please wait…";
+        try {
+          const result = await request("/api/auth/change-password", {
+            method: "POST",
+            body: JSON.stringify({
+              currentPassword: document.querySelector("#current-password").value,
+              newPassword: document.querySelector("#new-password").value
+            })
+          });
+          form.reset();
+          message.textContent = result.message || "Password changed.";
+        } catch (error) { message.textContent = error.message; }
+        finally { button.disabled = false; }
+      });
+      [loginTab, signupTab].forEach((tab, index, tabs) => {
+        tab.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+          const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+          next.focus(); next.click();
+        });
+      });
+
       initialize();
+    
+      const upgradeDialog = document.querySelector("#upgrade-dialog");
+      document.querySelectorAll("[data-upgrade-chart]").forEach((b) => b.addEventListener("click", () => upgradeDialog.showModal()));
+      document.querySelector("#upgrade-close").addEventListener("click", () => upgradeDialog.close());
+</script>
+
+    <script>
+      // Presence heartbeat for admin live stats (no IP/tracking data sent;
+      // random per-tab id, hashed server-side, pruned after 1 day).
+      (function () {
+        try {
+          let id = sessionStorage.getItem("zalovpn_presence");
+          if (!id) {
+            id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+              (b) => b.toString(16).padStart(2, "0")).join("");
+            sessionStorage.setItem("zalovpn_presence", id);
+          }
+          const url = location.hostname === "localhost" || location.hostname === "127.0.0.1"
+            ? "/api/presence" : "api.php?path=" + encodeURIComponent("/api/presence");
+          const beat = () => {
+            if (document.visibilityState === "hidden") return;
+            fetch(url, { method: "POST", credentials: "same-origin", keepalive: true,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ visitorId: id, page: location.pathname }) }).catch(() => {});
+          };
+          beat();
+          setInterval(beat, 30000);
+        } catch (e) { /* presence is best-effort */ }
+      })();
     </script>
   </body>
 </html>

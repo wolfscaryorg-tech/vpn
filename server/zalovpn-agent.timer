@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Zalo VPN WireGuard agent every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=60s
+Unit=zalovpn-agent.service
+
+[Install]
+WantedBy=timers.target
