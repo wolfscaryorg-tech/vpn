@@ -25,6 +25,7 @@ $envMap = [
     'GOOGLE_REDIRECT_URI' => ['google', 'redirect_uri'],
     'APP_ORIGIN' => ['app_origin', null],
     'MAIL_FROM' => ['mail', 'from'],
+    'WG_AGENT_TOKEN' => ['wireguard', 'agent_token'],
 ];
 foreach ($envMap as $envName => $target) {
     $value = getenv($envName);
@@ -854,6 +855,9 @@ function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, 
         is_int($canceledAt) ? gmdate('Y-m-d H:i:s', $canceledAt) : null,
         $userId,
     ]);
+    if (!$active) {
+        revoke_user_vpn_peers($db, $userId);
+    }
 }
 
 function subscription_state_payload(array $row): array
@@ -1564,6 +1568,363 @@ function handle_facebook_callback(): void
     exit;
 }
 
+// ---------------------------------------------------------------------------
+// WireGuard VPN backend.
+//
+// Flow: the app generates its own keypair on-device and sends only the
+// PUBLIC key here. After a paid-plan check this API allocates a tunnel IP on
+// the best server and stores the peer; the agent on that server
+// (server/zalovpn-agent.sh) polls /api/vpn/agent/peers, applies peers to wg0,
+// and reports load to /api/vpn/agent/report. Client private keys never reach
+// the server or this backend. One active peer per account = 1 device per
+// person (Singular 1 person, Family 6 people, Business 20 people — each
+// person is their own account/seat).
+// Servers are NOT live until bought and the agent reports in; until then the
+// catalog honestly reports status "launching_soon".
+// ---------------------------------------------------------------------------
+
+function ensure_vpn_schema(PDO $db): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    $db->exec("CREATE TABLE IF NOT EXISTS vpn_servers (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        slug VARCHAR(64) NOT NULL,
+        city VARCHAR(64) NOT NULL,
+        country VARCHAR(64) NOT NULL,
+        latitude DECIMAL(9,6) NOT NULL,
+        longitude DECIMAL(9,6) NOT NULL,
+        endpoint VARCHAR(255) NULL,
+        port INT NOT NULL DEFAULT 51820,
+        public_key VARCHAR(64) NULL,
+        subnet VARCHAR(32) NOT NULL DEFAULT '10.8.0.0/24',
+        capacity INT NOT NULL DEFAULT 200,
+        peer_count INT NOT NULL DEFAULT 0,
+        cpu_load DECIMAL(6,2) NOT NULL DEFAULT 0,
+        rx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        tx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        status ENUM('launching_soon','online','offline') NOT NULL DEFAULT 'launching_soon',
+        last_report_at DATETIME NULL,
+        UNIQUE KEY vpn_servers_slug (slug)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS vpn_peers (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        server_id BIGINT UNSIGNED NOT NULL,
+        device_name VARCHAR(64) NULL,
+        public_key VARCHAR(64) NOT NULL,
+        preshared_key VARCHAR(64) NOT NULL,
+        tunnel_ip VARCHAR(45) NOT NULL,
+        status ENUM('active','revoked') NOT NULL DEFAULT 'active',
+        created_at DATETIME NOT NULL,
+        revoked_at DATETIME NULL,
+        UNIQUE KEY vpn_peers_public_key (public_key),
+        UNIQUE KEY vpn_peers_server_ip (server_id, tunnel_ip),
+        KEY vpn_peers_user (user_id, status),
+        KEY vpn_peers_server (server_id, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Planned launch locations (Vultr). Rows flip to online only when a real
+    // server's agent reports in with its endpoint + public key.
+    $seed = [
+        ['frankfurt', 'Frankfurt', 'Germany', 50.1109, 8.6821],
+        ['london', 'London', 'United Kingdom', 51.5074, -0.1278],
+        ['tel-aviv', 'Tel Aviv', 'Israel', 32.0853, 34.7818],
+        ['new-jersey', 'New Jersey', 'United States', 40.7128, -74.0060],
+        ['los-angeles', 'Los Angeles', 'United States', 34.0522, -118.2437],
+        ['singapore', 'Singapore', 'Singapore', 1.3521, 103.8198],
+    ];
+    $stmt = $db->prepare(
+        'INSERT IGNORE INTO vpn_servers (slug, city, country, latitude, longitude) VALUES (?, ?, ?, ?, ?)'
+    );
+    foreach ($seed as $row) { $stmt->execute($row); }
+}
+
+function haversine_km(float $lat1, float $lon1, float $lat2, float $lon2): float
+{
+    $earth = 6371.0;
+    $dLat = deg2rad($lat2 - $lat1);
+    $dLon = deg2rad($lon2 - $lon1);
+    $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) ** 2;
+    return $earth * 2 * atan2(sqrt($a), sqrt(1 - $a));
+}
+
+// Best = nearest + least loaded. Lower score wins. A server counts as online
+// only if its agent reported within 5 minutes; stale servers are excluded
+// from auto-selection so users are never sent to a dead box.
+function vpn_server_rows(PDO $db, ?float $lat, ?float $lon): array
+{
+    ensure_vpn_schema($db);
+    $rows = $db->query('SELECT * FROM vpn_servers ORDER BY city')->fetchAll();
+    $now = time();
+    foreach ($rows as &$row) {
+        $last = $row['last_report_at'] ? strtotime($row['last_report_at'] . ' UTC') : 0;
+        $online = $row['status'] === 'online' && $last > $now - 300
+            && !empty($row['endpoint']) && !empty($row['public_key']);
+        $row['_online'] = $online;
+        $capacity = max(1, (int)$row['capacity']);
+        $loadRatio = min(1.0, (int)$row['peer_count'] / $capacity);
+        $cpuRatio = min(1.0, (float)$row['cpu_load'] / 4.0);
+        $distance = ($lat !== null && $lon !== null)
+            ? haversine_km($lat, $lon, (float)$row['latitude'], (float)$row['longitude'])
+            : 5000.0; // unknown location: neutral distance, load decides
+        // Distance dominates, load breaks ties and steers away from full boxes.
+        $row['_score'] = $distance + ($loadRatio * 4000) + ($cpuRatio * 1500)
+            + ($loadRatio >= 1.0 ? 100000 : 0);
+        $row['_distance_km'] = ($lat !== null && $lon !== null) ? (int)round($distance) : null;
+        $row['_load_percent'] = (int)round($loadRatio * 100);
+    }
+    unset($row);
+    return $rows;
+}
+
+function public_vpn_server(array $row, bool $isBest): array
+{
+    return [
+        'id' => $row['slug'],
+        'city' => $row['city'],
+        'country' => $row['country'],
+        'status' => $row['_online'] ? 'online' : 'launching_soon',
+        'loadPercent' => $row['_load_percent'],
+        'distanceKm' => $row['_distance_km'],
+        'best' => $isBest,
+    ];
+}
+
+function best_vpn_server(array $rows): ?array
+{
+    $best = null;
+    foreach ($rows as $row) {
+        if (!$row['_online']) { continue; }
+        if ($best === null || $row['_score'] < $best['_score']) { $best = $row; }
+    }
+    return $best;
+}
+
+function handle_vpn_servers(): void
+{
+    $lat = isset($_GET['lat']) && is_numeric($_GET['lat']) ? (float)$_GET['lat'] : null;
+    $lon = isset($_GET['lon']) && is_numeric($_GET['lon']) ? (float)$_GET['lon'] : null;
+    if (($lat !== null && ($lat < -90 || $lat > 90)) || ($lon !== null && ($lon < -180 || $lon > 180))) {
+        respond(400, ['error' => 'Invalid coordinates.']);
+    }
+    $rows = vpn_server_rows(database(), $lat, $lon);
+    $best = best_vpn_server($rows);
+    respond(200, [
+        'servers' => array_map(
+            static fn(array $row): array => public_vpn_server($row, $best !== null && $row['slug'] === $best['slug']),
+            $rows
+        ),
+        'bestServerId' => $best['slug'] ?? null,
+        'live' => $best !== null,
+    ]);
+}
+
+function revoke_user_vpn_peers(PDO $db, int $userId): void
+{
+    ensure_vpn_schema($db);
+    $stmt = $db->prepare(
+        "UPDATE vpn_peers SET status = 'revoked', revoked_at = UTC_TIMESTAMP()
+         WHERE user_id = ? AND status = 'active'"
+    );
+    $stmt->execute([$userId]);
+    // The server agent removes revoked peers from wg0 on its next sync (~60s).
+}
+
+// POST /api/vpn/config { publicKey, serverId?, deviceName?, lat?, lon?, replace? }
+// Paid members only. Returns everything the app needs to build its tunnel
+// config except the private key, which stays on the device.
+function handle_vpn_config(array $payload): void
+{
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in to connect.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_vpn_schema($db);
+    $stmt = $db->prepare('SELECT membership, plan, subscription_status FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$user['id']]);
+    $account = $stmt->fetch();
+    $paid = $account && $account['membership'] === 'premium'
+        && in_array($account['subscription_status'] ?? '', ['active', 'trialing'], true);
+    if (!$paid) {
+        respond(402, ['error' => 'An active paid plan is required to connect. Choose Singular, Family Pack, or Business Pack.']);
+    }
+    $publicKey = $payload['publicKey'] ?? null;
+    if (!is_string($publicKey) || !preg_match('~^[A-Za-z0-9+/]{43}=$~D', $publicKey)) {
+        respond(400, ['error' => 'Send the device WireGuard public key (generated on the device).']);
+    }
+    $lat = isset($payload['lat']) && is_numeric($payload['lat']) ? (float)$payload['lat'] : null;
+    $lon = isset($payload['lon']) && is_numeric($payload['lon']) ? (float)$payload['lon'] : null;
+    $rows = vpn_server_rows($db, $lat, $lon);
+    $server = null;
+    $wanted = $payload['serverId'] ?? 'auto';
+    if (is_string($wanted) && $wanted !== 'auto' && $wanted !== '') {
+        foreach ($rows as $row) {
+            if ($row['slug'] === $wanted) { $server = $row; break; }
+        }
+        if ($server === null) {
+            respond(400, ['error' => 'Unknown server.']);
+        }
+        if (!$server['_online']) {
+            respond(503, ['error' => $server['city'] . ' is launching soon and cannot accept connections yet.']);
+        }
+    } else {
+        $server = best_vpn_server($rows);
+        if ($server === null) {
+            respond(503, ['error' => 'Servers are launching soon. No location is online yet.']);
+        }
+    }
+
+    // 1 device per person: one active peer per account. Re-requesting with
+    // the same key returns the same peer (idempotent app retries).
+    $existing = $db->prepare(
+        "SELECT * FROM vpn_peers WHERE user_id = ? AND status = 'active' LIMIT 1"
+    );
+    $existing->execute([$user['id']]);
+    $peer = $existing->fetch();
+    if ($peer && $peer['public_key'] !== $publicKey) {
+        if (empty($payload['replace'])) {
+            respond(409, ['error' => 'This account already has a device connected (1 device per person). Send replace:true to move it to this device.']);
+        }
+        revoke_user_vpn_peers($db, (int)$user['id']);
+        $peer = null;
+    }
+    if (!$peer) {
+        $prefix = preg_replace('/\.0\/24$/', '', (string)$server['subnet']);
+        $usedStmt = $db->prepare(
+            "SELECT tunnel_ip FROM vpn_peers WHERE server_id = ? AND status = 'active'"
+        );
+        $usedStmt->execute([$server['id']]);
+        $used = array_flip($usedStmt->fetchAll(PDO::FETCH_COLUMN));
+        $tunnelIp = null;
+        for ($n = 2; $n <= 254; $n++) {
+            if (!isset($used[$prefix . '.' . $n])) { $tunnelIp = $prefix . '.' . $n; break; }
+        }
+        if ($tunnelIp === null) {
+            respond(503, ['error' => $server['city'] . ' is full right now. Try Auto best.']);
+        }
+        $deviceName = $payload['deviceName'] ?? null;
+        $insert = $db->prepare(
+            'INSERT INTO vpn_peers (user_id, server_id, device_name, public_key, preshared_key, tunnel_ip, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+        );
+        try {
+            $insert->execute([
+                $user['id'], $server['id'],
+                is_string($deviceName) ? substr($deviceName, 0, 64) : null,
+                $publicKey, base64_encode(random_bytes(32)), $tunnelIp,
+            ]);
+        } catch (PDOException $error) {
+            respond(409, ['error' => 'That device key is already registered. Generate a fresh keypair on the device.']);
+        }
+        $existing->execute([$user['id']]);
+        $peer = $existing->fetch();
+    }
+
+    respond(200, [
+        'server' => public_vpn_server($server, true),
+        'config' => [
+            'address' => $peer['tunnel_ip'] . '/32',
+            'dns' => '1.1.1.1',
+            'serverPublicKey' => $server['public_key'],
+            'presharedKey' => $peer['preshared_key'],
+            'endpoint' => $server['endpoint'] . ':' . (int)$server['port'],
+            'allowedIps' => '0.0.0.0/0, ::/0',
+            'persistentKeepalive' => 25,
+        ],
+        'note' => 'The server agent applies new peers within about a minute.',
+    ]);
+}
+
+function handle_vpn_revoke(): void
+{
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in to disconnect this device.']);
+    }
+    revoke_user_vpn_peers(database(), (int)$user['id']);
+    respond(200, ['message' => 'Device disconnected. Tunnel access is revoked within about a minute.']);
+}
+
+// --- Server agent endpoints (Bearer WG_AGENT_TOKEN, no browser session) -----
+
+function require_vpn_agent(): void
+{
+    global $config;
+    $token = $config['wireguard']['agent_token'] ?? '';
+    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!is_string($token) || strlen($token) < 32 || !is_string($header)
+        || !hash_equals('Bearer ' . $token, $header)) {
+        respond(403, ['error' => 'Invalid agent token.']);
+    }
+}
+
+function handle_vpn_agent_peers(): void
+{
+    require_vpn_agent();
+    $slug = $_GET['server'] ?? '';
+    if (!is_string($slug) || $slug === '') {
+        respond(400, ['error' => 'Missing server slug.']);
+    }
+    $db = database();
+    ensure_vpn_schema($db);
+    $stmt = $db->prepare(
+        "SELECT p.public_key, p.preshared_key, p.tunnel_ip
+         FROM vpn_peers p JOIN vpn_servers s ON s.id = p.server_id
+         WHERE s.slug = ? AND p.status = 'active'"
+    );
+    $stmt->execute([$slug]);
+    $peers = array_map(static fn(array $row): array => [
+        'publicKey' => $row['public_key'],
+        'presharedKey' => $row['preshared_key'],
+        'tunnelIp' => $row['tunnel_ip'],
+    ], $stmt->fetchAll());
+    respond(200, ['server' => $slug, 'peers' => $peers]);
+}
+
+function handle_vpn_agent_report(array $payload): void
+{
+    require_vpn_agent();
+    $slug = $payload['server'] ?? null;
+    $endpoint = $payload['endpoint'] ?? null;
+    $publicKey = $payload['publicKey'] ?? null;
+    if (!is_string($slug) || !is_string($endpoint) || $endpoint === ''
+        || !is_string($publicKey) || !preg_match('~^[A-Za-z0-9+/]{43}=$~D', $publicKey)) {
+        respond(400, ['error' => 'Report needs server, endpoint and publicKey.']);
+    }
+    $db = database();
+    ensure_vpn_schema($db);
+    $stmt = $db->prepare(
+        "UPDATE vpn_servers SET endpoint = ?, port = ?, public_key = ?, peer_count = ?,
+         capacity = ?, cpu_load = ?, rx_bytes = ?, tx_bytes = ?,
+         status = 'online', last_report_at = UTC_TIMESTAMP()
+         WHERE slug = ?"
+    );
+    $stmt->execute([
+        substr($endpoint, 0, 255),
+        max(1, min(65535, (int)($payload['port'] ?? 51820))),
+        $publicKey,
+        max(0, (int)($payload['peers'] ?? 0)),
+        max(1, (int)($payload['capacity'] ?? 200)),
+        max(0.0, (float)($payload['cpuLoad'] ?? 0)),
+        max(0, (int)($payload['rxBytes'] ?? 0)),
+        max(0, (int)($payload['txBytes'] ?? 0)),
+        $slug,
+    ]);
+    if ($stmt->rowCount() === 0) {
+        // Unknown slug: check it exists (rowCount is 0 for no-change updates too).
+        $check = $db->prepare('SELECT COUNT(*) FROM vpn_servers WHERE slug = ?');
+        $check->execute([$slug]);
+        if ((int)$check->fetchColumn() === 0) {
+            respond(404, ['error' => 'Unknown server slug. Use frankfurt, london, tel-aviv, new-jersey, los-angeles or singapore.']);
+        }
+    }
+    respond(200, ['ok' => true, 'server' => $slug]);
+}
+
+
 function handle_request(): void
 {
     global $config;
@@ -1572,6 +1933,15 @@ function handle_request(): void
 
     if ($path === '/api/webhooks/stripe') {
         handle_stripe_webhook();
+    }
+    if ($method === 'POST' && $path === '/api/vpn/agent/report') {
+        handle_vpn_agent_report(read_payload());
+    }
+    if ($method === 'POST' && $path === '/api/vpn/config') {
+        handle_vpn_config(read_payload());
+    }
+    if ($method === 'POST' && $path === '/api/vpn/revoke') {
+        handle_vpn_revoke();
     }
 
     if ($method === 'POST') {
@@ -1647,6 +2017,12 @@ function handle_request(): void
     }
     if ($path === '/api/admin/membership-audit') {
         handle_membership_audit();
+    }
+    if ($path === '/api/vpn/servers') {
+        handle_vpn_servers();
+    }
+    if ($path === '/api/vpn/agent/peers') {
+        handle_vpn_agent_peers();
     }
     if ($path === '/api/setup-status') {
         respond(200, ['setupComplete' => setup_is_complete(database())]);

@@ -21,7 +21,8 @@ web root (never commit real values), or set environment variables:
 `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`,
 `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI`,
-`APP_ORIGIN=https://zalovpn.com`, `MAIL_FROM=support@zalovpn.com` (optional).
+`APP_ORIGIN=https://zalovpn.com`, `MAIL_FROM=support@zalovpn.com` (optional),
+`WG_AGENT_TOKEN` (WireGuard server agent secret, below).
 `api.php` rejects live Stripe keys on purpose until onboarding is finished.
 
 ## Stripe (test mode)
@@ -108,6 +109,25 @@ Unsigned builds need right-click → Open on first launch; signing +
 notarization needs the Apple Developer Program ($99/yr). Full steps in
 `macos/README.md`. The old `VPN-Pro-macOS-arm64.dmg` binary is untouched.
 
+## WireGuard VPN servers
+Full backend is in `server/` (repo root): `install-wireguard.sh` (idempotent
+Ubuntu/Debian install, NAT, keys generated on-server only), `peerctl.sh`
+(manual add/remove/list peers + client config/QR for testing), and
+`zalovpn-agent.sh` + systemd timer (syncs paid peers from this site to wg0
+every minute, removes cancelled/refunded peers, reports load). Exact
+per-location steps (Vultr firewall UDP 51820, SSH, install, phone test,
+agent token/slug) are in `server/README.md`.
+
+Site API (`api.php`): `GET /api/vpn/servers` (locations + load + best pick),
+`POST /api/vpn/config` (signed-in paid member sends the device-generated
+public key; 1 active peer per account = 1 device per person; returns tunnel
+config), `POST /api/vpn/revoke`, plus agent-only
+`GET /api/vpn/agent/peers` and `POST /api/vpn/agent/report` guarded by
+`WG_AGENT_TOKEN`. Best server = nearest + least loaded; a location is
+"launching soon" until its agent reports in (stale >5 min = excluded).
+Set the same token in site config/env and `/etc/zalovpn/agent.env` on each
+server. No servers are bought yet, so nothing here is live.
+
 ## Google sign-in (Jude must do this in Google Cloud Console)
 1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").
 2. APIs & Services → OAuth consent screen: External, app name "Zalo VPN",
@@ -157,8 +177,10 @@ the setup key, then member signup/Google/Facebook open up.
 - Buy/connect zalovpn.com + hosting with HTTPS + PHP cURL + MySQL.
 - Stripe live onboarding (above) — test mode cannot take real money.
 - Google + Facebook app credentials (above).
-- VPN servers (none bought yet) and the actual tunnel/client wiring; the
-  Play button is still a preview and says so.
+- VPN servers (none bought yet): backend + agent are built (`server/`),
+  but locations stay "launching soon" until servers exist and agents report
+  in; app tunnel wiring (wireguard-android etc.) still to do, Play button
+  is still a preview and says so.
 - Rename the downloadable app files (`VPN-Pro-*.dmg/.exe`) when rebuilding
   the apps; filenames were left untouched.
 

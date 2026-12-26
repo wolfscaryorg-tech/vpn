@@ -73,3 +73,46 @@ CREATE TABLE IF NOT EXISTS sent_emails (
     UNIQUE KEY sent_emails_source (source_key),
     KEY sent_emails_user (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- WireGuard VPN backend: server catalog + per-device peers.
+-- api.php creates these automatically and seeds the 6 launch locations as
+-- launching_soon; a location goes online when its agent reports in.
+CREATE TABLE IF NOT EXISTS vpn_servers (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    slug VARCHAR(64) NOT NULL,
+    city VARCHAR(64) NOT NULL,
+    country VARCHAR(64) NOT NULL,
+    latitude DECIMAL(9,6) NOT NULL,
+    longitude DECIMAL(9,6) NOT NULL,
+    endpoint VARCHAR(255) NULL,
+    port INT NOT NULL DEFAULT 51820,
+    public_key VARCHAR(64) NULL,
+    subnet VARCHAR(32) NOT NULL DEFAULT '10.8.0.0/24',
+    capacity INT NOT NULL DEFAULT 200,
+    peer_count INT NOT NULL DEFAULT 0,
+    cpu_load DECIMAL(6,2) NOT NULL DEFAULT 0,
+    rx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    tx_bytes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    status ENUM('launching_soon','online','offline') NOT NULL DEFAULT 'launching_soon',
+    last_report_at DATETIME NULL,
+    UNIQUE KEY vpn_servers_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One active row per account = 1 device per person. Client private keys are
+-- generated on-device and never stored here (public key + preshared only).
+CREATE TABLE IF NOT EXISTS vpn_peers (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    server_id BIGINT UNSIGNED NOT NULL,
+    device_name VARCHAR(64) NULL,
+    public_key VARCHAR(64) NOT NULL,
+    preshared_key VARCHAR(64) NOT NULL,
+    tunnel_ip VARCHAR(45) NOT NULL,
+    status ENUM('active','revoked') NOT NULL DEFAULT 'active',
+    created_at DATETIME NOT NULL,
+    revoked_at DATETIME NULL,
+    UNIQUE KEY vpn_peers_public_key (public_key),
+    UNIQUE KEY vpn_peers_server_ip (server_id, tunnel_ip),
+    KEY vpn_peers_user (user_id, status),
+    KEY vpn_peers_server (server_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

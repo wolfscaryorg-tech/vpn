@@ -5,7 +5,7 @@
 // STRIPE_PUBLISHABLE_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID,
 // FACEBOOK_APP_SECRET, FACEBOOK_REDIRECT_URI, GOOGLE_REDIRECT_URI, APP_ORIGIN,
-// MAIL_FROM.
+// MAIL_FROM, WG_AGENT_TOKEN.
 return [
     'app_origin' => 'https://zalovpn.com',
     // From/support address for purchase thank-you emails (MAIL_FROM env).
@@ -31,6 +31,12 @@ return [
         'client_id' => 'REPLACE_GOOGLE_CLIENT_ID.apps.googleusercontent.com',
         'client_secret' => 'REPLACE_GOOGLE_CLIENT_SECRET',
         'redirect_uri' => 'https://zalovpn.com/account.html',
+    ],
+    'wireguard' => [
+        // Shared secret between this site and each VPN server's agent
+        // (server/zalovpn-agent.sh). 32+ random chars, e.g. openssl rand -hex 32.
+        // Env override: WG_AGENT_TOKEN. Never commit the real value.
+        'agent_token' => 'REPLACE_WITH_32_PLUS_RANDOM_CHARS',
     ],
     'facebook' => [
         'app_id' => 'REPLACE_FACEBOOK_APP_ID',
