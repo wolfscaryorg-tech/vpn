@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Build the custom Zalo VPN macOS installer: Zalo-VPN.dmg
+#
+# Usage (on a Mac):
+#   ./make-dmg.sh "/path/to/Zalo VPN.app"
+#   ./make-dmg.sh "/path/to/Zalo VPN.app" "/path/to/output/Zalo-VPN.dmg"
+#
+# The .app is copied into a staging folder as "Zalo VPN.app" (the name
+# customers see), then create-dmg packages it with the branded background,
+# an Applications drop-link, and matching icon positions.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+APP_SRC="${1:-}"
+OUT="${2:-$PWD/Zalo-VPN.dmg}"
+VOLNAME="Zalo VPN"
+APP_NAME="Zalo VPN.app"
+
+if [[ -z "$APP_SRC" ]]; then
+  echo "Usage: ./make-dmg.sh \"/path/to/Zalo VPN.app\" [output.dmg]" >&2
+  exit 1
+fi
+if [[ ! -d "$APP_SRC" ]]; then
+  echo "error: app not found: $APP_SRC" >&2
+  echo "Pass the built .app bundle, e.g. ./make-dmg.sh ~/Desktop/'Zalo VPN.app'" >&2
+  exit 1
+fi
+if [[ "$(uname)" != "Darwin" ]]; then
+  echo "error: DMGs can only be built on macOS (this is $(uname))." >&2
+  exit 1
+fi
+if ! command -v create-dmg >/dev/null 2>&1; then
+  echo "error: create-dmg is not installed. Install it once with:" >&2
+  echo "  brew install create-dmg" >&2
+  exit 1
+fi
+
+# 1. Regenerate the branded background (660x400 + 1320x800 @2x).
+python3 generate_background.py
+
+# 2. Stage the app under its customer-facing name.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+cp -R "$APP_SRC" "$STAGE/$APP_NAME"
+
+# 3. Optional volume icon: drop a ZaloVPN.icns next to this script and it
+#    is used automatically (see README.md for how to make one).
+VOLICON_ARGS=()
+if [[ -f "$PWD/ZaloVPN.icns" ]]; then
+  VOLICON_ARGS=(--volicon "$PWD/ZaloVPN.icns")
+fi
+
+rm -f "$OUT"
+create-dmg \
+  --volname "$VOLNAME" \
+  "${VOLICON_ARGS[@]}" \
+  --background "$PWD/background.png" \
+  --window-pos 200 120 \
+  --window-size 660 400 \
+  --icon-size 100 \
+  --icon "$APP_NAME" 165 205 \
+  --hide-extension "$APP_NAME" \
+  --app-drop-link 495 205 \
+  --no-internet-enable \
+  "$OUT" \
+  "$STAGE"
+
+echo
+echo "Done: $OUT"
+echo "Test it: open \"$OUT\"  (drag Zalo VPN onto Applications)"
+echo "Unsigned app? Customers right-click the app -> Open the first time."
+echo "See README.md for signing + notarization (Apple Developer, \$99/yr)."

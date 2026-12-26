@@ -99,6 +99,15 @@ session. Until then, cancelling from inside the downloaded app is not
 possible; the website account page (and Settings → Cancel your plan in the
 installable web app, `preview.html`) is the route.
 
+**Custom macOS installer:** `macos/` (repo root) has the branded DMG
+setup — dark/orange background ("Drag Zalo VPN to Applications"),
+`generate_background.py` to redraw it, and `make-dmg.sh` to build
+`Zalo-VPN.dmg` from the built `.app` on Jude's Mac
+(`brew install create-dmg` once, then `./make-dmg.sh "/path/to/Zalo VPN.app"`).
+Unsigned builds need right-click → Open on first launch; signing +
+notarization needs the Apple Developer Program ($99/yr). Full steps in
+`macos/README.md`. The old `VPN-Pro-macOS-arm64.dmg` binary is untouched.
+
 ## Google sign-in (Jude must do this in Google Cloud Console)
 1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").
 2. APIs & Services → OAuth consent screen: External, app name "Zalo VPN",
