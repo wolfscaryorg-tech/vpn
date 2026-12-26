@@ -5,7 +5,9 @@
 // STRIPE_PUBLISHABLE_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
 // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID,
 // FACEBOOK_APP_SECRET, FACEBOOK_REDIRECT_URI, GOOGLE_REDIRECT_URI, APP_ORIGIN,
-// MAIL_FROM, WG_AGENT_TOKEN.
+// MAIL_FROM, WG_AGENT_TOKEN, SHAMCASH_MERCHANT_ACCOUNT,
+// SHAMCASH_MERCHANT_NAME, SHAMCASH_SYP_PER_USD, SHAMCASH_API_BASE,
+// SHAMCASH_API_TOKEN, SHAMCASH_ORDER_EXPIRY_MINUTES.
 return [
     'app_origin' => 'https://zalovpn.com',
     // From/support address for purchase thank-you emails (MAIL_FROM env).
@@ -37,6 +39,23 @@ return [
         // (server/zalovpn-agent.sh). 32+ random chars, e.g. openssl rand -hex 32.
         // Env override: WG_AGENT_TOKEN. Never commit the real value.
         'agent_token' => 'REPLACE_WITH_32_PLUS_RANDOM_CHARS',
+    ],
+    'shamcash' => [
+        // Sham Cash (شام كاش) for Syria customers without credit cards.
+        // Jude: put YOUR OWN Sham Cash account number here. Until then the
+        // Sham Cash button honestly says checkout is launching soon.
+        'merchant_account' => 'REPLACE_YOUR_SHAMCASH_ACCOUNT',
+        'merchant_name' => 'Zalo VPN',
+        // PLACEHOLDER exchange rate (SYP per 1 USD) — set the real rate you
+        // want to charge at and keep it updated; orders lock the rate in.
+        'syp_per_usd' => 15000,
+        // Automatic verification is OFF until these are set. Official Sham
+        // Cash API is by request via shamcash.sy (not self-serve). A
+        // third-party gateway Jude chooses can also fill these in — the
+        // expected contract is documented in SETUP.md. Never commit tokens.
+        'api_base' => 'REPLACE_SHAMCASH_API_BASE',
+        'api_token' => 'REPLACE_SHAMCASH_API_TOKEN',
+        'order_expiry_minutes' => 60,
     ],
     'facebook' => [
         'app_id' => 'REPLACE_FACEBOOK_APP_ID',

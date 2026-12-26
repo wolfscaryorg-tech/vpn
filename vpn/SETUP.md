@@ -109,6 +109,52 @@ Unsigned builds need right-click → Open on first launch; signing +
 notarization needs the Apple Developer Program ($99/yr). Full steps in
 `macos/README.md`. The old `VPN-Pro-macOS-arm64.dmg` binary is untouched.
 
+## Sham Cash (شام كاش) checkout — Syria, no credit card
+Second checkout option beside Stripe, for customers in Syria. Each plan card
+has **Pay with Sham Cash**: it creates a pending order with the exact SYP
+amount (USD price × configured exchange rate, points discount on renewals),
+shows Jude's merchant Sham Cash account, and asks for the transaction ID +
+sender number.
+
+**Automatic verification — honest status:** Sham Cash's official API is by
+request via shamcash.sy (not self-serve, no public docs found 2026-12-26).
+Third-party gateways exist that verify a transaction ID against the
+merchant's own Sham Cash account, but none is official and none is signed up
+or recommended here. So the code has two modes:
+- **No API configured (default):** submitted payments go to the admin manual
+  queue in `admin.html` ("Sham Cash payments"). Confirm only after seeing the
+  exact SYP amount arrive with that transaction ID; confirming activates the
+  plan + points + thank-you email. Reject wrong/partial amounts.
+- **API configured:** set `SHAMCASH_API_BASE` + `SHAMCASH_API_TOKEN` and the
+  provider is called as `POST {base}/verify` with Bearer token and
+  `{transaction_id, amount_syp, recipient_account, sender_number}`, expecting
+  `{verified, amount_syp, recipient_account, timestamp, reason?}`. Amount,
+  recipient and timestamp window are re-checked server-side; only an exact
+  match auto-activates. Provider down = order parks in the manual queue.
+  To get the official API: contact Sham Cash via shamcash.sy, ask for
+  merchant/API access for Zalo VPN, and adapt the field names in
+  `shamcash_verify_with_provider()` if their contract differs.
+
+Config (env or `config['shamcash']`): `SHAMCASH_MERCHANT_ACCOUNT` (Jude's own
+account — placeholder until set, button says launching soon),
+`SHAMCASH_MERCHANT_NAME`, `SHAMCASH_SYP_PER_USD` (**placeholder rate in
+config.example.php — set the real rate and keep it updated**; each order
+locks its rate), `SHAMCASH_API_BASE`, `SHAMCASH_API_TOKEN`,
+`SHAMCASH_ORDER_EXPIRY_MINUTES` (default 60).
+
+Rules enforced: exact amount only (paying $1 toward a $4.99 plan stays
+pending, no activation, clear message), duplicate/reused transaction IDs
+rejected, expired orders cannot be paid, every step audit-logged in
+`shamcash_audit`. **No auto-recurring:** Sham Cash cannot charge again by
+itself, so the plan ends at period end and the customer pays again to renew
+(points discount applies then). Send renewal reminders by email a few days
+before `current_period_end` (not built yet — manual for now).
+
+Test flow: set merchant account + rate in config, sign in as a member, tap
+Pay with Sham Cash on Singular, check the SYP amount, submit a fake
+transaction ID, then confirm/reject it in `admin.html` and verify plan,
+points and thank-you email. Never test-confirm a payment you did not receive.
+
 ## WireGuard VPN servers
 Full backend is in `server/` (repo root): `install-wireguard.sh` (idempotent
 Ubuntu/Debian install, NAT, keys generated on-server only), `peerctl.sh`

@@ -26,6 +26,12 @@ $envMap = [
     'APP_ORIGIN' => ['app_origin', null],
     'MAIL_FROM' => ['mail', 'from'],
     'WG_AGENT_TOKEN' => ['wireguard', 'agent_token'],
+    'SHAMCASH_MERCHANT_ACCOUNT' => ['shamcash', 'merchant_account'],
+    'SHAMCASH_MERCHANT_NAME' => ['shamcash', 'merchant_name'],
+    'SHAMCASH_SYP_PER_USD' => ['shamcash', 'syp_per_usd'],
+    'SHAMCASH_API_BASE' => ['shamcash', 'api_base'],
+    'SHAMCASH_API_TOKEN' => ['shamcash', 'api_token'],
+    'SHAMCASH_ORDER_EXPIRY_MINUTES' => ['shamcash', 'order_expiry_minutes'],
 ];
 foreach ($envMap as $envName => $target) {
     $value = getenv($envName);
@@ -1925,6 +1931,531 @@ function handle_vpn_agent_report(array $payload): void
 }
 
 
+// ---------------------------------------------------------------------------
+// Sham Cash (شام كاش) checkout — for Syria customers without credit cards.
+// Stripe stays the worldwide card option; this is the second option.
+//
+// Reality check (researched 2026-12-26): Sham Cash's official API is by
+// request via shamcash.sy — not self-serve, no public docs. Third-party
+// gateways exist that verify a transaction ID against the merchant's own
+// Sham Cash account, but none is "official" and none is wired in by default.
+//
+// So this is built as a verification layer with two modes:
+//  * API configured (SHAMCASH_API_BASE + SHAMCASH_API_TOKEN): the provider
+//    is asked to verify transaction ID, exact SYP amount, recipient and
+//    timestamp; only an exact match auto-activates the plan.
+//  * No API configured: orders land in the admin manual confirm/reject
+//    queue (admin.html). Nothing auto-activates.
+// Either way: duplicate transaction IDs are rejected, wrong/partial amounts
+// stay pending with no activation, orders expire, everything is audit-logged.
+// Sham Cash has no auto-recurring billing: the plan runs to its period end,
+// then the customer pays again (points discount applies to that renewal).
+// ---------------------------------------------------------------------------
+
+function shamcash_settings(): array
+{
+    global $config;
+    $cfg = $config['shamcash'] ?? [];
+    $merchant = is_string($cfg['merchant_account'] ?? null) ? trim($cfg['merchant_account']) : '';
+    $rate = is_numeric($cfg['syp_per_usd'] ?? null) ? (float)$cfg['syp_per_usd'] : 0.0;
+    $apiBase = is_string($cfg['api_base'] ?? null) ? rtrim(trim($cfg['api_base']), '/') : '';
+    $apiToken = is_string($cfg['api_token'] ?? null) ? trim($cfg['api_token']) : '';
+    return [
+        // Jude fills in his own Sham Cash account; placeholder = not live.
+        'merchant_account' => $merchant,
+        'merchant_name' => is_string($cfg['merchant_name'] ?? null) ? trim($cfg['merchant_name']) : '',
+        'configured' => $merchant !== '' && strpos($merchant, 'REPLACE_') !== 0 && $rate > 0,
+        // SYP per 1 USD. PLACEHOLDER default in config.example.php — Jude must
+        // set the real rate he wants to charge at and keep it updated.
+        'syp_per_usd' => $rate,
+        'api_base' => $apiBase,
+        'api_token' => $apiToken,
+        'api_configured' => $apiBase !== '' && strpos($apiBase, 'REPLACE_') !== 0
+            && $apiToken !== '' && strpos($apiToken, 'REPLACE_') !== 0,
+        'expiry_minutes' => max(10, min(1440, (int)($cfg['order_expiry_minutes'] ?? 60))),
+    ];
+}
+
+function ensure_shamcash_schema(PDO $db): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    $db->exec("CREATE TABLE IF NOT EXISTS shamcash_orders (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        order_code VARCHAR(32) NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        plan VARCHAR(32) NOT NULL,
+        plan_interval VARCHAR(16) NOT NULL,
+        amount_usd_cents INT NOT NULL,
+        points_applied INT NOT NULL DEFAULT 0,
+        amount_due_usd_cents INT NOT NULL,
+        syp_per_usd DECIMAL(14,4) NOT NULL,
+        amount_syp BIGINT NOT NULL,
+        merchant_account VARCHAR(64) NOT NULL,
+        transaction_id VARCHAR(128) NULL,
+        sender_number VARCHAR(32) NULL,
+        status ENUM('pending','awaiting_review','paid','rejected','expired') NOT NULL DEFAULT 'pending',
+        status_reason VARCHAR(255) NULL,
+        is_renewal TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL,
+        expires_at DATETIME NOT NULL,
+        submitted_at DATETIME NULL,
+        decided_at DATETIME NULL,
+        decided_by VARCHAR(64) NULL,
+        UNIQUE KEY shamcash_orders_code (order_code),
+        UNIQUE KEY shamcash_orders_transaction (transaction_id),
+        KEY shamcash_orders_user (user_id, status),
+        KEY shamcash_orders_status (status, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS shamcash_audit (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        order_id BIGINT UNSIGNED NULL,
+        actor VARCHAR(64) NOT NULL,
+        event VARCHAR(64) NOT NULL,
+        detail VARCHAR(500) NULL,
+        created_at DATETIME NOT NULL,
+        KEY shamcash_audit_order (order_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function shamcash_audit(PDO $db, ?int $orderId, string $actor, string $event, string $detail = ''): void
+{
+    $stmt = $db->prepare(
+        'INSERT INTO shamcash_audit (order_id, actor, event, detail, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())'
+    );
+    $stmt->execute([$orderId, $actor, $event, substr($detail, 0, 500)]);
+}
+
+function public_shamcash_order(array $order, array $settings): array
+{
+    return [
+        'orderId' => (int)$order['id'],
+        'orderCode' => $order['order_code'],
+        'plan' => $order['plan'],
+        'planName' => plan_display_name($order['plan']),
+        'interval' => $order['plan_interval'],
+        'amountUsd' => number_format(((int)$order['amount_usd_cents']) / 100, 2),
+        'pointsApplied' => (int)$order['points_applied'],
+        'amountDueUsd' => number_format(((int)$order['amount_due_usd_cents']) / 100, 2),
+        'amountSyp' => (int)$order['amount_syp'],
+        'sypPerUsd' => (float)$order['syp_per_usd'],
+        'merchantAccount' => $order['merchant_account'],
+        'merchantName' => $settings['merchant_name'],
+        'status' => $order['status'],
+        'statusReason' => $order['status_reason'],
+        'expiresAt' => $order['expires_at'],
+        'autoVerify' => $settings['api_configured'],
+    ];
+}
+
+// POST /api/shamcash/order {plan, interval} — creates a pending order with
+// the exact SYP amount to send. Points discount applies on renewals (same
+// rule as Stripe: 100 points = $1 off), deducted only when payment confirms.
+function handle_shamcash_order(array $payload): void
+{
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in before paying with Sham Cash.']);
+    }
+    $settings = shamcash_settings();
+    if (!$settings['configured']) {
+        respond(503, ['error' => 'Sham Cash checkout is launching soon. Card checkout is available above.']);
+    }
+    $plan = $payload['plan'] ?? null;
+    $interval = $payload['interval'] ?? null;
+    $catalog = plan_catalog();
+    if (!is_string($plan) || !is_string($interval) || !isset($catalog[$plan][$interval])) {
+        respond(400, ['error' => 'Choose a valid plan and billing interval.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_shamcash_schema($db);
+
+    $amountCents = (int)$catalog[$plan][$interval]['amount'];
+    $stmt = $db->prepare('SELECT membership, current_period_end FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$user['id']]);
+    $account = $stmt->fetch() ?: [];
+    $isRenewal = ($account['membership'] ?? '') === 'premium';
+    $pointsApplied = 0;
+    if ($isRenewal) {
+        $balance = points_balance($db, (int)$user['id']);
+        // 100 points = $1; never discount below $0.50 due.
+        $pointsApplied = min($balance, max(0, intdiv($amountCents - 50, 1)));
+        $pointsApplied = intdiv($pointsApplied, 100) * 100;
+    }
+    $dueCents = $amountCents - intdiv($pointsApplied, 100) * 100;
+    $amountSyp = (int)ceil(($dueCents / 100) * $settings['syp_per_usd']);
+    $code = 'SC-' . strtoupper(bin2hex(random_bytes(5)));
+
+    $insert = $db->prepare(
+        'INSERT INTO shamcash_orders
+         (order_code, user_id, plan, plan_interval, amount_usd_cents, points_applied,
+          amount_due_usd_cents, syp_per_usd, amount_syp, merchant_account, is_renewal,
+          created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))'
+    );
+    $insert->execute([
+        $code, $user['id'], $plan, $interval, $amountCents, $pointsApplied,
+        $dueCents, $settings['syp_per_usd'], $amountSyp,
+        $settings['merchant_account'], $isRenewal ? 1 : 0, $settings['expiry_minutes'],
+    ]);
+    $orderId = (int)$db->lastInsertId();
+    shamcash_audit($db, $orderId, 'user:' . $user['id'], 'order_created',
+        $plan . '/' . $interval . ' due $' . number_format($dueCents / 100, 2) . ' = ' . $amountSyp . ' SYP');
+    $fetch = $db->prepare('SELECT * FROM shamcash_orders WHERE id = ?');
+    $fetch->execute([$orderId]);
+    respond(201, [
+        'order' => public_shamcash_order($fetch->fetch(), $settings),
+        'instructions' => 'Send exactly ' . number_format($amountSyp) . ' SYP from your Sham Cash (شام كاش) '
+            . 'to account ' . $settings['merchant_account']
+            . ($settings['merchant_name'] !== '' ? ' (' . $settings['merchant_name'] . ')' : '')
+            . ', then enter the transaction ID and your sender number below. '
+            . 'Send the exact amount — a different amount cannot activate your plan. '
+            . 'This order expires in ' . $settings['expiry_minutes'] . ' minutes. '
+            . ($settings['api_configured']
+                ? 'Payment is verified automatically.'
+                : 'Payment is confirmed manually by our team until automatic verification is live.'),
+    ]);
+}
+
+// Provider verification. Generic contract for the official Sham Cash API
+// (by request) or a third-party gateway Jude chooses to sign up for:
+//   POST {SHAMCASH_API_BASE}/verify   Authorization: Bearer {SHAMCASH_API_TOKEN}
+//   {transaction_id, amount_syp, recipient_account, sender_number}
+//   -> {verified: bool, amount_syp, recipient_account, timestamp, reason?}
+// Returns ['outcome' => verified|mismatch|unavailable, 'reason' => string].
+// A provider response is never trusted blindly: amount, recipient and
+// timestamp window are all re-checked here.
+function shamcash_verify_with_provider(array $order, string $transactionId, string $senderNumber, array $settings): array
+{
+    if (!function_exists('curl_init')) {
+        return ['outcome' => 'unavailable', 'reason' => 'Server cannot reach the verification provider.'];
+    }
+    $handle = curl_init($settings['api_base'] . '/verify');
+    curl_setopt_array($handle, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $settings['api_token'],
+        ],
+        CURLOPT_POSTFIELDS => json_encode([
+            'transaction_id' => $transactionId,
+            'amount_syp' => (int)$order['amount_syp'],
+            'recipient_account' => $order['merchant_account'],
+            'sender_number' => $senderNumber,
+        ]),
+    ]);
+    $raw = curl_exec($handle);
+    $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+    curl_close($handle);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    if ($status < 200 || $status >= 300 || !is_array($data)) {
+        return ['outcome' => 'unavailable', 'reason' => 'Verification provider did not answer. Your order stays pending — do not pay again.'];
+    }
+    if (empty($data['verified'])) {
+        return ['outcome' => 'mismatch', 'reason' => is_string($data['reason'] ?? null)
+            ? $data['reason'] : 'That transaction could not be verified for this order.'];
+    }
+    $paidSyp = isset($data['amount_syp']) && is_numeric($data['amount_syp']) ? (int)$data['amount_syp'] : null;
+    if ($paidSyp !== (int)$order['amount_syp']) {
+        return ['outcome' => 'mismatch', 'reason' => 'Amount received was '
+            . ($paidSyp === null ? 'unknown' : number_format($paidSyp) . ' SYP')
+            . ' but this order needs exactly ' . number_format((int)$order['amount_syp'])
+            . ' SYP. Partial or wrong amounts cannot activate a plan — contact support with your transaction ID.'];
+    }
+    $recipient = is_string($data['recipient_account'] ?? null) ? trim($data['recipient_account']) : '';
+    if ($recipient !== '' && $recipient !== (string)$order['merchant_account']) {
+        return ['outcome' => 'mismatch', 'reason' => 'That payment went to a different Sham Cash account, not Zalo VPN.'];
+    }
+    $timestamp = isset($data['timestamp']) && is_numeric($data['timestamp']) ? (int)$data['timestamp'] : null;
+    if ($timestamp !== null) {
+        $created = strtotime($order['created_at'] . ' UTC');
+        $expires = strtotime($order['expires_at'] . ' UTC');
+        // Allow 10 minutes of clock skew before order creation.
+        if ($timestamp < $created - 600 || $timestamp > $expires + 3600) {
+            return ['outcome' => 'mismatch', 'reason' => 'That transaction is outside this order\'s time window. Create a new order and pay again, or contact support.'];
+        }
+    }
+    return ['outcome' => 'verified', 'reason' => ''];
+}
+
+function deduct_points_fifo(PDO $db, int $userId, int $points, string $sourceKey): void
+{
+    if ($points <= 0) { return; }
+    $lots = $db->prepare(
+        'SELECT id, remaining_points FROM points_lots
+         WHERE user_id = ? AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()
+         ORDER BY expires_at ASC FOR UPDATE'
+    );
+    $lots->execute([$userId]);
+    $remaining = $points;
+    foreach ($lots->fetchAll() as $lot) {
+        if ($remaining <= 0) { break; }
+        $take = min($remaining, (int)$lot['remaining_points']);
+        $upd = $db->prepare('UPDATE points_lots SET remaining_points = remaining_points - ? WHERE id = ?');
+        $upd->execute([$take, $lot['id']]);
+        $remaining -= $take;
+    }
+    $ledger = $db->prepare(
+        'INSERT IGNORE INTO points_ledger (user_id, delta_points, reason, source_key, created_at)
+         VALUES (?, ?, ?, ?, UTC_TIMESTAMP())'
+    );
+    $ledger->execute([$userId, -$points, 'shamcash_renewal_discount', $sourceKey]);
+}
+
+// Activate a paid Sham Cash order exactly once: plan + points + thank-you
+// email, reusing the same rules as Stripe invoice.paid. No auto-recurring:
+// period end is set and the customer pays again to renew.
+function shamcash_activate_order(PDO $db, array $order, string $actor): bool
+{
+    $claim = $db->prepare(
+        "UPDATE shamcash_orders SET status = 'paid', decided_at = UTC_TIMESTAMP(), decided_by = ?
+         WHERE id = ? AND status IN ('pending','awaiting_review')"
+    );
+    $claim->execute([$actor, $order['id']]);
+    if ($claim->rowCount() === 0) { return false; } // already decided
+
+    $userId = (int)$order['user_id'];
+    $stmt = $db->prepare('SELECT name, email, current_period_end FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$userId]);
+    $account = $stmt->fetch() ?: ['name' => '', 'email' => '', 'current_period_end' => null];
+    $base = time();
+    if (!empty($order['is_renewal']) && !empty($account['current_period_end'])) {
+        $base = max($base, strtotime($account['current_period_end'] . ' UTC'));
+    }
+    $periodEnd = strtotime($order['plan_interval'] === 'annual' ? '+1 year' : '+1 month', $base);
+    $upd = $db->prepare(
+        "UPDATE users SET membership = 'premium', plan = ?, plan_interval = ?,
+         subscription_status = 'active', current_period_end = ?,
+         cancel_at_period_end = 0, canceled_at = NULL
+         WHERE id = ?"
+    );
+    $upd->execute([$order['plan'], $order['plan_interval'], gmdate('Y-m-d H:i:s', $periodEnd), $userId]);
+
+    deduct_points_fifo($db, $userId, (int)$order['points_applied'], 'shamcash:order:' . $order['id'] . ':points');
+    earn_points($db, $userId, (int)$order['amount_due_usd_cents'], 'shamcash:order:' . $order['id']);
+    shamcash_audit($db, (int)$order['id'], $actor, 'activated',
+        plan_display_name($order['plan']) . ' until ' . gmdate('Y-m-d', $periodEnd));
+
+    // Thank-you email (same branded builder as Stripe), once per order.
+    global $config;
+    $recipient = (string)($account['email'] ?? '');
+    if (filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+        $email = build_thank_you_email([
+            'name' => (string)($account['name'] ?? ''),
+            'plan_name' => plan_display_name($order['plan']),
+            'interval' => $order['plan_interval'],
+            'amount_paid' => number_format((int)$order['amount_syp']) . ' SYP (Sham Cash)',
+            'renewal_date' => gmdate('F j, Y', $periodEnd),
+            'points_earned' => intdiv((int)$order['amount_due_usd_cents'] + 5, 10),
+            'is_renewal' => !empty($order['is_renewal']),
+            'origin' => is_string($config['app_origin'] ?? null) ? $config['app_origin'] : 'https://zalovpn.com',
+            'support_email' => mail_from_address(),
+        ]);
+        $sourceKey = 'thankyou:shamcash:' . $order['id'];
+        $claimMail = $db->prepare(
+            'INSERT IGNORE INTO sent_emails (user_id, source_key, recipient, subject, status, created_at)
+             VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+        );
+        $claimMail->execute([$userId, $sourceKey, $recipient, $email['subject'], 'pending']);
+        if ($claimMail->rowCount() > 0) {
+            $from = mail_from_address();
+            $boundary = 'zalovpn_' . bin2hex(random_bytes(16));
+            $headers = [
+                'From: Zalo VPN <' . $from . '>',
+                'Reply-To: ' . $from,
+                'MIME-Version: 1.0',
+                'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
+            ];
+            $body = '--' . $boundary . "\r\nContent-Type: text/plain; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($email['text']))
+                . '--' . $boundary . "\r\nContent-Type: text/html; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($email['html']))
+                . '--' . $boundary . "--\r\n";
+            if (mail($recipient, '=?UTF-8?B?' . base64_encode($email['subject']) . '?=', $body, implode("\r\n", $headers))) {
+                $sent = $db->prepare("UPDATE sent_emails SET status = 'sent', sent_at = UTC_TIMESTAMP() WHERE source_key = ?");
+                $sent->execute([$sourceKey]);
+            } else {
+                $del = $db->prepare('DELETE FROM sent_emails WHERE source_key = ?');
+                $del->execute([$sourceKey]);
+                error_log('Zalo VPN Sham Cash thank-you email failed for order ' . $order['id']);
+            }
+        }
+    }
+    return true;
+}
+
+// POST /api/shamcash/submit {orderId, transactionId, senderNumber}
+function handle_shamcash_submit(array $payload): void
+{
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in before paying with Sham Cash.']);
+    }
+    $orderId = (int)($payload['orderId'] ?? 0);
+    $transactionId = is_string($payload['transactionId'] ?? null) ? trim($payload['transactionId']) : '';
+    $senderNumber = is_string($payload['senderNumber'] ?? null) ? trim($payload['senderNumber']) : '';
+    if ($orderId <= 0 || $transactionId === '' || strlen($transactionId) > 128
+        || !preg_match('/^[+0-9][0-9 ]{6,20}$/D', $senderNumber)) {
+        respond(400, ['error' => 'Enter the Sham Cash transaction ID and the sender phone number you paid from.']);
+    }
+    $settings = shamcash_settings();
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_shamcash_schema($db);
+    $stmt = $db->prepare('SELECT * FROM shamcash_orders WHERE id = ? AND user_id = ? LIMIT 1');
+    $stmt->execute([$orderId, $user['id']]);
+    $order = $stmt->fetch();
+    if (!$order) {
+        respond(404, ['error' => 'That Sham Cash order was not found on your account.']);
+    }
+    if ($order['status'] === 'paid') {
+        respond(200, ['order' => public_shamcash_order($order, $settings),
+                      'message' => 'This order is already paid and your plan is active.']);
+    }
+    if (in_array($order['status'], ['rejected', 'expired'], true)
+        || strtotime($order['expires_at'] . ' UTC') < time()) {
+        if ($order['status'] !== 'expired') {
+            $exp = $db->prepare("UPDATE shamcash_orders SET status = 'expired' WHERE id = ? AND status IN ('pending','awaiting_review')");
+            $exp->execute([$orderId]);
+            shamcash_audit($db, $orderId, 'system', 'expired', 'Submitted after expiry window');
+        }
+        respond(410, ['error' => 'This order expired. Create a new order and pay the exact new amount — do not reuse an old transaction.']);
+    }
+    // Duplicate / reused transaction IDs are rejected across all orders.
+    $dup = $db->prepare('SELECT id FROM shamcash_orders WHERE transaction_id = ? AND id <> ? LIMIT 1');
+    $dup->execute([$transactionId, $orderId]);
+    if ($dup->fetch()) {
+        shamcash_audit($db, $orderId, 'user:' . $user['id'], 'duplicate_transaction_rejected', $transactionId);
+        respond(409, ['error' => 'That transaction ID was already used for another order. Each payment can activate only one plan.']);
+    }
+    try {
+        $upd = $db->prepare(
+            'UPDATE shamcash_orders SET transaction_id = ?, sender_number = ?, submitted_at = UTC_TIMESTAMP() WHERE id = ?'
+        );
+        $upd->execute([$transactionId, $senderNumber, $orderId]);
+    } catch (PDOException $error) {
+        respond(409, ['error' => 'That transaction ID was already used. Each payment can activate only one plan.']);
+    }
+    $stmt->execute([$orderId, $user['id']]);
+    $order = $stmt->fetch();
+    shamcash_audit($db, $orderId, 'user:' . $user['id'], 'transaction_submitted', $transactionId);
+
+    if (!$settings['api_configured']) {
+        $queue = $db->prepare("UPDATE shamcash_orders SET status = 'awaiting_review' WHERE id = ? AND status = 'pending'");
+        $queue->execute([$orderId]);
+        $stmt->execute([$orderId, $user['id']]);
+        respond(202, [
+            'order' => public_shamcash_order($stmt->fetch(), $settings),
+            'message' => 'Payment submitted. Sham Cash confirmation is manual right now, so your plan activates after our team checks the transaction — usually within a few hours. Do not pay again.',
+        ]);
+    }
+
+    $result = shamcash_verify_with_provider($order, $transactionId, $senderNumber, $settings);
+    shamcash_audit($db, $orderId, 'provider', 'verify_' . $result['outcome'], $result['reason']);
+    if ($result['outcome'] === 'verified') {
+        shamcash_activate_order($db, $order, 'provider:auto');
+        $stmt->execute([$orderId, $user['id']]);
+        respond(200, [
+            'order' => public_shamcash_order($stmt->fetch(), $settings),
+            'message' => 'Payment verified automatically. Your ' . plan_display_name($order['plan']) . ' plan is active.',
+        ]);
+    }
+    if ($result['outcome'] === 'mismatch') {
+        $reason = $db->prepare('UPDATE shamcash_orders SET status_reason = ? WHERE id = ?');
+        $reason->execute([substr($result['reason'], 0, 255), $orderId]);
+        respond(422, ['error' => $result['reason'] . ' Your plan has not been activated.']);
+    }
+    // Provider unavailable: park in the manual queue rather than losing the payment.
+    $queue = $db->prepare("UPDATE shamcash_orders SET status = 'awaiting_review', status_reason = ? WHERE id = ?");
+    $queue->execute([substr($result['reason'], 0, 255), $orderId]);
+    $stmt->execute([$orderId, $user['id']]);
+    respond(202, [
+        'order' => public_shamcash_order($stmt->fetch(), $settings),
+        'message' => $result['reason'] . ' Our team will confirm it manually. Do not pay again.',
+    ]);
+}
+
+// --- Admin manual queue (until/unless automatic verification is live) -------
+
+function handle_admin_shamcash_orders(): void
+{
+    require_signed_in_admin();
+    $db = database();
+    ensure_shamcash_schema($db);
+    $rows = $db->query(
+        "SELECT o.*, u.email, u.name FROM shamcash_orders o JOIN users u ON u.id = o.user_id
+         ORDER BY FIELD(o.status, 'awaiting_review','pending','paid','rejected','expired'), o.id DESC
+         LIMIT 200"
+    )->fetchAll();
+    $settings = shamcash_settings();
+    respond(200, [
+        'autoVerify' => $settings['api_configured'],
+        'configured' => $settings['configured'],
+        'orders' => array_map(static fn(array $row): array => array_merge(
+            public_shamcash_order($row, $settings),
+            [
+                'email' => $row['email'],
+                'name' => $row['name'],
+                'transactionId' => $row['transaction_id'],
+                'senderNumber' => $row['sender_number'],
+                'createdAt' => $row['created_at'],
+                'submittedAt' => $row['submitted_at'],
+            ]
+        ), $rows),
+    ]);
+}
+
+// POST /api/admin/shamcash/orders/{id}/decision {decision: confirm|reject, confirmed: true}
+// Confirm only after seeing the exact SYP amount arrive in the merchant
+// Sham Cash account with that transaction ID.
+function handle_admin_shamcash_decision(array $payload, string $path): void
+{
+    $admin = require_signed_in_admin();
+    if (!preg_match('~^/api/admin/shamcash/orders/([0-9]+)/decision$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    if (($payload['confirmed'] ?? null) !== true) {
+        respond(400, ['error' => 'Confirm the decision before applying it.']);
+    }
+    $decision = $payload['decision'] ?? null;
+    if (!in_array($decision, ['confirm', 'reject'], true)) {
+        respond(400, ['error' => 'Decision must be confirm or reject.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_shamcash_schema($db);
+    $stmt = $db->prepare('SELECT * FROM shamcash_orders WHERE id = ? LIMIT 1');
+    $stmt->execute([(int)$matches[1]]);
+    $order = $stmt->fetch();
+    if (!$order) {
+        respond(404, ['error' => 'That Sham Cash order does not exist.']);
+    }
+    if ($decision === 'reject') {
+        $upd = $db->prepare(
+            "UPDATE shamcash_orders SET status = 'rejected', decided_at = UTC_TIMESTAMP(), decided_by = ?
+             WHERE id = ? AND status IN ('pending','awaiting_review')"
+        );
+        $upd->execute(['admin:' . $admin['id'], $order['id']]);
+        if ($upd->rowCount() === 0) {
+            respond(409, ['error' => 'That order was already decided.']);
+        }
+        shamcash_audit($db, (int)$order['id'], 'admin:' . $admin['id'], 'rejected', '');
+        respond(200, ['message' => 'Order rejected. No plan was activated.']);
+    }
+    if (empty($order['transaction_id'])) {
+        respond(409, ['error' => 'The customer has not submitted a transaction ID yet.']);
+    }
+    if (!shamcash_activate_order($db, $order, 'admin:' . $admin['id'])) {
+        respond(409, ['error' => 'That order was already decided.']);
+    }
+    respond(200, ['message' => 'Payment confirmed. ' . plan_display_name($order['plan']) . ' plan activated, points added, thank-you email sent.']);
+}
+
+
 function handle_request(): void
 {
     global $config;
@@ -1949,6 +2480,15 @@ function handle_request(): void
         $payload = read_payload();
         if ($path === '/api/checkout/session') {
             handle_checkout_session($payload);
+        }
+        if ($path === '/api/shamcash/order') {
+            handle_shamcash_order($payload);
+        }
+        if ($path === '/api/shamcash/submit') {
+            handle_shamcash_submit($payload);
+        }
+        if (preg_match('~^/api/admin/shamcash/orders/[0-9]+/decision$~D', $path)) {
+            handle_admin_shamcash_decision($payload, $path);
         }
         if ($path === '/api/subscription/cancel') {
             handle_subscription_cancellation(true);
@@ -2011,6 +2551,9 @@ function handle_request(): void
     }
     if ($path === '/api/auth/me') {
         respond(200, ['user' => current_user()]);
+    }
+    if ($path === '/api/admin/shamcash/orders') {
+        handle_admin_shamcash_orders();
     }
     if ($path === '/api/admin/users') {
         handle_admin_users();

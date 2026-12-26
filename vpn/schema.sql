@@ -116,3 +116,44 @@ CREATE TABLE IF NOT EXISTS vpn_peers (
     KEY vpn_peers_user (user_id, status),
     KEY vpn_peers_server (server_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Sham Cash (شام كاش) orders + audit log. api.php creates these
+-- automatically. Unique transaction_id rejects duplicate/reused payments.
+CREATE TABLE IF NOT EXISTS shamcash_orders (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    order_code VARCHAR(32) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    plan VARCHAR(32) NOT NULL,
+    plan_interval VARCHAR(16) NOT NULL,
+    amount_usd_cents INT NOT NULL,
+    points_applied INT NOT NULL DEFAULT 0,
+    amount_due_usd_cents INT NOT NULL,
+    syp_per_usd DECIMAL(14,4) NOT NULL,
+    amount_syp BIGINT NOT NULL,
+    merchant_account VARCHAR(64) NOT NULL,
+    transaction_id VARCHAR(128) NULL,
+    sender_number VARCHAR(32) NULL,
+    status ENUM('pending','awaiting_review','paid','rejected','expired') NOT NULL DEFAULT 'pending',
+    status_reason VARCHAR(255) NULL,
+    is_renewal TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    expires_at DATETIME NOT NULL,
+    submitted_at DATETIME NULL,
+    decided_at DATETIME NULL,
+    decided_by VARCHAR(64) NULL,
+    UNIQUE KEY shamcash_orders_code (order_code),
+    UNIQUE KEY shamcash_orders_transaction (transaction_id),
+    KEY shamcash_orders_user (user_id, status),
+    KEY shamcash_orders_status (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS shamcash_audit (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    order_id BIGINT UNSIGNED NULL,
+    actor VARCHAR(64) NOT NULL,
+    event VARCHAR(64) NOT NULL,
+    detail VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL,
+    KEY shamcash_audit_order (order_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

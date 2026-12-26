@@ -291,7 +291,7 @@
             <p class="section-kicker">Membership packages · USD</p>
             <h2 class="section-heading">Choose your Zalo VPN plan</h2>
           </div>
-          <p class="section-copy">All plans include every server location and automatic best-server switching. Earn 10 points per $1 paid; 100 points = $1 off your renewal, applied automatically. Checkout below is Stripe <strong>test mode</strong> until live payments are enabled — no real card is charged yet.</p>
+          <p class="section-copy">All plans include every server location and automatic best-server switching. Earn 10 points per $1 paid; 100 points = $1 off your renewal, applied automatically. Card checkout below is Stripe <strong>test mode</strong> until live payments are enabled — no real card is charged yet. In Syria without a card? Use <strong>Sham Cash (شام كاش)</strong> under any plan.</p>
         </div>
         <div class="plan-grid">
           <article class="plan-card featured">
@@ -310,6 +310,7 @@
               <option value="annual">Yearly · $35.88</option>
             </select>
             <button class="primary-button plan-button" data-upgrade-plan="singular" type="button">Get Singular</button>
+            <button class="secondary-button plan-button" data-shamcash-plan="singular" type="button" style="margin-top:8px">Pay with Sham Cash (شام كاش)</button>
             <p class="plan-status" id="singular-plan-status" aria-live="polite"></p>
           </article>
           <article class="plan-card">
@@ -328,6 +329,7 @@
               <option value="annual">Yearly · $71.88</option>
             </select>
             <button class="secondary-button plan-button" data-upgrade-plan="family" type="button">Get Family Pack</button>
+            <button class="secondary-button plan-button" data-shamcash-plan="family" type="button" style="margin-top:8px">Pay with Sham Cash (شام كاش)</button>
             <p class="plan-status" id="family-plan-status" aria-live="polite"></p>
           </article>
           <article class="plan-card">
@@ -346,8 +348,22 @@
               <option value="annual">Yearly · $179.88</option>
             </select>
             <button class="secondary-button plan-button" data-upgrade-plan="business" type="button">Get Business Pack</button>
+            <button class="secondary-button plan-button" data-shamcash-plan="business" type="button" style="margin-top:8px">Pay with Sham Cash (شام كاش)</button>
             <p class="plan-status" id="business-plan-status" aria-live="polite"></p>
           </article>
+        </div>
+        <div id="shamcash-checkout" hidden>
+          <p class="section-copy"><strong>Sham Cash (شام كاش) — for Syria, no credit card needed.</strong>
+          Send the exact SYP amount to our Sham Cash account, then enter your transaction ID.
+          Confirmation is manual until automatic verification is live. Sham Cash does not auto-renew:
+          when your period ends, pay again to renew (points discount applies).</p>
+          <p class="section-copy" id="shamcash-order-details" aria-live="polite"></p>
+          <label class="plan-period-label" for="shamcash-transaction-id">Transaction ID</label>
+          <input class="plan-period" id="shamcash-transaction-id" type="text" autocomplete="off" placeholder="Transaction ID from Sham Cash">
+          <label class="plan-period-label" for="shamcash-sender-number">Sender number (the number you paid from)</label>
+          <input class="plan-period" id="shamcash-sender-number" type="tel" autocomplete="tel" placeholder="09xxxxxxxx">
+          <button class="primary-button plan-button" id="shamcash-submit" type="button">Submit payment</button>
+          <p class="plan-status" id="shamcash-status" aria-live="polite"></p>
         </div>
         <div id="embedded-checkout" hidden>
           <p class="section-copy" id="checkout-note">Secure checkout by Stripe (test mode). Your card details go to Stripe, never to Zalo VPN.</p>
@@ -763,6 +779,64 @@
           catch (error) { status.textContent = error.message; }
           finally { button.disabled = false; }
         });
+      });
+
+      let shamcashOrder = null;
+      function shamcashApiUrl(path) {
+        return location.hostname === "127.0.0.1" || location.hostname === "localhost"
+          ? path : `/api.php?path=${encodeURIComponent(path)}`;
+      }
+      async function startShamCash(plan, interval, status) {
+        status.textContent = "Creating Sham Cash order…";
+        const response = await fetch(shamcashApiUrl("/api/shamcash/order"), {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan, interval })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401) { location.href = "account.html"; return; }
+        if (!response.ok) throw new Error(result.error || `Sham Cash order failed (${response.status}).`);
+        shamcashOrder = result.order;
+        document.querySelector("#shamcash-checkout").hidden = false;
+        document.querySelector("#shamcash-order-details").textContent =
+          `${result.order.planName} (${result.order.interval}): send exactly ${Number(result.order.amountSyp).toLocaleString()} SYP `
+          + `($${result.order.amountDueUsd}) to Sham Cash account ${result.order.merchantAccount}`
+          + `${result.order.merchantName ? " (" + result.order.merchantName + ")" : ""}. `
+          + `Order ${result.order.orderCode}, expires ${result.order.expiresAt} UTC. ${result.instructions}`;
+        document.querySelector("#shamcash-checkout").scrollIntoView({ behavior: "smooth" });
+        status.textContent = "Sham Cash order created below — send the exact amount, then submit your transaction ID.";
+      }
+      document.querySelectorAll("[data-shamcash-plan]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const plan = button.dataset.shamcashPlan;
+          const interval = document.querySelector(`#${plan}-period`).value;
+          const status = document.querySelector(`#${plan}-plan-status`);
+          button.disabled = true;
+          try { await startShamCash(plan, interval, status); }
+          catch (error) { status.textContent = error.message; }
+          finally { button.disabled = false; }
+        });
+      });
+      document.querySelector("#shamcash-submit").addEventListener("click", async (event) => {
+        const status = document.querySelector("#shamcash-status");
+        if (!shamcashOrder) { status.textContent = "Choose a plan and tap Pay with Sham Cash first."; return; }
+        event.target.disabled = true;
+        status.textContent = "Submitting payment…";
+        try {
+          const response = await fetch(shamcashApiUrl("/api/shamcash/submit"), {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              orderId: shamcashOrder.orderId,
+              transactionId: document.querySelector("#shamcash-transaction-id").value.trim(),
+              senderNumber: document.querySelector("#shamcash-sender-number").value.trim()
+            })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || `Submit failed (${response.status}).`);
+          status.textContent = result.message;
+        } catch (error) { status.textContent = error.message; }
+        finally { event.target.disabled = false; }
       });
       document.querySelector("#welcome-dismiss").addEventListener("click", () => {
         markWelcomeSeen();
