@@ -1,5 +1,5 @@
-const CACHE_NAME = "zalovpn-v3.0.0";
-const APP_ASSETS = ["preview.html", "account.html", "privacy.html", "terms.html", "manifest.webmanifest", "icon.svg"];
+const CACHE_NAME = "zalovpn-v3.1.0";
+const APP_ASSETS = ["preview.html", "account.html", "privacy.html", "terms.html", "manifest.webmanifest", "icon.svg", "support-robot.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
