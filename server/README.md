@@ -1,4 +1,4 @@
-# Zalo VPN — WireGuard servers
+# AllCraft VPN — WireGuard servers
 
 This is the real VPN backend. **Nothing here is live until servers are
 bought** — the website/API honestly report every location as
@@ -51,12 +51,12 @@ Do this once per location. Ubuntu 24.04 (or Debian 12), smallest plan.
    ```bash
    cd server
    chmod +x *.sh
-   sudo ./install-wireguard.sh --endpoint vpn-fra.zalovpn.com
+   sudo ./install-wireguard.sh --endpoint vpn-fra.allcraftstudio.com
    ```
    Options: `--subnet 10.8.0.0/24` (default), `--port 51820`,
    `--interface wg0`, `--dns 1.1.1.1`. Server keys are generated on the
    server and never printed; only the public key is shown.
-   Point a DNS record (e.g. `vpn-fra.zalovpn.com`) at the server IP, or pass
+   Point a DNS record (e.g. `vpn-fra.allcraftstudio.com`) at the server IP, or pass
    the IP itself as `--endpoint`.
 5. **Test with your phone first** (before connecting the website):
    ```bash
@@ -73,15 +73,15 @@ Do this once per location. Ubuntu 24.04 (or Debian 12), smallest plan.
    - On the website host, set `WG_AGENT_TOKEN` (env) or
      `config['wireguard']['agent_token']` to a long random secret
      (32+ chars; generate with `openssl rand -hex 32`). Never commit it.
-   - On the VPN server create `/etc/zalovpn/agent.env` (root-only):
+   - On the VPN server create `/etc/allcraft/agent.env` (root-only):
      ```bash
-     sudo tee /etc/zalovpn/agent.env >/dev/null <<'EOF'
-     ZALOVPN_API_BASE=https://zalovpn.com
-     ZALOVPN_SERVER_SLUG=frankfurt
-     ZALOVPN_AGENT_TOKEN=<same secret as WG_AGENT_TOKEN>
-     ZALOVPN_CAPACITY=200
+     sudo tee /etc/allcraft/agent.env >/dev/null <<'EOF'
+     ALLCRAFT_API_BASE=https://allcraftstudio.com
+     ALLCRAFT_SERVER_SLUG=frankfurt
+     ALLCRAFT_AGENT_TOKEN=<same secret as WG_AGENT_TOKEN>
+     ALLCRAFT_CAPACITY=200
      EOF
-     sudo chmod 600 /etc/zalovpn/agent.env
+     sudo chmod 600 /etc/allcraft/agent.env
      ```
      Slugs: `frankfurt`, `london`, `tel-aviv`, `new-jersey`,
      `los-angeles`, `singapore`.
@@ -108,7 +108,7 @@ Do this once per location. Ubuntu 24.04 (or Debian 12), smallest plan.
 | `POST /api/vpn/agent/report` | agent (Bearer token) | Endpoint, public key, peers, capacity, CPU, bandwidth |
 
 All paths go through `api.php?path=...` like the rest of the site API, e.g.
-`https://zalovpn.com/api.php?path=%2Fapi%2Fvpn%2Fservers`.
+`https://allcraftstudio.com/api.php?path=%2Fapi%2Fvpn%2Fservers`.
 
 Tables `vpn_servers` / `vpn_peers` are created automatically by `api.php`
 (also in `vpn/schema.sql` for manual setup). The six locations are seeded
@@ -116,7 +116,7 @@ as `launching_soon`.
 
 ## Apps
 
-- **Android:** replace the `ZaloVpnService` skeleton's TODO with the official
+- **Android:** replace the `AllCraftVpnService` skeleton's TODO with the official
   **wireguard-android** tunnel library (`com.wireguard.android:tunnel`):
   generate the keypair with its `KeyPair`, send the public key to
   `POST /api/vpn/config`, build a `Config` from the response, and run it via
@@ -146,7 +146,7 @@ as `launching_soon`.
 Free accounts connect for real, but only to free-eligible locations
 (default Frankfurt + London, `FREE_SERVER_SLUGS` in site config) and are
 rate-limited (default **10 Mbps**, `FREE_SPEED_MBPS` in site config or
-`ZALOVPN_FREE_SPEED_MBPS` in `/etc/zalovpn/agent.env`). The backend sends
+`ALLCRAFT_FREE_SPEED_MBPS` in `/etc/allcraft/agent.env`). The backend sends
 `speedTier`/`speedLimitMbps` per peer; `zalovpn-agent.sh` applies a `tc`
 HTB class per free peer's tunnel IP and removes it when the user upgrades
 to Premium (next agent sync, ~60s). This caps download to the device;

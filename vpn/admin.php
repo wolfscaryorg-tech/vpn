@@ -5,7 +5,7 @@ declare(strict_types=1);
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0'); 
 
-$configPath = dirname(__DIR__) . '/zalovpn-config.php';
+$configPath = dirname(__DIR__) . '/allcraft-config.php';
 if (!is_file($configPath)) { $configPath = dirname(__DIR__) . '/vpnpro-config.php'; }
 if (!is_file($configPath)) {
     http_response_code(503);
@@ -62,7 +62,7 @@ function db(): PDO
         $connection->exec("SET time_zone = '+00:00'");
         initialize_tables($connection);
     } catch (Throwable $error) {
-        error_log('Zalo VPN admin database error: ' . $error->getMessage());
+        error_log('AllCraft VPN admin database error: ' . $error->getMessage());
         fail(503, 'The account database is unavailable. Check your hosting setup.');
     }
     return $connection;
@@ -286,7 +286,7 @@ function setup_complete(PDO $connection): bool
 
 function signed_in_admin(PDO $connection): ?array
 {
-    $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
+    $token = ($_COOKIE['allcraft_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
         return null;
     }
@@ -317,7 +317,7 @@ function create_admin_session(PDO $connection, int $userId): void
     );
     $insert->execute([hash('sha256', $token), $userId]);
     $connection->exec('DELETE FROM account_sessions WHERE expires_at <= UTC_TIMESTAMP()');
-    setcookie('zalovpn_session', $token, [
+    setcookie('allcraft_session', $token, [
         'expires' => time() + 43200,
         'path' => '/',
         'secure' => true,
@@ -509,14 +509,14 @@ try {
         }
 
         if ($action === 'logout') {
-            $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
+            $token = ($_COOKIE['allcraft_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
             if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
                 $delete = $connection->prepare(
                     'DELETE FROM account_sessions WHERE token_hash = ?'
                 );
                 $delete->execute([hash('sha256', $token)]);
             }
-            setcookie('zalovpn_session', '', [
+            setcookie('allcraft_session', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
                 'secure' => true,
@@ -608,7 +608,7 @@ try {
         )->fetchAll();
     }
 } catch (Throwable $error) {
-    error_log('Zalo VPN admin request failed: ' . $error->getMessage());
+    error_log('AllCraft VPN admin request failed: ' . $error->getMessage());
     fail(500, 'The admin page could not be loaded. Check the hosting error log.');
 }
 ?>
@@ -618,7 +618,7 @@ try {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Zalo VPN · Admin</title>
+  <title>AllCraft VPN · Admin</title>
   <style>
     :root{color-scheme:dark;font:14px system-ui,sans-serif;background:#0b0c0f;color:#f5f5f6;--line:#303137;--muted:#a4a6ad;--orange:#ff922b}
     *{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}
@@ -640,7 +640,7 @@ try {
 </head>
 <body>
   <header>
-    <a class="brand" href="index.html">Zalo VPN · Admin</a>
+    <a class="brand" href="index.html">AllCraft VPN · Admin</a>
     <?php if ($admin): ?>
       <form class="inline" method="post">
         <input type="hidden" name="csrf" value="<?= h($csrf) ?>">

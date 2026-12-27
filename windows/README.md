@@ -1,4 +1,4 @@
-# Zalo VPN — Windows app
+# AllCraft VPN — Windows app
 
 Electron scaffold mirroring the Android app: Play auto-connect UI, server list,
 Settings (account/plan/points, Cancel your plan, toggles, support, socials,
@@ -11,8 +11,8 @@ build it on a Windows PC (or CI) as below.
 2. In this `windows/` folder: `npm install`
 3. Run it: `npm start`
 4. Build the installer: `npm run dist` — output in `dist/` (NSIS `.exe`).
-   Rename to `zalo-vpn-setup.exe`, host it on zalovpn.com at
-   `downloads/zalo-vpn-setup.exe` so the site Download button works.
+   Rename to `allcraft-vpn-setup.exe`, host it on allcraftstudio.com at
+   `downloads/allcraft-vpn-setup.exe` so the site Download button works.
 5. Unsigned installers trigger SmartScreen ("More info > Run anyway").
    Code-signing certificate removes that later, when revenue justifies it.
 

@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101114">
-    <meta name="description" content="Sign in or create a Zalo VPN account.">
+    <meta name="description" content="Sign in or create an AllCraft VPN account.">
     <link rel="icon" href="logo.png" type="image/png">
-    <title>Zalo VPN · Account</title>
+    <title>AllCraft VPN · Account</title>
     <style>
       :root {
         color-scheme: dark;
@@ -122,16 +122,18 @@
   </head>
   <body>
     <header>
-      <a class="brand" href="./" aria-label="Zalo VPN homepage"><img src="logo.png" alt="">Zalo VPN</a>
-      <a class="header-link" href="preview.html">Back to Zalo VPN</a>
+      <a class="brand" href="./" aria-label="AllCraft VPN homepage"><img src="logo.png" alt="">AllCraft VPN</a>
+      <a class="header-link" href="preview.html">Back to AllCraft VPN</a>
+      <a class="header-link" href="dashboard.html">Dashboard</a>
+      <a class="header-link" href="guide.html">Guide</a>
     </header>
     <main>
       <div class="layout" id="auth-layout">
         <section class="intro">
           <span class="eyebrow">Account</span>
-          <h1>Your Zalo VPN account.</h1>
+          <h1>Your AllCraft VPN account.</h1>
           <p>Sign in to see your account. Account details are stored securely by the site.</p>
-          <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. Payments are handled by Stripe; card details never touch Zalo VPN.</div>
+          <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. Payments are handled by Stripe; card details never touch AllCraft VPN.</div>
         </section>
         <section class="auth-card" aria-label="Sign in or create account">
           <div id="invite-banner" hidden></div>
@@ -278,18 +280,18 @@
           <p id="pref-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
 
           <h3>Support</h3>
-          <p>Email us at <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a></p>
+          <p>Email us at <a href="mailto:support@allcraftstudio.com" style="color:#ffb25c;font-weight:700">support@allcraftstudio.com</a></p>
 
-          <h3>Follow Zalo VPN</h3>
-          <nav class="settings-links" aria-label="Zalo VPN on social media">
-            <a href="https://instagram.com/zalovpn" target="_blank" rel="noopener">Instagram</a>
-            <a href="https://x.com/zalovpn" target="_blank" rel="noopener">X</a>
+          <h3>Follow AllCraft Studio</h3>
+          <nav class="settings-links" aria-label="AllCraft VPN on social media">
+            <a href="https://instagram.com/allcraftstudio" target="_blank" rel="noopener">Instagram</a>
+            <a href="https://x.com/allcraftstudio" target="_blank" rel="noopener">X</a>
             <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener">Facebook</a>
-            <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener">YouTube</a>
+            <a href="https://youtube.com/@allcraftstudio" target="_blank" rel="noopener">YouTube</a>
           </nav>
 
           <h3>About</h3>
-          <div class="setting-row"><span>App version<small>Zalo VPN web app — preview</small></span></div>
+          <div class="setting-row"><span>App version<small>AllCraft VPN web app — preview</small></span></div>
           <div class="setting-row"><span>Check for updates<small>Updates arrive with the website; reload to get the latest.</small></span><button class="secondary" id="check-updates" type="button" style="width:auto;margin:0">Check for updates</button></div>
           <p id="update-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
 
@@ -297,12 +299,12 @@
         </section>
         <p class="privacy-note" id="admin-note" hidden>You are the super-admin. Use the user panel to review accounts and approve or remove Premium access.</p>
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
-        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
+        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open AllCraft VPN</a>
         <button class="secondary" id="logout" type="button">Sign out</button>
         <p id="signed-in-status" role="status" aria-live="polite"></p>
         <p class="disclaimer">VPN servers are launching soon. Checkout is in Stripe test mode until live payments are enabled.</p>
-        <p class="disclaimer">Made by Zalo</p>
-        <p class="disclaimer"><a href="privacy.html" style="color:#ffb25c;font-weight:700">Privacy Policy</a> · <a href="terms.html" style="color:#ffb25c;font-weight:700">Terms of Service</a> · <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a></p>
+        <p class="disclaimer">Made by AllCraft Studio</p>
+        <p class="disclaimer"><a href="privacy.html" style="color:#ffb25c;font-weight:700">Privacy Policy</a> · <a href="terms.html" style="color:#ffb25c;font-weight:700">Terms of Service</a> · <a href="mailto:support@allcraftstudio.com" style="color:#ffb25c;font-weight:700">support@allcraftstudio.com</a></p>
       </section>
     </main>
     <script>
@@ -544,13 +546,13 @@
           const result = await request(`/api/seats/invite-preview?token=${encodeURIComponent(seatToken)}`);
           const banner = document.querySelector("#invite-banner");
           banner.hidden = false;
-          banner.textContent = `You've been invited to a Zalo VPN ${result.invite.planName} by ${result.invite.ownerName || "the plan owner"}. Sign in or create your account with ${result.invite.email}, then your seat activates — no payment needed.`;
+          banner.textContent = `You've been invited to an AllCraft VPN ${result.invite.planName} by ${result.invite.ownerName || "the plan owner"}. Sign in or create your account with ${result.invite.email}, then your seat activates — no payment needed.`;
           document.querySelector("#login-email").value = result.invite.email;
           document.querySelector("#signup-email").value = result.invite.email;
         } catch (error) { showStatus(error.message, "error"); }
       }
 
-      const PREF_KEY = "zalovpn-settings-preferences";
+      const PREF_KEY = "allcraft-settings-preferences";
       function loadPreferences() {
         try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch { return {}; }
       }
@@ -688,7 +690,7 @@
             logo_alignment: "left",
             width: 300
           });
-          googleMessage.textContent = "Google verifies your account; passwords are never shared with Zalo VPN.";
+          googleMessage.textContent = "Google verifies your account; passwords are never shared with AllCraft VPN.";
         };
         script.onerror = () => {
           googleMessage.textContent = "Could not load Google sign-in. Email sign-in is still available.";
@@ -824,11 +826,11 @@
       // random per-tab id, hashed server-side, pruned after 1 day).
       (function () {
         try {
-          let id = sessionStorage.getItem("zalovpn_presence");
+          let id = sessionStorage.getItem("allcraft_presence");
           if (!id) {
             id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
               (b) => b.toString(16).padStart(2, "0")).join("");
-            sessionStorage.setItem("zalovpn_presence", id);
+            sessionStorage.setItem("allcraft_presence", id);
           }
           const url = location.hostname === "localhost" || location.hostname === "127.0.0.1"
             ? "/api/presence" : "api.php?path=" + encodeURIComponent("/api/presence");
