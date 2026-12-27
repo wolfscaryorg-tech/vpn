@@ -375,3 +375,41 @@ linked from the site and account footers.
   with `preview.html`. Quick-reply buttons are in `QUICK_REPLIES`.
 - Human help stays email: `support@allcraftstudio.com` (mailbox + SPF/DKIM/DMARC
   still required, see the thank-you email section).
+
+## AllCraft tools: Dashboard, 3D, Edit, Sites, Guide (2026-12-27)
+
+Built for Jude after he reversed his build-it-himself instruction ("Yes, you
+build everything for me") and delayed publishing until the tools are built.
+
+- `vpn/dashboard.html` — links to all four tools, account/plan/points from
+  `api.php?path=/api/auth/me` when signed in (honest sign-in prompt when
+  not), recent projects from browser localStorage (`allcraft-recent`).
+- `vpn/3d.html` — AllCraft 3D: Sharp3D-style precision (grid snapping,
+  dimension readouts, numeric position/size/rotation inputs, CAD toolbar)
+  plus Blender feel (orbit camera, G/R/S shortcuts). Add
+  cube/sphere/cylinder/cone/torus, select/shift-select, move/rotate/scale,
+  color + roughness/metalness, duplicate/delete, combine and boolean cut
+  (three-bvh-csg from CDN when it loads; honest group/message fallback),
+  save/load localStorage (`allcraft-3d-project`), export GLB + PNG.
+  Three.js loads from a pinned CDN importmap — needs internet on first
+  load; vendor it locally before launch if offline use matters.
+- `vpn/edit.html` — AllCraft Edit: upload video (stays on device), trim,
+  caption overlay, brightness/contrast/saturation, mute/volume, speed,
+  export WebM via canvas captureStream + MediaRecorder in real time
+  (best in Chrome/Edge). Settings in `allcraft-edit-project`.
+- `vpn/sites.html` — AllCraft Sites: heading/text/button/image blocks,
+  reorder/duplicate/delete, theme colors, live preview, export standalone
+  HTML, save/load `allcraft-sites-project`.
+- `vpn/guide.html` — step-by-step user guide for everything, linked from
+  homepage nav/footer, account, dashboard, and robot answers.
+- Homepage (`preview.html`) Studio section now links the real tools and
+  explains AllCraft One (one subscription for everything, coming at
+  launch; VPN-only plans unchanged). Service worker cache
+  `allcraft-v4.1.0` includes the new pages.
+- Subdomain mapping once the domain is bought: `vpn.` → preview/plans,
+  `3d.` → `3d.html`, `edit.` → `edit.html`, `sites.` → `sites.html`
+  (server rewrites or redirects; pages also work as plain paths).
+- Limits, honestly: projects are localStorage-only per browser (no cloud
+  sync, clearing browser data deletes them), 3D needs CDN internet,
+  video export is real-time WebM, nothing is live until domain + hosting,
+  and merge to main still needs Jude's approval.

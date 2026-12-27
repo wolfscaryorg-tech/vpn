@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0c0f">
+    <meta name="description" content="AllCraft Studio dashboard — your VPN, 3D, video editing and website tools in one place.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <title>AllCraft Studio · Dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #f5f5f6;
+        background: #0b0c0f;
+        --panel: #17181c;
+        --panel-2: #111215;
+        --line: #303137;
+        --orange: #ff922b;
+        --orange-soft: #ffb25c;
+        --muted: #a4a6ad;
+      }
+      * { box-sizing: border-box; }
+      body { min-width: 320px; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0, #281d14, #0b0c0f 45rem); }
+      a { color: inherit; text-decoration: none; }
+      button { font: inherit; }
+      a:focus-visible, button:focus-visible { outline: 3px solid var(--orange-soft); outline-offset: 2px; }
+      [hidden] { display: none !important; }
+
+      header.site-header {
+        position: sticky; top: 0; z-index: 20;
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
+        padding: 12px max(16px, calc((100% - 1180px) / 2));
+        border-bottom: 1px solid rgb(255 255 255 / 8%);
+        background: rgb(11 12 15 / 88%); backdrop-filter: blur(10px);
+      }
+      .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 850; white-space: nowrap; }
+      .brand-mark { width: 30px; height: 30px; flex: none; border-radius: 9px; background: linear-gradient(145deg, var(--orange), #e8590c); display: grid; place-items: center; color: #241306; font-size: 15px; font-weight: 900; }
+      nav.main-nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+      nav.main-nav::-webkit-scrollbar { display: none; }
+      nav.main-nav a { padding: 8px 12px; border-radius: 999px; color: #c4c5ca; font-size: 13px; font-weight: 700; white-space: nowrap; }
+      nav.main-nav a:hover { color: #fff; background: #202126; }
+      nav.main-nav a[aria-current="page"] { color: #241306; background: var(--orange); }
+
+      main { width: min(1180px, calc(100% - 32px)); margin: 38px auto 60px; }
+      .eyebrow { color: var(--orange-soft); font-size: 10px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
+      h1 { margin: 10px 0 8px; font-size: clamp(30px, 5vw, 46px); letter-spacing: -.05em; line-height: 1.05; }
+      .lede { margin: 0 0 28px; max-width: 680px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+
+      .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+      .tool-card {
+        display: flex; flex-direction: column; gap: 8px; padding: 22px;
+        border: 1px solid var(--line); border-radius: 20px;
+        background: linear-gradient(145deg, var(--panel), var(--panel-2));
+        transition: border-color .15s, transform .15s;
+      }
+      .tool-card:hover { border-color: var(--orange); transform: translateY(-2px); }
+      .tool-icon {
+        width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+        background: rgb(255 146 43 / 14%); color: var(--orange-soft);
+        font-size: 15px; font-weight: 900; letter-spacing: -.02em;
+      }
+      .tool-card h2 { margin: 4px 0 0; font-size: 18px; letter-spacing: -.02em; }
+      .tool-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; flex: 1; }
+      .tool-open { color: var(--orange-soft); font-size: 13px; font-weight: 800; }
+
+      .panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+      .panel { border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(145deg, var(--panel), var(--panel-2)); padding: 22px; }
+      .panel h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.02em; }
+      .panel .hint { margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+      .account-facts { margin: 6px 0 16px; border: 1px solid var(--line); border-radius: 12px; }
+      .account-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+      .account-facts div:last-child { border-bottom: 0; }
+      .account-facts dt { color: var(--muted); }
+      .account-facts dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+      .account-name { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+      .muted-copy { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+      .btn {
+        display: inline-block; min-height: 44px; padding: 12px 18px; border-radius: 10px;
+        background: var(--orange); color: #241306; font-size: 13px; font-weight: 850; text-align: center;
+      }
+      .btn:hover { background: var(--orange-soft); }
+      .btn.secondary { border: 1px solid #414248; background: #202126; color: #f1f1f3; }
+      .btn.secondary:hover { border-color: var(--orange); }
+
+      .recent-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+      .recent-item {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 13px 15px; border: 1px solid var(--line); border-radius: 13px; background: #101114;
+      }
+      a.recent-item:hover { border-color: var(--orange); }
+      .recent-main { min-width: 0; }
+      .recent-name { display: block; font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
+      .recent-meta { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+      .recent-tool {
+        flex: none; padding: 5px 10px; border-radius: 999px;
+        background: rgb(255 146 43 / 14%); color: var(--orange-soft);
+        font-size: 11px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase;
+      }
+      .empty-state {
+        margin: 0; padding: 22px 18px; border: 1px dashed #3a3b42; border-radius: 14px;
+        color: var(--muted); font-size: 13px; line-height: 1.65; text-align: center;
+      }
+
+      .one-note {
+        margin-top: 16px; padding: 26px; border: 1px solid #7a5a2e; border-radius: 20px;
+        background: linear-gradient(145deg, #1d160d, #14100a);
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
+      }
+      .one-note h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.02em; }
+      .one-note p { margin: 0; max-width: 640px; color: #d8c9b4; font-size: 13px; line-height: 1.7; }
+      footer { margin-top: 44px; color: #85878f; font-size: 12px; line-height: 1.7; }
+      footer a { color: var(--orange-soft); font-weight: 700; }
+
+      @media (max-width: 980px) { .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 760px) {
+        .panels { grid-template-columns: 1fr; }
+        header.site-header { flex-wrap: wrap; }
+        nav.main-nav { order: 3; width: 100%; padding-bottom: 2px; }
+        main { margin-top: 26px; }
+      }
+      @media (max-width: 520px) { .tools { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="preview.html" aria-label="AllCraft Studio home"><span class="brand-mark" aria-hidden="true">A</span>AllCraft Studio</a>
+      <nav class="main-nav" aria-label="AllCraft tools">
+        <a href="dashboard.html" aria-current="page">Dashboard</a>
+        <a href="preview.html">VPN</a>
+        <a href="3d.html">3D</a>
+        <a href="edit.html">Edit</a>
+        <a href="sites.html">Sites</a>
+        <a href="guide.html">Guide</a>
+      <a href="account.html">Account</a>
+      </nav>
+    </header>
+
+    <main>
+      <span class="eyebrow">AllCraft Studio</span>
+      <h1>Everything you make, in one place.</h1>
+      <p class="lede">Your VPN, 3D models, video edits and websites — pick a tool to start, or jump back into a recent project below.</p>
+
+      <section class="tools" aria-label="AllCraft tools">
+        <a class="tool-card" href="preview.html#plans">
+          <span class="tool-icon" aria-hidden="true">VPN</span>
+          <h2>AllCraft VPN</h2>
+          <p>Private browsing with a free plan and Premium plans for you, your family, or your business. Servers are launching soon — see the plans and pricing.</p>
+          <span class="tool-open">See VPN plans →</span>
+        </a>
+        <a class="tool-card" href="3d.html">
+          <span class="tool-icon" aria-hidden="true">3D</span>
+          <h2>AllCraft 3D</h2>
+          <p>Create and customize 3D models right in your browser — combine and shape objects, then save your work on this device.</p>
+          <span class="tool-open">Open 3D →</span>
+        </a>
+        <a class="tool-card" href="edit.html">
+          <span class="tool-icon" aria-hidden="true">▶</span>
+          <h2>AllCraft Edit</h2>
+          <p>Edit video in your browser — trim clips, add captions and polish your footage without installing heavy software.</p>
+          <span class="tool-open">Open Edit →</span>
+        </a>
+        <a class="tool-card" href="sites.html">
+          <span class="tool-icon" aria-hidden="true">&lt;/&gt;</span>
+          <h2>AllCraft Sites</h2>
+          <p>Build a simple website block by block, preview it live, and export one standalone HTML file you can host anywhere.</p>
+          <span class="tool-open">Open Sites →</span>
+        </a>
+      </section>
+
+      <div class="panels">
+        <section class="panel" aria-labelledby="account-heading">
+          <h2 id="account-heading">Your account</h2>
+          <p class="hint">One AllCraft account for every tool.</p>
+          <div id="account-body">
+            <p class="muted-copy">Checking whether you are signed in…</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="recent-heading">
+          <h2 id="recent-heading">Recent projects</h2>
+          <p class="hint">Saved in this browser only — projects do not follow you to another device yet.</p>
+          <div id="recent-body"></div>
+        </section>
+      </div>
+
+      <section class="one-note" aria-labelledby="one-heading">
+        <div>
+          <h2 id="one-heading">AllCraft One — coming at launch</h2>
+          <p>One subscription for everything: VPN, 3D, Edit and Sites under a single plan. It is not on sale yet. Until launch, the VPN plans are the paid option — and if you only want the VPN, you can use just that.</p>
+        </div>
+        <a class="btn" href="preview.html#plans">See VPN plans</a>
+      </section>
+
+      <footer>
+        <p>Made by AllCraft Studio · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="account.html">Account</a></p>
+      </footer>
+    </main>
+
+    <script>
+      "use strict";
+      const RECENT_KEY = "allcraft-recent";
+      const TOOL_LINKS = {
+        vpn: { label: "VPN", href: "preview.html" },
+        "3d": { label: "3D", href: "3d.html" },
+        edit: { label: "Edit", href: "edit.html" },
+        sites: { label: "Sites", href: "sites.html" }
+      };
+
+      // ---------- Account panel ----------
+      // Same pattern as account.html / preview.html: on localhost the API is
+      // served directly, on the hosted site it goes through api.php?path=…
+      // Response shape: { user: { name, email, membership, role, plan,
+      // planInterval, subscriptionStatus, points, … } | null }
+      const accountBody = document.querySelector("#account-body");
+
+      function accountButton(text, secondary) {
+        const link = document.createElement("a");
+        link.className = "btn" + (secondary ? " secondary" : "");
+        link.href = "account.html";
+        link.textContent = text;
+        return link;
+      }
+      function showSignedOut(message) {
+        accountBody.replaceChildren();
+        const copy = document.createElement("p");
+        copy.className = "muted-copy";
+        copy.textContent = message;
+        accountBody.append(copy, accountButton("Sign in or create account", false));
+      }
+      function showSignedIn(user) {
+        accountBody.replaceChildren();
+        const name = document.createElement("p");
+        name.className = "account-name";
+        name.textContent = user.name ? "Hello, " + user.name + "." : "You are signed in.";
+        const facts = document.createElement("dl");
+        facts.className = "account-facts";
+        const points = typeof user.points === "number" ? user.points : 0;
+        const planText = user.plan
+          ? user.plan + (user.planInterval ? " (" + user.planInterval + ")" : "") +
+            (user.subscriptionStatus ? " — " + user.subscriptionStatus : "")
+          : (user.membership === "premium" ? "Premium" : "Free — no paid plan yet");
+        const rows = [
+          ["Email", user.email || "—"],
+          ["Plan", planText],
+          ["Points", points + " points ($" + (points / 100).toFixed(2) + " off)"]
+        ];
+        for (const row of rows) {
+          const wrap = document.createElement("div");
+          const dt = document.createElement("dt");
+          dt.textContent = row[0];
+          const dd = document.createElement("dd");
+          dd.textContent = row[1];
+          wrap.append(dt, dd);
+          facts.append(wrap);
+        }
+        accountBody.append(name, facts, accountButton("Manage account", true));
+      }
+      async function loadAccount() {
+        const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
+          ? "/api/auth/me"
+          : "api.php?path=" + encodeURIComponent("/api/auth/me");
+        try {
+          const response = await fetch(apiUrl, { credentials: "same-origin", cache: "no-store" });
+          const result = await response.json().catch(function () { return {}; });
+          if (!response.ok) throw new Error(result.error || "Account check failed (" + response.status + ").");
+          if (result.user) {
+            showSignedIn(result.user);
+          } else {
+            showSignedOut("You are not signed in. Sign in to see your plan and points here — the tools above work either way, and projects stay saved in this browser.");
+          }
+        } catch (e) {
+          showSignedOut("We could not check your sign-in just now — the account service may not be reachable from this page yet. You can still open your account page, and the tools above work either way.");
+        }
+      }
+
+      // ---------- Recent projects ----------
+      function formatUpdated(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "";
+        return date.toLocaleString(undefined, {
+          year: "numeric", month: "short", day: "numeric",
+          hour: "numeric", minute: "2-digit"
+        });
+      }
+      function renderRecent() {
+        const body = document.querySelector("#recent-body");
+        body.replaceChildren();
+        let recent = [];
+        try {
+          const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+          if (Array.isArray(parsed)) recent = parsed;
+        } catch (e) { recent = []; }
+        recent = recent
+          .filter(function (item) { return item && typeof item === "object" && item.tool; })
+          .sort(function (a, b) { return String(b.updated || "").localeCompare(String(a.updated || "")); })
+          .slice(0, 12);
+        if (!recent.length) {
+          const empty = document.createElement("p");
+          empty.className = "empty-state";
+          empty.textContent = "No projects yet — open a tool to start";
+          body.append(empty);
+          return;
+        }
+        const list = document.createElement("ul");
+        list.className = "recent-list";
+        for (const item of recent) {
+          const tool = TOOL_LINKS[String(item.tool).toLowerCase()] || null;
+          const li = document.createElement("li");
+          const row = document.createElement(tool ? "a" : "div");
+          row.className = "recent-item";
+          if (tool) row.href = tool.href;
+          const main = document.createElement("span");
+          main.className = "recent-main";
+          const name = document.createElement("span");
+          name.className = "recent-name";
+          name.textContent = typeof item.name === "string" && item.name.trim() ? item.name : "Untitled project";
+          const meta = document.createElement("span");
+          meta.className = "recent-meta";
+          const when = formatUpdated(item.updated);
+          meta.textContent = when ? "Updated " + when : "Saved in this browser";
+          main.append(name, meta);
+          const badge = document.createElement("span");
+          badge.className = "recent-tool";
+          badge.textContent = tool ? tool.label : String(item.tool);
+          row.append(main, badge);
+          li.append(row);
+          list.append(li);
+        }
+        body.append(list);
+      }
+
+      loadAccount();
+      renderRecent();
+    </script>
+    <script src="support-robot.js" defer></script>
+  </body>
+</html>

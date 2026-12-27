@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0f">
+<meta name="description" content="AllCraft Studio user guide: AllCraft VPN, AllCraft 3D, AllCraft Edit and AllCraft Sites, explained step by step in plain language.">
+<title>User Guide — AllCraft Studio</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0b0c0f; --panel:#17181c; --panel2:#111216;
+    --line:#2a2b31; --orange:#ff922b; --orange-light:#ffb25c;
+    --text:#f5f5f6; --muted:#b6b8bf; --green:#67d79a;
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;min-width:320px;background:radial-gradient(ellipse at 50% -20%,#282018 0,#0b0c0f 46rem);color:var(--text);line-height:1.65}
+  a{color:var(--orange-light)}
+  a:focus-visible{outline:3px solid var(--orange-light);outline-offset:3px;border-radius:4px}
+
+  header{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;
+    padding:14px max(18px,calc((100% - 860px)/2));border-bottom:1px solid var(--line);background:rgba(10,11,13,.92);backdrop-filter:blur(8px)}
+  .brand{font-size:19px;font-weight:800;letter-spacing:-.03em;color:var(--text);text-decoration:none;white-space:nowrap}
+  .brand span{color:var(--orange)}
+  nav{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+  nav a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:650;padding:7px 10px;border-radius:999px}
+  nav a:hover{color:var(--text);background:var(--panel)}
+  nav a[aria-current="page"]{color:#241306;background:var(--orange)}
+
+  main{width:min(860px,calc(100% - 36px));margin:34px auto 70px}
+  h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.03em;margin:0 0 10px}
+  .lede{color:var(--muted);font-size:17px;margin:0 0 26px}
+  section{scroll-margin-top:110px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px;margin:0 0 22px}
+  h2{font-size:26px;letter-spacing:-.02em;margin:0 0 12px}
+  h2 .num{color:var(--orange)}
+  h3{font-size:18px;margin:24px 0 8px}
+  p{margin:0 0 12px}
+  ul,ol{margin:0 0 14px;padding-left:24px}
+  li{margin:0 0 7px}
+  li::marker{color:var(--orange);font-weight:700}
+  strong{color:#fff}
+  code,kbd{background:#0b0c0f;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:.92em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  kbd{border-bottom-width:2px;font-weight:700}
+
+  .toc{background:var(--panel2)}
+  .toc h2{font-size:20px}
+  .toc ol{margin:0;padding-left:22px}
+  .toc a{color:var(--text);text-decoration:none}
+  .toc a:hover{color:var(--orange-light);text-decoration:underline}
+
+  .note{border:1px solid rgba(255,146,43,.35);background:rgba(255,146,43,.08);border-radius:13px;padding:14px 16px;margin:14px 0}
+  .note p:last-child{margin-bottom:0}
+  .tip{border-color:rgba(103,215,154,.35);background:rgba(103,215,154,.07)}
+
+  .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+  .tool{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .tool h3{margin:0 0 6px;font-size:16px}
+  .tool p{color:var(--muted);font-size:14px;margin:0}
+  .tool a{font-weight:700;text-decoration:none}
+  .tool a:hover{text-decoration:underline}
+
+  .table-wrap{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:13px}
+  table{width:100%;border-collapse:collapse;min-width:520px;font-size:15px}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--panel2);font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  td .price{font-size:18px;font-weight:800;color:#fff;white-space:nowrap}
+
+  footer{border-top:1px solid var(--line);padding:26px 18px 90px;text-align:center;color:var(--muted);font-size:14px}
+  footer nav{justify-content:center;margin:0 0 10px}
+  footer a{color:var(--muted)}
+  footer a:hover{color:var(--orange-light)}
+
+  @media (max-width:640px){
+    header{padding:12px 14px}
+    nav{margin-left:0}
+    nav a{padding:6px 8px;font-size:13px}
+    section{padding:20px 17px;border-radius:15px;scroll-margin-top:140px}
+    main{width:calc(100% - 28px);margin-top:24px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="brand" href="preview.html">AllCraft <span>Studio</span></a>
+  <nav aria-label="Main">
+    <a href="dashboard.html">Dashboard</a>
+    <a href="preview.html">VPN</a>
+    <a href="3d.html">3D</a>
+    <a href="edit.html">Edit</a>
+    <a href="sites.html">Sites</a>
+    <a href="guide.html" aria-current="page">Guide</a>
+    <a href="account.html">Account</a>
+  </nav>
+</header>
+
+<main>
+  <h1>User guide</h1>
+  <p class="lede">Everything in AllCraft Studio, explained step by step in plain language. Jump to the part you need:</p>
+
+  <section class="toc" aria-label="Table of contents">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#what">What is AllCraft Studio?</a></li>
+      <li><a href="#dashboard">Your Dashboard</a></li>
+      <li><a href="#vpn">AllCraft VPN</a></li>
+      <li><a href="#3d">AllCraft 3D</a></li>
+      <li><a href="#edit">AllCraft Edit</a></li>
+      <li><a href="#sites">AllCraft Sites</a></li>
+      <li><a href="#help">Getting help</a></li>
+    </ol>
+  </section>
+
+  <section id="what">
+    <h2><span class="num">1.</span> What is AllCraft Studio?</h2>
+    <p>AllCraft Studio is <strong>four tools in one place</strong>, with <strong>one account</strong>:</p>
+    <div class="tools">
+      <div class="tool"><h3><a href="preview.html">AllCraft VPN</a></h3><p>A private, fast internet connection. Press Play and it picks the best server for you.</p></div>
+      <div class="tool"><h3><a href="3d.html">AllCraft 3D</a></h3><p>Make 3D models from sharp shapes you combine together.</p></div>
+      <div class="tool"><h3><a href="edit.html">AllCraft Edit</a></h3><p>Edit videos: trim, add captions, add filters, export.</p></div>
+      <div class="tool"><h3><a href="sites.html">AllCraft Sites</a></h3><p>Build a simple website from blocks, then export it as a file.</p></div>
+    </div>
+    <ul>
+      <li><strong>AllCraft One</strong> — one subscription that covers everything — is <strong>coming at launch</strong>. Until then, the VPN plans below are how the VPN works, and the 3D, Edit and Sites tools work in your browser.</li>
+      <li>The 3D, Edit and Sites tools <strong>run in your web browser</strong>. There is nothing to install.</li>
+      <li>Your projects are <strong>saved only on your own device</strong>, inside your browser. They are not uploaded to us. That is good for privacy — but it also means if you clear your browser data, or switch to another device or browser, your projects will not be there. <strong>Export anything important</strong> (GLB/PNG from 3D, WebM from Edit, HTML from Sites) to keep a copy.</li>
+    </ul>
+  </section>
+
+  <section id="dashboard">
+    <h2><span class="num">2.</span> Your Dashboard</h2>
+    <p>The <a href="dashboard.html"><strong>Dashboard</strong></a> is your home page after you sign in. From there you can:</p>
+    <ol>
+      <li>Open any of the four tools — <strong>VPN</strong>, <strong>3D</strong>, <strong>Edit</strong> and <strong>Sites</strong>.</li>
+      <li>See your <strong>account</strong> and your plan.</li>
+      <li>See your <strong>recent projects</strong> and jump back into them. Remember: projects live in this browser on this device, so recent projects only show here.</li>
+    </ol>
+    <p>Not sure where to start? Open the Dashboard and pick a tool. You cannot break anything by looking around.</p>
+  </section>
+
+  <section id="vpn">
+    <h2><span class="num">3.</span> AllCraft VPN</h2>
+    <p>A VPN makes your internet connection private and can make it look like you are in another country. AllCraft VPN keeps it simple: <strong>one Play button</strong>, and it automatically chooses the best, nearest server for you.</p>
+
+    <div class="note">
+      <p><strong>Honest status: the VPN servers are launching soon.</strong> You can create your account and choose a plan now, but connecting to a server will start working when the servers go live at launch. We would rather tell you that plainly than pretend it is already on.</p>
+    </div>
+
+    <h3>Step by step: get started</h3>
+    <ol>
+      <li><strong>Create your account.</strong> Go to the <a href="preview.html">VPN page</a> and sign up with your email, or sign in with Google or Facebook.</li>
+      <li><strong>Pick a plan</strong> (see the plans below). You can start on the Free plan and upgrade later.</li>
+      <li><strong>Download the app</strong> for your device from the download steps on the VPN page, and sign in with the same account.</li>
+      <li><strong>Press Play.</strong> That is it. The app automatically picks the best server near you — you do not have to choose a country or guess which server is fast. Press Stop when you want to disconnect.</li>
+    </ol>
+
+    <h3>Plans</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Plan</th><th>Price</th><th>People</th><th>Devices</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Free</strong></td><td><span class="price">$0</span></td><td>1 person</td><td>1 device</td></tr>
+          <tr><td><strong>Singular</strong></td><td><span class="price">$4.99</span>/month<br>or $35.88/year</td><td>1 person</td><td>1 device</td></tr>
+          <tr><td><strong>Family Pack</strong></td><td><span class="price">$9.99</span>/month<br>or $71.88/year</td><td>Up to 6 people</td><td>1 device each</td></tr>
+          <tr><td><strong>Business Pack</strong></td><td><span class="price">$24.99</span>/month<br>or $179.88/year</td><td>Up to 20 people</td><td>1 device each</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Every person gets <strong>1 device</strong>. On Family and Business, each invited person counts as one of the people, and each of them can use 1 device.</p>
+
+    <h3>The Free plan</h3>
+    <ul>
+      <li>It really connects — it is just slower: up to <strong>10 Mbps</strong>.</li>
+      <li>Servers: <strong>Frankfurt</strong> and <strong>London</strong>.</li>
+      <li>It shows <strong>light ads</strong> on the website. Paid plans have no ads.</li>
+      <li>You earn <strong>5 points a day</strong>, up to a maximum of <strong>300 points</strong> (that is up to $3 off your first upgrade).</li>
+    </ul>
+
+    <h3>Points: money back, automatically</h3>
+    <ul>
+      <li>Paid plans earn <strong>10 points for every $1 you pay</strong>.</li>
+      <li><strong>100 points = $1 off</strong> your next renewal.</li>
+      <li>You do nothing: at renewal, your points are applied first, and your card is only charged whatever is left. That is about 10% back, every time.</li>
+      <li>Free users earn 5 points a day, capped at 300 points, as above.</li>
+    </ul>
+
+    <h3>Family &amp; Business: invite your people</h3>
+    <p>If you have a Family Pack (6 people including you) or Business Pack (20 people including you), you invite the others by email:</p>
+    <ol>
+      <li>Sign in and open your <a href="account.html">Account</a> page.</li>
+      <li>Find the seats / invites area.</li>
+      <li>Type the person's <strong>email address</strong> and send the invite.</li>
+      <li>They get an email from us. They open it, create their own account (or sign in), and accept.</li>
+      <li>They now have your plan on their own account, on 1 device. Points stay with you, the plan owner.</li>
+    </ol>
+    <p>Repeat for each person, until your seats are full.</p>
+
+    <h3>How to pay</h3>
+    <p><strong>Card (worldwide, through Stripe):</strong></p>
+    <ol>
+      <li>Choose your plan on the <a href="preview.html">VPN page</a>.</li>
+      <li>Pay right on our website with your card — checkout is handled securely by <strong>Stripe</strong>. We never see your card number.</li>
+      <li>Your plan starts as soon as payment goes through.</li>
+    </ol>
+    <p><strong>Sham Cash (in Syria):</strong></p>
+    <ol>
+      <li>Choose your plan and pick <strong>Sham Cash</strong> at checkout.</li>
+      <li>We show you the <strong>exact amount</strong> to send. Send <strong>exactly that amount</strong> — not more, not less — so we can match your payment to your account.</li>
+      <li>After you send it, confirm on the checkout page as instructed. Your plan is switched on once your payment is confirmed.</li>
+    </ol>
+    <div class="note"><p>If the amount is not exact, your payment may not match automatically and activation will take longer. Double-check the amount before you send.</p></div>
+
+    <h3>How to cancel</h3>
+    <ol>
+      <li>Sign in and open your <a href="account.html">Account</a> page.</li>
+      <li>Open <strong>Settings</strong>.</li>
+      <li>Choose <strong>Cancel plan</strong> and confirm.</li>
+    </ol>
+    <ul>
+      <li>You <strong>keep your plan until the end of the period you already paid for</strong>. Cancelling stops the next renewal; it does not cut you off today.</li>
+      <li>Changed your mind? Use <strong>“Keep my plan”</strong> on the Account page to undo the cancellation before the period ends.</li>
+    </ul>
+  </section>
+
+  <section id="3d">
+    <h2><span class="num">4.</span> AllCraft 3D</h2>
+    <p><a href="3d.html"><strong>AllCraft 3D</strong></a> is for making 3D models yourself: you add sharp shapes (boxes, cylinders and more), move them, resize them, and combine them into a model — like a car, a house, or anything you imagine. It aims for <strong>Sharp3D-style precision</strong> (exact numbers) with a <strong>Blender-style feel</strong> (fast keyboard shortcuts).</p>
+    <div class="note"><p><strong>First load needs internet:</strong> the 3D library loads from a CDN (a public file server) the first time you open the page. After that first load, give it a moment to start.</p></div>
+
+    <h3>Make your first model</h3>
+    <ol>
+      <li>Open <a href="3d.html">AllCraft 3D</a>.</li>
+      <li><strong>Add a shape</strong> using the add-shape buttons (for example, a box).</li>
+      <li><strong>Click a shape to select it.</strong> Hold <kbd>Shift</kbd> and click to select more than one shape at the same time.</li>
+      <li>Move, turn and resize it (see shortcuts below), or type exact numbers.</li>
+      <li>Add more shapes and combine them into your model.</li>
+      <li><strong>Save</strong> your project in the browser, and <strong>export</strong> when you are done.</li>
+    </ol>
+
+    <h3>Keyboard shortcuts</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Key</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>G</kbd></td><td><strong>Move</strong> (grab) the selected shape</td></tr>
+          <tr><td><kbd>R</kbd></td><td><strong>Rotate</strong> the selected shape</td></tr>
+          <tr><td><kbd>S</kbd></td><td><strong>Scale</strong> — make it bigger or smaller</td></tr>
+          <tr><td><kbd>Shift</kbd> + click</td><td>Select several shapes at once</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Be precise</h3>
+    <ul>
+      <li><strong>Snap toggle:</strong> turn snap on and shapes jump in clean steps as you move them, so edges line up neatly. Turn it off for free, smooth movement.</li>
+      <li><strong>Exact numbers:</strong> select a shape and type its exact <strong>position</strong> and <strong>size</strong> numbers in the panel. This is how you get parts that fit perfectly.</li>
+      <li><strong>Color and material:</strong> pick a color for the selected shape and change how its surface looks (for example, matte or shiny).</li>
+      <li><strong>Duplicate</strong> a shape to copy it (great for wheels, legs, windows), and <strong>delete</strong> shapes you do not want.</li>
+      <li><strong>Combine shapes</strong> to join them into one piece.</li>
+      <li><strong>Cut a hole:</strong> use one shape to cut a hole through another — for example, a cylinder through a box to make a tunnel or a window opening.</li>
+    </ul>
+
+    <h3>Look around (camera)</h3>
+    <ul>
+      <li><strong>Drag</strong> on empty space to orbit — walk around your model.</li>
+      <li><strong>Scroll</strong> to zoom in and out.</li>
+    </ul>
+
+    <h3>Save and export</h3>
+    <ol>
+      <li><strong>Save in the browser</strong> to keep working on this device later. Remember, the save lives only in this browser.</li>
+      <li><strong>Export GLB</strong> to get a real 3D model file you can use in other apps and websites.</li>
+      <li><strong>Export PNG</strong> to get a picture of your model to share.</li>
+    </ol>
+    <div class="note tip"><p>Tip: export a GLB when you finish something you like. That file is your backup, safe even if your browser data is cleared.</p></div>
+  </section>
+
+  <section id="edit">
+    <h2><span class="num">5.</span> AllCraft Edit</h2>
+    <p><a href="edit.html"><strong>AllCraft Edit</strong></a> is a simple video editor that runs in your browser. Your video <strong>stays on your device</strong> — it is not uploaded to us.</p>
+
+    <h3>Edit a video, step by step</h3>
+    <ol>
+      <li>Open <a href="edit.html">AllCraft Edit</a>.</li>
+      <li><strong>Upload your video</strong> (choose the file from your device). It stays on your device.</li>
+      <li><strong>Trim it:</strong> set where the video starts and ends to cut off the parts you do not want.</li>
+      <li><strong>Add caption text:</strong> type your words, then choose the caption's <strong>position</strong> on the video and its <strong>color</strong> so it is easy to read.</li>
+      <li><strong>Add a filter</strong> if you want a different look.</li>
+      <li><strong>Sound and speed:</strong> mute the video, change the volume, or change the playback speed.</li>
+      <li>Play it back to check it looks and sounds right.</li>
+      <li><strong>Export</strong> to download your finished video as a <strong>WebM</strong> file.</li>
+    </ol>
+
+    <div class="note">
+      <p><strong>Export takes real time:</strong> exporting plays your video through while it records, so a 1-minute video takes about 1 minute to export. Keep the tab open until it finishes.</p>
+      <p><strong>Best in Chrome or Edge:</strong> video export works best in the Chrome or Edge browsers. If export fails in another browser, try Chrome or Edge.</p>
+    </div>
+  </section>
+
+  <section id="sites">
+    <h2><span class="num">6.</span> AllCraft Sites</h2>
+    <p><a href="sites.html"><strong>AllCraft Sites</strong></a> lets you build a simple website from blocks — no code needed.</p>
+
+    <h3>Build your site, step by step</h3>
+    <ol>
+      <li>Open <a href="sites.html">AllCraft Sites</a>.</li>
+      <li><strong>Add blocks</strong> to your page: a <strong>heading</strong>, <strong>text</strong>, a <strong>button</strong>, or an <strong>image</strong>.</li>
+      <li>Click a block to edit its words or settings.</li>
+      <li><strong>Reorder blocks</strong> — move them up or down until the page reads in the right order.</li>
+      <li>Pick your <strong>theme colors</strong> to change the look of the whole page at once.</li>
+      <li>Use <strong>Preview</strong> to see exactly how your page will look to visitors.</li>
+      <li><strong>Save in the browser</strong> to keep editing later on this device.</li>
+      <li><strong>Export HTML</strong> to download your website as an HTML file. That file is your finished site — you can open it in any browser or put it on a web host.</li>
+    </ol>
+    <div class="note tip"><p>Tip: your saved draft lives only in this browser. Export the HTML file when your page is ready, and keep that file safe — it is your website.</p></div>
+  </section>
+
+  <section id="help">
+    <h2><span class="num">7.</span> Getting help</h2>
+    <ul>
+      <li><strong>Robot chat:</strong> look at the <strong>bottom-right corner</strong> of the page for our support robot. Tap it and ask your question — it answers common questions right away, any time.</li>
+      <li><strong>Email:</strong> write to <a href="mailto:support@allcraftstudio.com">support@allcraftstudio.com</a> and tell us what you were doing and what happened. Screenshots help a lot.</li>
+    </ul>
+    <p>For payment problems, tell us which plan you bought and how you paid (card or Sham Cash) — but <strong>never send your card number or password by email</strong>. We will never ask for them.</p>
+  </section>
+</main>
+
+<footer>
+  <nav aria-label="Footer">
+    <a href="privacy.html">Privacy</a>
+    <a href="terms.html">Terms</a>
+    <a href="mailto:support@allcraftstudio.com">support@allcraftstudio.com</a>
+  </nav>
+  <p>Made by AllCraft Studio</p>
+</footer>
+
+<script src="support-robot.js" defer></script>
+</body>
+</html>

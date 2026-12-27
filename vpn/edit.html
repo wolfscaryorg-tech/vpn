@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0f">
+<meta name="description" content="AllCraft Edit — trim, caption and filter a video in your browser, then export WebM. Your video stays on your device.">
+<title>AllCraft Edit — AllCraft Studio</title>
+<script src="support-robot.js" defer></script>
+<style>
+  :root{
+    color-scheme:dark;
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    color:#f5f5f6;background:#0b0c0f;
+    --panel:#17181c;--panel2:#1e1f24;--line:#2b2c33;--orange:#ff922b;--orange2:#ffb25c;
+    --muted:#a7a9b1;--green:#67d79a;--red:#ff7a7a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-width:320px;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#282018 0,#0b0c0f 46rem)}
+  button,input,select,textarea{font:inherit}
+  button,a{-webkit-tap-highlight-color:transparent}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--orange2);outline-offset:2px}
+  a{color:inherit;text-decoration:none}
+  .app-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:14px max(18px,calc((100% - 1160px)/2));border-bottom:1px solid rgb(255 255 255/7%);background:rgb(10 11 13/88%);position:sticky;top:0;z-index:20}
+  .brand{display:inline-flex;align-items:center;gap:10px;font-size:19px;font-weight:800;letter-spacing:-.04em}
+  .brand-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:linear-gradient(145deg,var(--orange),#e86f12);color:#191006;font-size:17px;font-weight:900}
+  .brand small{display:block;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+  nav{display:flex;flex-wrap:wrap;gap:6px}
+  nav a{min-height:38px;display:inline-flex;align-items:center;padding:0 13px;border:1px solid transparent;border-radius:999px;color:var(--muted);font-size:13px;font-weight:700}
+  nav a:hover{color:#fff;border-color:var(--line)}
+  nav a[aria-current="page"]{color:#191006;background:var(--orange)}
+  main{width:min(1160px,calc(100% - 32px));margin:26px auto 70px}
+  .hero{margin-bottom:18px}
+  .eyebrow{color:var(--orange2);font-size:11px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
+  h1{margin:6px 0 8px;font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;line-height:1.02}
+  h1 span{color:var(--orange)}
+  .lede{margin:0;max-width:720px;color:var(--muted);line-height:1.65;font-size:15px}
+  .privacy{margin-top:12px;display:inline-flex;gap:8px;align-items:center;padding:8px 12px;border:1px solid rgb(103 215 154/30%);border-radius:999px;background:rgb(103 215 154/8%);color:#b9ecd0;font-size:12px;font-weight:700}
+  .layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.9fr);gap:16px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+  .panel h2{margin:0 0 4px;font-size:16px;letter-spacing:-.02em}
+  .panel .hint{margin:0 0 14px;color:var(--muted);font-size:12.5px;line-height:1.55}
+  .stack{display:grid;gap:16px}
+  /* Preview */
+  .stage{position:relative;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line)}
+  .stage.dragover{outline:3px dashed var(--orange);outline-offset:-8px}
+  canvas#preview{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#000}
+  .stage.has-video canvas{aspect-ratio:auto}
+  .stage-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;pointer-events:none}
+  .stage-empty strong{display:block;font-size:18px;margin-bottom:6px}
+  .stage-empty span{color:var(--muted);font-size:13px;line-height:1.55}
+  .stage.has-video .stage-empty{display:none}
+  #sourceVideo{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+  .drop-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+  .file-name{color:var(--muted);font-size:13px;word-break:break-all;flex:1;min-width:140px}
+  .btn{min-height:42px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:#fff;font-size:13px;font-weight:750;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  .btn:hover:not(:disabled){border-color:#45464f}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.primary{background:var(--orange);border-color:var(--orange);color:#191006}
+  .btn.primary:hover:not(:disabled){background:var(--orange2)}
+  .btn.danger{border-color:rgb(255 122 122/45%);color:#ffc4c4}
+  .btn.small{min-height:36px;padding:0 12px;font-size:12.5px}
+  .btn[aria-pressed="true"]{background:var(--orange);border-color:var(--orange);color:#191006}
+  .transport{margin-top:14px;display:grid;gap:12px}
+  .seek-row{display:flex;align-items:center;gap:10px}
+  .time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px;white-space:nowrap}
+  .time b{color:#fff;font-weight:700}
+  input[type="range"]{flex:1;min-width:60px;accent-color:var(--orange);height:28px;cursor:pointer}
+  input[type="range"]:disabled{cursor:not-allowed;opacity:.45}
+  .transport-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .transport-row .spacer{flex:1}
+  .inline-control{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;font-weight:700}
+  .inline-control input[type="range"]{width:96px;flex:none}
+  select,input[type="text"],input[type="number"],textarea{background:#101116;border:1px solid var(--line);border-radius:10px;color:#fff;padding:9px 11px;font-size:14px}
+  select{min-height:40px;cursor:pointer}
+  textarea{width:100%;resize:vertical;min-height:58px;line-height:1.45}
+  input[type="text"]{width:100%}
+  input[type="color"]{width:52px;height:40px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#101116;cursor:pointer}
+  /* Controls */
+  .field{margin-bottom:14px}
+  .field:last-child{margin-bottom:0}
+  .field>label,.field-label{display:flex;justify-content:space-between;gap:10px;color:#e8e8ea;font-size:13px;font-weight:750;margin-bottom:7px}
+  .field>label output,.field-label output{color:var(--orange2);font-variant-numeric:tabular-nums;font-weight:800}
+  .trim-grid{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center}
+  .trim-grid input[type="number"]{width:92px}
+  .unit{color:var(--muted);font-size:11.5px;margin-top:5px}
+  .segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .segmented button{min-height:40px;border:1px solid var(--line);border-radius:10px;background:#101116;color:var(--muted);font-size:13px;font-weight:750;cursor:pointer}
+  .segmented button[aria-pressed="true"]{background:var(--orange);border-color:var(--orange);color:#191006}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .check{display:inline-flex;gap:9px;align-items:center;font-size:13.5px;font-weight:700;cursor:pointer;min-height:40px}
+  .check input{width:20px;height:20px;accent-color:var(--orange);cursor:pointer}
+  .note{border:1px solid rgb(255 146 43/28%);background:rgb(255 146 43/7%);color:#ecd9c4;border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:1.6}
+  .note strong{color:var(--orange2)}
+  .status{min-height:20px;color:var(--muted);font-size:13px;line-height:1.55}
+  .status.error{color:#ffb3b3}
+  .status.ok{color:#b9ecd0}
+  .progress-wrap{display:none;margin-top:12px}
+  .progress-wrap.active{display:block}
+  .progress-track{height:12px;border-radius:999px;background:#101116;border:1px solid var(--line);overflow:hidden}
+  .progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#e86f12,var(--orange2));transition:width .15s linear}
+  .progress-label{margin-top:7px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .download{display:none;margin-top:12px}
+  .download.active{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .download .meta{color:var(--muted);font-size:12.5px}
+  footer{width:min(1160px,calc(100% - 32px));margin:0 auto 36px;color:var(--muted);font-size:12.5px;display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:space-between}
+  @media (max-width:860px){
+    .layout{grid-template-columns:1fr}
+    main{width:calc(100% - 24px);margin-top:18px}
+    .panel{padding:14px;border-radius:15px}
+    nav a{padding:0 10px;min-height:36px}
+    .inline-control input[type="range"]{width:80px}
+  }
+</style>
+</head>
+<body>
+<header class="app-header">
+  <a class="brand" href="preview.html" aria-label="AllCraft Studio home">
+    <span class="brand-mark" aria-hidden="true">A</span>
+    <span>AllCraft Studio<small>Edit</small></span>
+  </a>
+  <nav aria-label="AllCraft Studio">
+    <a href="dashboard.html">Dashboard</a>
+    <a href="preview.html">VPN</a>
+    <a href="3d.html">3D</a>
+    <a href="edit.html" aria-current="page">Edit</a>
+    <a href="sites.html">Sites</a>
+    <a href="guide.html">Guide</a>
+      <a href="account.html">Account</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="eyebrow">AllCraft Edit</div>
+    <h1>Trim it. Caption it. <span>Export it.</span></h1>
+    <p class="lede">A real video editor that runs in your browser: trim, add a caption, adjust the picture, then export a WebM file. The preview below is drawn on a canvas with the same filters and caption that get burned into your export — what you see is what you get.</p>
+    <div class="privacy">🔒 Your video stays on this device — nothing is uploaded.</div>
+  </section>
+
+  <div class="layout">
+    <!-- Preview -->
+    <section class="panel" aria-labelledby="previewHeading">
+      <h2 id="previewHeading">Preview</h2>
+      <p class="hint">Choose a video or drag &amp; drop one onto the preview. Playback loops inside your trim.</p>
+
+      <div class="drop-row">
+        <button class="btn primary" id="chooseBtn" type="button">Choose video</button>
+        <input id="fileInput" type="file" accept="video/*" hidden>
+        <span class="file-name" id="fileName">No video loaded yet.</span>
+        <button class="btn small danger" id="removeBtn" type="button" disabled>Remove</button>
+      </div>
+
+      <div class="stage" id="stage">
+        <canvas id="preview" width="1280" height="720" aria-label="Video preview canvas"></canvas>
+        <video id="sourceVideo" playsinline preload="metadata"></video>
+        <div class="stage-empty" aria-hidden="true">
+          <div>
+            <strong>Drop a video here</strong>
+            <span>MP4, WebM, MOV and other formats your browser can play.<br>It never leaves this device.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="transport">
+        <div class="seek-row">
+          <span class="time"><b id="timeNow">0:00.0</b> / <span id="timeTotal">0:00.0</span></span>
+          <input id="seek" type="range" min="0" max="0" step="0.01" value="0" disabled aria-label="Seek">
+          <span class="time" id="trimInfo">Trim: —</span>
+        </div>
+        <div class="transport-row">
+          <button class="btn primary" id="playBtn" type="button" disabled>▶ Play</button>
+          <button class="btn" id="restartBtn" type="button" disabled>↺ Trim start</button>
+          <span class="spacer"></span>
+          <label class="inline-control">Speed
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+        </div>
+        <div class="transport-row">
+          <button class="btn small" id="muteBtn" type="button" aria-pressed="false" disabled>Mute</button>
+          <label class="inline-control">Volume
+            <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
+            <output id="volumeOut">100%</output>
+          </label>
+        </div>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Controls -->
+    <div class="stack">
+      <section class="panel" aria-labelledby="trimHeading">
+        <h2 id="trimHeading">Trim</h2>
+        <p class="hint">Only this part plays in the preview loop and lands in the export.</p>
+        <div class="field">
+          <label for="trimStartRange">Start <output id="trimStartOut">0.0s</output></label>
+          <div class="trim-grid">
+            <input id="trimStartRange" type="range" min="0" max="0" step="0.1" value="0" disabled>
+            <input id="trimStartNum" type="number" min="0" step="0.1" value="0" disabled aria-label="Trim start in seconds">
+          </div>
+        </div>
+        <div class="field">
+          <label for="trimEndRange">End <output id="trimEndOut">0.0s</output></label>
+          <div class="trim-grid">
+            <input id="trimEndRange" type="range" min="0" max="0" step="0.1" value="0" disabled>
+            <input id="trimEndNum" type="number" min="0" step="0.1" value="0" disabled aria-label="Trim end in seconds">
+          </div>
+          <div class="unit">Seconds from the start of the video. Clip length: <b id="clipLength">—</b></div>
+        </div>
+        <button class="btn small" id="fullTrimBtn" type="button" disabled>Use full video</button>
+      </section>
+
+      <section class="panel" aria-labelledby="captionHeading">
+        <h2 id="captionHeading">Caption</h2>
+        <p class="hint">Burned into the export, exactly as shown in the preview.</p>
+        <div class="field">
+          <label for="captionText">Text</label>
+          <textarea id="captionText" maxlength="300" placeholder="Type a caption… (Enter for a new line)"></textarea>
+        </div>
+        <div class="field">
+          <span class="field-label" id="captionPosLabel">Position</span>
+          <div class="segmented" role="group" aria-labelledby="captionPosLabel">
+            <button type="button" data-pos="top" aria-pressed="false">Top</button>
+            <button type="button" data-pos="center" aria-pressed="false">Center</button>
+            <button type="button" data-pos="bottom" aria-pressed="true">Bottom</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="captionSize">Size <output id="captionSizeOut">48</output></label>
+          <input id="captionSize" type="range" min="18" max="110" step="1" value="48" style="width:100%">
+        </div>
+        <div class="row">
+          <label class="inline-control">Color
+            <input id="captionColor" type="color" value="#ffffff" aria-label="Caption color">
+          </label>
+          <label class="check"><input id="captionBg" type="checkbox" checked> Dark background</label>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="filterHeading">
+        <h2 id="filterHeading">Picture</h2>
+        <p class="hint">Applied live in the preview and in the export.</p>
+        <div class="field">
+          <label for="brightness">Brightness <output id="brightnessOut">100%</output></label>
+          <input id="brightness" type="range" min="30" max="200" step="1" value="100" style="width:100%">
+        </div>
+        <div class="field">
+          <label for="contrast">Contrast <output id="contrastOut">100%</output></label>
+          <input id="contrast" type="range" min="30" max="200" step="1" value="100" style="width:100%">
+        </div>
+        <div class="field">
+          <label for="saturation">Saturation <output id="saturationOut">100%</output></label>
+          <input id="saturation" type="range" min="0" max="300" step="1" value="100" style="width:100%">
+        </div>
+        <button class="btn small" id="resetFiltersBtn" type="button">Reset picture</button>
+      </section>
+
+      <section class="panel" aria-labelledby="projectHeading">
+        <h2 id="projectHeading">Project</h2>
+        <p class="hint">Saves your trim, caption, picture, speed and volume in this browser — not the video file itself. Reload the page and your settings come back; just pick the video again.</p>
+        <div class="field">
+          <label for="projectName">Project name</label>
+          <input id="projectName" type="text" maxlength="80" value="Untitled edit">
+        </div>
+        <div class="row">
+          <button class="btn" id="saveBtn" type="button">Save settings</button>
+          <button class="btn" id="loadBtn" type="button">Load saved</button>
+          <button class="btn danger" id="clearBtn" type="button">Clear saved</button>
+        </div>
+        <p class="status" id="projectStatus" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="exportHeading">
+        <h2 id="exportHeading">Export</h2>
+        <p class="hint" id="exportMeta">Load a video to see the export size.</p>
+        <div class="note">
+          <strong>Honest heads-up:</strong> export records in real time — a 30-second clip takes about 30 seconds (faster at higher speed). Keep this tab visible while it runs. The file is <strong>WebM</strong>, which plays in Chrome/Edge and uploads fine to YouTube and most editors; some phones and older apps may not open it. Best in Chrome or Edge.
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn primary" id="exportBtn" type="button" disabled>Export WebM</button>
+          <button class="btn danger" id="cancelExportBtn" type="button" hidden>Cancel export</button>
+        </div>
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-track" role="progressbar" aria-label="Export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+          <div class="progress-label" id="progressLabel">Exporting… 0%</div>
+        </div>
+        <div class="download" id="downloadWrap">
+          <a class="btn primary" id="downloadLink" href="#" download>⬇ Download WebM</a>
+          <span class="meta" id="downloadMeta"></span>
+        </div>
+        <p class="status" id="exportStatus" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>Made by AllCraft Studio</span>
+  <span>AllCraft Edit v1 — trim, caption, filters, WebM export. Video never leaves your device.</span>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("stage"), canvas = $("preview"), ctx = canvas.getContext("2d");
+  var video = $("sourceVideo");
+  var fileInput = $("fileInput"), fileName = $("fileName");
+  var playBtn = $("playBtn"), restartBtn = $("restartBtn"), removeBtn = $("removeBtn");
+  var seek = $("seek"), timeNow = $("timeNow"), timeTotal = $("timeTotal"), trimInfo = $("trimInfo");
+  var speedSel = $("speed"), muteBtn = $("muteBtn"), volume = $("volume"), volumeOut = $("volumeOut");
+  var trimStartRange = $("trimStartRange"), trimStartNum = $("trimStartNum"), trimStartOut = $("trimStartOut");
+  var trimEndRange = $("trimEndRange"), trimEndNum = $("trimEndNum"), trimEndOut = $("trimEndOut");
+  var clipLength = $("clipLength"), fullTrimBtn = $("fullTrimBtn");
+  var captionText = $("captionText"), captionSize = $("captionSize"), captionSizeOut = $("captionSizeOut");
+  var captionColor = $("captionColor"), captionBg = $("captionBg");
+  var posButtons = Array.prototype.slice.call(document.querySelectorAll("[data-pos]"));
+  var filters = { brightness: $("brightness"), contrast: $("contrast"), saturation: $("saturation") };
+  var filterOuts = { brightness: $("brightnessOut"), contrast: $("contrastOut"), saturation: $("saturationOut") };
+  var projectName = $("projectName"), projectStatus = $("projectStatus");
+  var exportBtn = $("exportBtn"), cancelExportBtn = $("cancelExportBtn"), exportStatus = $("exportStatus"), exportMeta = $("exportMeta");
+  var progressWrap = $("progressWrap"), progressBar = $("progressBar"), progressLabel = $("progressLabel"), progressTrack = $("progressTrack");
+  var downloadWrap = $("downloadWrap"), downloadLink = $("downloadLink"), downloadMeta = $("downloadMeta");
+  var status = $("status");
+
+  var PROJECT_KEY = "allcraft-edit-project";
+  var RECENT_KEY = "allcraft-recent";
+
+  var objectUrl = null;
+  var originalName = "";
+  var hasVideo = false;
+  var duration = 0;
+  var trimStart = 0, trimEnd = 0;
+  var captionPos = "bottom";
+  var muted = false;
+  var scrubbing = false;
+  var pendingTrim = null; // trim from saved settings, applied when a video loads
+  var exporting = false;
+  var exportCancelled = false;
+  var recorder = null;
+  var exportChunks = [];
+  var exportMime = "";
+  var exportAudioDest = null;
+  var exportCanvasStream = null;
+  var exportTimer = null;
+  var exportSafetyTimer = null;
+  var downloadUrl = null;
+  var lastShownTime = -1;
+
+  // Web Audio graph (created once, on a user gesture). Once it exists the
+  // element's own volume/mute are bypassed and the gain node is in charge,
+  // so what you hear — and what exports — always matches the UI.
+  var audioCtx = null, audioSource = null, audioGain = null;
+
+  function setStatus(el, msg, kind) {
+    el.textContent = msg || "";
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function fmtTime(s) {
+    if (!isFinite(s) || s < 0) s = 0;
+    var m = Math.floor(s / 60), sec = s - m * 60;
+    return m + ":" + (sec < 10 ? "0" : "") + sec.toFixed(1);
+  }
+  function fmtBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  /* ---------- Drawing: preview == export ---------- */
+
+  function filterString() {
+    return "brightness(" + filters.brightness.value + "%)" +
+           " contrast(" + filters.contrast.value + "%)" +
+           " saturate(" + filters.saturation.value + "%)";
+  }
+
+  function wrapCaption(text, maxWidth, fontPx) {
+    ctx.font = "700 " + fontPx + "px Inter, system-ui, sans-serif";
+    var lines = [];
+    text.split("\n").forEach(function (raw) {
+      var words = raw.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) return;
+      var line = words[0];
+      for (var i = 1; i < words.length; i++) {
+        var trial = line + " " + words[i];
+        if (ctx.measureText(trial).width <= maxWidth) line = trial;
+        else { lines.push(line); line = words[i]; }
+      }
+      lines.push(line);
+    });
+    return lines;
+  }
+
+  function drawCaption() {
+    var text = captionText.value.trim();
+    if (!text) return;
+    var W = canvas.width, H = canvas.height;
+    var fontPx = Math.round(Number(captionSize.value) * (H / 720));
+    fontPx = clamp(fontPx, 10, Math.round(H / 3));
+    var maxWidth = W * 0.88;
+    var lines = wrapCaption(text, maxWidth, fontPx);
+    if (!lines.length) return;
+    var lineHeight = fontPx * 1.22;
+    var blockH = lines.length * lineHeight;
+    var pad = fontPx * 0.45;
+    var margin = Math.max(14, H * 0.045);
+    var top;
+    if (captionPos === "top") top = margin;
+    else if (captionPos === "center") top = (H - blockH) / 2;
+    else top = H - margin - blockH;
+
+    ctx.save();
+    ctx.font = "700 " + fontPx + "px Inter, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    if (captionBg.checked) {
+      var widest = 0;
+      lines.forEach(function (l) { widest = Math.max(widest, ctx.measureText(l).width); });
+      var boxW = Math.min(W - 16, widest + pad * 2);
+      var boxX = (W - boxW) / 2, boxY = top - pad * 0.7, boxH = blockH + pad * 1.4;
+      var r = Math.min(16, boxH / 3);
+      ctx.fillStyle = "rgba(0,0,0,0.62)";
+      ctx.beginPath();
+      ctx.moveTo(boxX + r, boxY);
+      ctx.arcTo(boxX + boxW, boxY, boxX + boxW, boxY + boxH, r);
+      ctx.arcTo(boxX + boxW, boxY + boxH, boxX, boxY + boxH, r);
+      ctx.arcTo(boxX, boxY + boxH, boxX, boxY, r);
+      ctx.arcTo(boxX, boxY, boxX + boxW, boxY, r);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = Math.max(4, fontPx * 0.18);
+      ctx.shadowOffsetY = 2;
+    }
+    ctx.fillStyle = captionColor.value;
+    lines.forEach(function (line, i) {
+      ctx.fillText(line, W / 2, top + i * lineHeight, maxWidth);
+    });
+    ctx.restore();
+  }
+
+  function drawFrame() {
+    if (hasVideo && video.readyState >= 2 && video.videoWidth > 0) {
+      ctx.save();
+      ctx.filter = filterString();
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#101116";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    drawCaption();
+  }
+
+  function tick() {
+    requestAnimationFrame(tick);
+    drawFrame();
+    if (!hasVideo) return;
+    var t = video.currentTime || 0;
+
+    if (exporting) {
+      updateExportProgress(t);
+      if (t >= trimEnd - 0.03 || video.ended) finishExport();
+      return;
+    }
+
+    // Loop inside the trim while playing.
+    if (!video.paused && !scrubbing && !video.seeking && duration > 0 && t >= trimEnd - 0.03) {
+      video.currentTime = trimStart;
+      t = trimStart;
+    }
+
+    if (Math.abs(t - lastShownTime) >= 0.05 || scrubbing) {
+      lastShownTime = t;
+      timeNow.textContent = fmtTime(t);
+      if (!scrubbing) seek.value = String(clamp(t, 0, duration || 0));
+    }
+  }
+  requestAnimationFrame(tick);
+
+  /* ---------- Audio ---------- */
+
+  function effectiveVolume() { return muted ? 0 : Number(volume.value) / 100; }
+
+  function applyVolume() {
+    volumeOut.textContent = volume.value + "%";
+    muteBtn.textContent = muted ? "Unmute" : "Mute";
+    muteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+    if (audioGain) {
+      audioGain.gain.value = effectiveVolume();
+      video.muted = false;
+      video.volume = 1;
+    } else {
+      video.muted = muted;
+      video.volume = Number(volume.value) / 100;
+    }
+  }
+
+  function ensureAudioGraph() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") return audioCtx.resume();
+      return Promise.resolve();
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return Promise.reject(new Error("Web Audio is not available in this browser."));
+    audioCtx = new AC();
+    audioSource = audioCtx.createMediaElementSource(video);
+    audioGain = audioCtx.createGain();
+    audioSource.connect(audioGain);
+    audioGain.connect(audioCtx.destination);
+    applyVolume();
+    return audioCtx.resume();
+  }
+
+  /* ---------- Loading a video ---------- */
+
+  function setControlsEnabled(on) {
+    [playBtn, restartBtn, removeBtn, seek, muteBtn, trimStartRange, trimStartNum,
+     trimEndRange, trimEndNum, fullTrimBtn].forEach(function (el) { el.disabled = !on; });
+    exportBtn.disabled = !on || !exportSupported();
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    var looksVideo = /^video\//.test(file.type) || /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(file.name);
+    if (!looksVideo) {
+      setStatus(status, "That file does not look like a video. Pick an MP4, WebM or MOV file.", "error");
+      return;
+    }
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(file);
+    originalName = file.name;
+    hasVideo = false;
+    fileName.textContent = file.name + " (" + fmtBytes(file.size) + ")";
+    if (!projectName.value.trim() || projectName.value === "Untitled edit") {
+      projectName.value = file.name.replace(/\.[^.]+$/, "");
+    }
+    clearDownload();
+    video.src = objectUrl;
+    video.load();
+    setStatus(status, "Loading " + file.name + " …");
+  }
+
+  video.addEventListener("loadedmetadata", function () {
+    duration = isFinite(video.duration) ? video.duration : 0;
+    if (!duration || !video.videoWidth) {
+      setStatus(status, "This browser could not read that video. Try an MP4 (H.264) or WebM file.", "error");
+      return;
+    }
+    hasVideo = true;
+    // Cap the export canvas at 1920px on the long side, keep even dimensions.
+    var scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.max(2, Math.round(video.videoWidth * scale / 2) * 2);
+    canvas.height = Math.max(2, Math.round(video.videoHeight * scale / 2) * 2);
+    stage.classList.add("has-video");
+
+    seek.max = String(duration);
+    [trimStartRange, trimEndRange].forEach(function (r) { r.max = String(duration); });
+    [trimStartNum, trimEndNum].forEach(function (n) { n.max = String(duration.toFixed(1)); });
+
+    if (pendingTrim) {
+      setTrim(clamp(pendingTrim.start, 0, duration), clamp(pendingTrim.end, 0, duration));
+      pendingTrim = null;
+    } else {
+      setTrim(0, duration);
+    }
+    video.playbackRate = Number(speedSel.value);
+    applyVolume();
+    video.currentTime = trimStart;
+    timeTotal.textContent = fmtTime(duration);
+    setControlsEnabled(true);
+    exportMeta.textContent = "Exports at " + canvas.width + "×" + canvas.height +
+      (scale < 1 ? " (scaled down from " + video.videoWidth + "×" + video.videoHeight + ")" : "") +
+      ", WebM, with sound" + (muted ? " muted (you muted it)" : "") + ".";
+    setStatus(status, "Loaded. Press Play — it loops inside your trim.", "ok");
+    drawFrame();
+  });
+
+  video.addEventListener("error", function () {
+    if (!originalName) return;
+    hasVideo = false;
+    setControlsEnabled(false);
+    setStatus(status, "This browser could not play that file (some MOV/HEVC files need Chrome, Edge or Safari). Try an MP4 or WebM.", "error");
+  });
+
+  $("chooseBtn").addEventListener("click", function () { fileInput.click(); });
+  fileInput.addEventListener("change", function () {
+    loadFile(fileInput.files && fileInput.files[0]);
+    fileInput.value = "";
+  });
+
+  ["dragenter", "dragover"].forEach(function (ev) {
+    stage.addEventListener(ev, function (e) { e.preventDefault(); stage.classList.add("dragover"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    stage.addEventListener(ev, function (e) { e.preventDefault(); stage.classList.remove("dragover"); });
+  });
+  stage.addEventListener("drop", function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    loadFile(f);
+  });
+  // Stop the browser navigating away if a file is dropped outside the stage.
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+  window.addEventListener("drop", function (e) { e.preventDefault(); });
+
+  removeBtn.addEventListener("click", function () {
+    if (exporting) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null; originalName = ""; hasVideo = false; duration = 0;
+    trimStart = 0; trimEnd = 0;
+    stage.classList.remove("has-video");
+    canvas.width = 1280; canvas.height = 720;
+    fileName.textContent = "No video loaded yet.";
+    timeNow.textContent = "0:00.0"; timeTotal.textContent = "0:00.0";
+    seek.value = "0"; seek.max = "0";
+    syncTrimUI();
+    setControlsEnabled(false);
+    exportMeta.textContent = "Load a video to see the export size.";
+    clearDownload();
+    setStatus(status, "Video removed. Your caption and settings are still here.");
+    drawFrame();
+  });
+
+  /* ---------- Transport ---------- */
+
+  function updatePlayBtn() {
+    playBtn.textContent = (!video.paused && !video.ended) ? "❚❚ Pause" : "▶ Play";
+  }
+  video.addEventListener("play", updatePlayBtn);
+  video.addEventListener("pause", updatePlayBtn);
+  video.addEventListener("ended", function () {
+    updatePlayBtn();
+    if (!exporting && hasVideo) { video.currentTime = trimStart; }
+  });
+
+  playBtn.addEventListener("click", function () {
+    if (!hasVideo || exporting) return;
+    if (!video.paused && !video.ended) { video.pause(); return; }
+    if (video.currentTime < trimStart || video.currentTime >= trimEnd - 0.03) {
+      video.currentTime = trimStart;
+    }
+    ensureAudioGraph().catch(function () { /* playback still works without the graph */ })
+      .then(function () { return video.play(); })
+      .catch(function (err) {
+        setStatus(status, "Playback was blocked: " + err.message, "error");
+      });
+  });
+
+  restartBtn.addEventListener("click", function () {
+    if (!hasVideo) return;
+    video.currentTime = trimStart;
+    lastShownTime = -1;
+  });
+
+  seek.addEventListener("input", function () {
+    scrubbing = true;
+    if (hasVideo) {
+      video.currentTime = Number(seek.value);
+      timeNow.textContent = fmtTime(Number(seek.value));
+    }
+  });
+  seek.addEventListener("change", function () { scrubbing = false; lastShownTime = -1; });
+
+  speedSel.addEventListener("change", function () {
+    video.playbackRate = Number(speedSel.value);
+  });
+
+  muteBtn.addEventListener("click", function () { muted = !muted; applyVolume(); });
+  volume.addEventListener("input", function () {
+    if (Number(volume.value) > 0) muted = false;
+    applyVolume();
+  });
+
+  /* ---------- Trim ---------- */
+
+  function syncTrimUI() {
+    trimStartRange.value = String(trimStart);
+    trimEndRange.value = String(trimEnd);
+    trimStartNum.value = trimStart.toFixed(1);
+    trimEndNum.value = trimEnd.toFixed(1);
+    trimStartOut.textContent = trimStart.toFixed(1) + "s";
+    trimEndOut.textContent = trimEnd.toFixed(1) + "s";
+    var len = Math.max(0, trimEnd - trimStart);
+    clipLength.textContent = hasVideo ? len.toFixed(1) + "s" : "—";
+    trimInfo.textContent = hasVideo
+      ? "Trim: " + fmtTime(trimStart) + " – " + fmtTime(trimEnd)
+      : "Trim: —";
+  }
+
+  function setTrim(start, end) {
+    if (!duration) { trimStart = Math.max(0, start); trimEnd = Math.max(trimStart, end); syncTrimUI(); return; }
+    start = clamp(start, 0, duration);
+    end = clamp(end, 0, duration);
+    if (end - start < 0.1) {
+      // Keep at least a 0.1s clip; push whichever side has room.
+      if (start + 0.1 <= duration) end = start + 0.1;
+      else start = Math.max(0, end - 0.1);
+    }
+    trimStart = start; trimEnd = end;
+    syncTrimUI();
+  }
+
+  function trimChanged() {
+    if (!hasVideo || exporting) return;
+    if (video.currentTime < trimStart || video.currentTime > trimEnd) {
+      video.currentTime = trimStart;
+      lastShownTime = -1;
+    }
+  }
+
+  trimStartRange.addEventListener("input", function () { setTrim(Number(trimStartRange.value), trimEnd); trimChanged(); });
+  trimEndRange.addEventListener("input", function () { setTrim(trimStart, Number(trimEndRange.value)); trimChanged(); });
+  trimStartNum.addEventListener("change", function () { setTrim(Number(trimStartNum.value) || 0, trimEnd); trimChanged(); });
+  trimEndNum.addEventListener("change", function () { setTrim(trimStart, Number(trimEndNum.value) || 0); trimChanged(); });
+  fullTrimBtn.addEventListener("click", function () { setTrim(0, duration); trimChanged(); });
+
+  /* ---------- Caption & filters ---------- */
+
+  posButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      captionPos = btn.getAttribute("data-pos");
+      posButtons.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      drawFrame();
+    });
+  });
+  captionSize.addEventListener("input", function () {
+    captionSizeOut.textContent = captionSize.value;
+    drawFrame();
+  });
+  [captionText, captionColor, captionBg].forEach(function (el) {
+    el.addEventListener("input", drawFrame);
+    el.addEventListener("change", drawFrame);
+  });
+
+  Object.keys(filters).forEach(function (key) {
+    filters[key].addEventListener("input", function () {
+      filterOuts[key].textContent = filters[key].value + "%";
+      drawFrame();
+    });
+  });
+  $("resetFiltersBtn").addEventListener("click", function () {
+    Object.keys(filters).forEach(function (key) {
+      filters[key].value = "100";
+      filterOuts[key].textContent = "100%";
+    });
+    drawFrame();
+  });
+
+  /* ---------- Save / load project ---------- */
+
+  function collectSettings() {
+    return {
+      version: 1,
+      name: projectName.value.trim() || "Untitled edit",
+      trimStart: trimStart,
+      trimEnd: trimEnd,
+      caption: {
+        text: captionText.value,
+        position: captionPos,
+        size: Number(captionSize.value),
+        color: captionColor.value,
+        background: captionBg.checked
+      },
+      filters: {
+        brightness: Number(filters.brightness.value),
+        contrast: Number(filters.contrast.value),
+        saturation: Number(filters.saturation.value)
+      },
+      speed: Number(speedSel.value),
+      volume: Number(volume.value),
+      muted: muted,
+      updated: new Date().toISOString()
+    };
+  }
+
+  function applySettings(s) {
+    if (!s || typeof s !== "object") return false;
+    if (s.name) projectName.value = String(s.name).slice(0, 80);
+    if (s.caption) {
+      captionText.value = String(s.caption.text || "").slice(0, 300);
+      captionPos = ["top", "center", "bottom"].indexOf(s.caption.position) >= 0 ? s.caption.position : "bottom";
+      posButtons.forEach(function (b) {
+        b.setAttribute("aria-pressed", b.getAttribute("data-pos") === captionPos ? "true" : "false");
+      });
+      captionSize.value = String(clamp(Number(s.caption.size) || 48, 18, 110));
+      captionSizeOut.textContent = captionSize.value;
+      if (/^#[0-9a-f]{6}$/i.test(s.caption.color || "")) captionColor.value = s.caption.color;
+      captionBg.checked = s.caption.background !== false;
+    }
+    if (s.filters) {
+      ["brightness", "contrast", "saturation"].forEach(function (key) {
+        var v = Number(s.filters[key]);
+        if (isFinite(v)) {
+          filters[key].value = String(clamp(v, Number(filters[key].min), Number(filters[key].max)));
+          filterOuts[key].textContent = filters[key].value + "%";
+        }
+      });
+    }
+    if ([0.5, 1, 1.5, 2].indexOf(Number(s.speed)) >= 0) {
+      speedSel.value = String(Number(s.speed));
+      video.playbackRate = Number(s.speed);
+    }
+    if (isFinite(Number(s.volume))) volume.value = String(clamp(Number(s.volume), 0, 100));
+    muted = !!s.muted;
+    applyVolume();
+    if (isFinite(Number(s.trimStart)) && isFinite(Number(s.trimEnd)) && Number(s.trimEnd) > Number(s.trimStart)) {
+      if (hasVideo && duration) setTrim(Number(s.trimStart), Number(s.trimEnd));
+      else { pendingTrim = { start: Number(s.trimStart), end: Number(s.trimEnd) }; trimStart = pendingTrim.start; trimEnd = pendingTrim.end; syncTrimUI(); }
+    }
+    drawFrame();
+    return true;
+  }
+
+  function updateRecent(name) {
+    try {
+      var list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      if (!Array.isArray(list)) list = [];
+      list = list.filter(function (item) {
+        return !(item && item.tool === "edit" && item.name === name);
+      });
+      list.unshift({ tool: "edit", name: name, updated: new Date().toISOString() });
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 12)));
+    } catch (e) { /* storage unavailable — editing still works */ }
+  }
+
+  $("saveBtn").addEventListener("click", function () {
+    var s = collectSettings();
+    try {
+      localStorage.setItem(PROJECT_KEY, JSON.stringify(s));
+      updateRecent(s.name);
+      setStatus(projectStatus, "Saved “" + s.name + "” in this browser (settings only, not the video).", "ok");
+    } catch (e) {
+      setStatus(projectStatus, "Could not save — browser storage is unavailable or full.", "error");
+    }
+  });
+
+  $("loadBtn").addEventListener("click", function () {
+    try {
+      var raw = localStorage.getItem(PROJECT_KEY);
+      if (!raw) { setStatus(projectStatus, "No saved settings yet. Set up your edit, then press Save settings.", "error"); return; }
+      if (applySettings(JSON.parse(raw))) {
+        setStatus(projectStatus, hasVideo
+          ? "Saved settings loaded and applied to this video."
+          : "Saved settings loaded. Now choose your video and the trim will apply.", "ok");
+      } else {
+        setStatus(projectStatus, "Saved settings look damaged, so nothing was changed.", "error");
+      }
+    } catch (e) {
+      setStatus(projectStatus, "Could not load saved settings.", "error");
+    }
+  });
+
+  $("clearBtn").addEventListener("click", function () {
+    try { localStorage.removeItem(PROJECT_KEY); } catch (e) { /* ignore */ }
+    pendingTrim = null;
+    setStatus(projectStatus, "Saved settings cleared from this browser. Your current edit on screen is untouched.", "ok");
+  });
+
+  /* ---------- Export WebM ---------- */
+
+  function exportSupported() {
+    return typeof window.MediaRecorder !== "undefined" &&
+           typeof canvas.captureStream === "function";
+  }
+
+  function pickMime() {
+    var candidates = [
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm"
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      if (window.MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+    }
+    return "";
+  }
+
+  function clearDownload() {
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = null;
+    downloadWrap.classList.remove("active");
+    downloadLink.removeAttribute("href");
+    downloadMeta.textContent = "";
+  }
+
+  function setExportUI(on) {
+    progressWrap.classList.toggle("active", on);
+    cancelExportBtn.hidden = !on;
+    exportBtn.disabled = on || !hasVideo || !exportSupported();
+    // Lock the edit while recording so the export matches what was previewed.
+    [playBtn, restartBtn, removeBtn, seek, speedSel, trimStartRange, trimStartNum,
+     trimEndRange, trimEndNum, fullTrimBtn, captionText, captionSize, captionColor,
+     captionBg, filters.brightness, filters.contrast, filters.saturation,
+     $("chooseBtn"), $("saveBtn"), $("loadBtn"), $("clearBtn"), $("resetFiltersBtn")]
+      .forEach(function (el) { el.disabled = on; });
+    posButtons.forEach(function (b) { b.disabled = on; });
+    if (!on && hasVideo) setControlsEnabled(true);
+  }
+
+  function updateExportProgress(t) {
+    var len = Math.max(0.1, trimEnd - trimStart);
+    var pct = clamp(((t - trimStart) / len) * 100, 0, 100);
+    progressBar.style.width = pct.toFixed(1) + "%";
+    progressTrack.setAttribute("aria-valuenow", String(Math.round(pct)));
+    progressLabel.textContent = "Exporting… " + Math.round(pct) + "%  (" +
+      fmtTime(clamp(t - trimStart, 0, len)) + " of " + fmtTime(len) + " — keep this tab visible)";
+  }
+
+  function seekTo(time) {
+    return new Promise(function (resolve) {
+      if (Math.abs(video.currentTime - time) < 0.02 && video.readyState >= 2) { resolve(); return; }
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        video.removeEventListener("seeked", finish);
+        resolve();
+      }
+      video.addEventListener("seeked", finish);
+      video.currentTime = time;
+      setTimeout(finish, 2500); // never hang the export on a missed event
+    });
+  }
+
+  function cleanupExport() {
+    if (exportTimer) { clearInterval(exportTimer); exportTimer = null; }
+    if (exportSafetyTimer) { clearTimeout(exportSafetyTimer); exportSafetyTimer = null; }
+    if (exportAudioDest && audioGain) {
+      try { audioGain.disconnect(exportAudioDest); } catch (e) { /* already gone */ }
+    }
+    exportAudioDest = null;
+    if (exportCanvasStream) {
+      exportCanvasStream.getTracks().forEach(function (tr) { tr.stop(); });
+      exportCanvasStream = null;
+    }
+    recorder = null;
+    exporting = false;
+    setExportUI(false);
+    updatePlayBtn();
+  }
+
+  function finishExport() {
+    if (!exporting || !recorder) return;
+    video.pause();
+    if (recorder.state !== "inactive") recorder.stop(); // onstop builds the file
+    else cleanupExport();
+  }
+
+  cancelExportBtn.addEventListener("click", function () {
+    if (!exporting) return;
+    exportCancelled = true;
+    setStatus(exportStatus, "Cancelling export…");
+    finishExport();
+  });
+
+  exportBtn.addEventListener("click", function () {
+    if (exporting || !hasVideo) return;
+    if (!exportSupported()) {
+      setStatus(exportStatus, "This browser cannot record video (MediaRecorder is missing), so export is unavailable here. Try Chrome or Edge on desktop/Android.", "error");
+      return;
+    }
+    exportMime = pickMime();
+    if (!exportMime) {
+      setStatus(exportStatus, "This browser's recorder does not support WebM, so export is unavailable here. Try Chrome or Edge.", "error");
+      return;
+    }
+    var len = trimEnd - trimStart;
+    if (len < 0.1) {
+      setStatus(exportStatus, "Your trim is empty — widen it before exporting.", "error");
+      return;
+    }
+
+    exporting = true;
+    exportCancelled = false;
+    exportChunks = [];
+    clearDownload();
+    setExportUI(true);
+    updateExportProgress(trimStart);
+    video.pause();
+    setStatus(exportStatus, "Preparing export…");
+
+    ensureAudioGraph()
+      .catch(function () { return null; }) // fall through: video-only export
+      .then(function () {
+        if (exportCancelled) { cleanupExport(); setStatus(exportStatus, "Export cancelled. Nothing was saved."); return null; }
+
+        var tracks = [];
+        exportCanvasStream = canvas.captureStream(30);
+        tracks = tracks.concat(exportCanvasStream.getVideoTracks());
+        var withAudio = false;
+        if (audioCtx && audioGain) {
+          exportAudioDest = audioCtx.createMediaStreamDestination();
+          audioGain.connect(exportAudioDest);
+          tracks = tracks.concat(exportAudioDest.stream.getAudioTracks());
+          withAudio = true;
+        }
+        var stream = new MediaStream(tracks);
+        recorder = new MediaRecorder(stream, {
+          mimeType: exportMime,
+          videoBitsPerSecond: 8000000,
+          audioBitsPerSecond: 192000
+        });
+        recorder.ondataavailable = function (e) {
+          if (e.data && e.data.size > 0) exportChunks.push(e.data);
+        };
+        recorder.onerror = function (e) {
+          exportCancelled = true;
+          video.pause();
+          cleanupExport();
+          setStatus(exportStatus, "Export failed while recording" + (e.error ? ": " + e.error.message : "") + ". Try a shorter clip or Chrome/Edge.", "error");
+        };
+        recorder.onstop = function () {
+          var wasCancelled = exportCancelled;
+          var chunks = exportChunks;
+          exportChunks = [];
+          cleanupExport();
+          if (wasCancelled) {
+            setStatus(exportStatus, "Export cancelled. Nothing was saved.");
+            return;
+          }
+          if (!chunks.length) {
+            setStatus(exportStatus, "Export produced no data. Keep this tab visible and try again, ideally in Chrome or Edge.", "error");
+            return;
+          }
+          var blob = new Blob(chunks, { type: "video/webm" });
+          downloadUrl = URL.createObjectURL(blob);
+          var base = (projectName.value.trim() || originalName.replace(/\.[^.]+$/, "") || "allcraft-edit")
+            .replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "allcraft-edit";
+          downloadLink.href = downloadUrl;
+          downloadLink.download = base + "-allcraft.webm";
+          downloadMeta.textContent = fmtBytes(blob.size) + " · " + len.toFixed(1) + "s · " +
+            canvas.width + "×" + canvas.height + " WebM";
+          downloadWrap.classList.add("active");
+          updateRecent(projectName.value.trim() || "Untitled edit");
+          setStatus(exportStatus, "Done — your WebM is ready to download.", "ok");
+        };
+
+        return seekTo(trimStart).then(function () {
+          if (exportCancelled) { cleanupExport(); setStatus(exportStatus, "Export cancelled. Nothing was saved."); return null; }
+          video.playbackRate = Number(speedSel.value);
+          drawFrame();
+          recorder.start(250);
+          var eta = len / Number(speedSel.value);
+          setStatus(exportStatus, "Recording in real time — about " + Math.ceil(eta) +
+            "s for this clip" + (withAudio ? ", with sound" : ", without sound (Web Audio unavailable)") +
+            ". Keep this tab visible.");
+          // Backup end-check in case animation frames are throttled.
+          exportTimer = setInterval(function () {
+            if (!exporting) return;
+            updateExportProgress(video.currentTime || trimStart);
+            if ((video.currentTime || 0) >= trimEnd - 0.03 || video.ended) finishExport();
+          }, 120);
+          exportSafetyTimer = setTimeout(function () { finishExport(); }, (eta + 8) * 1000);
+          return video.play();
+        });
+      })
+      .catch(function (err) {
+        if (recorder && recorder.state !== "inactive") {
+          exportCancelled = true;
+          try { recorder.stop(); } catch (e) { cleanupExport(); }
+        } else {
+          cleanupExport();
+        }
+        setStatus(exportStatus, "Export could not start: " + err.message, "error");
+      });
+  });
+
+  /* ---------- Init ---------- */
+
+  if (!exportSupported()) {
+    exportBtn.disabled = true;
+    setStatus(exportStatus, "Heads-up: this browser cannot record video (MediaRecorder is missing), so WebM export is unavailable here. Editing and preview still work — open this page in Chrome or Edge to export.", "error");
+  }
+  try {
+    var saved = localStorage.getItem(PROJECT_KEY);
+    if (saved && applySettings(JSON.parse(saved))) {
+      setStatus(projectStatus, "Your saved settings were restored. Choose your video to apply the trim.");
+    }
+  } catch (e) { /* first visit or storage unavailable */ }
+  applyVolume();
+  syncTrimUI();
+  drawFrame();
+})();
+</script>
+</body>
+</html>

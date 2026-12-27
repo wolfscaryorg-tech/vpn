@@ -1,0 +1,1189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0f">
+<meta name="description" content="AllCraft 3D — browser 3D modeling by AllCraft Studio. Add sharp shapes, combine or cut them, set exact dimensions, and export GLB or PNG.">
+<title>AllCraft 3D — AllCraft Studio</title>
+<style>
+  :root{
+    color-scheme:dark;
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    color:#f5f5f6;background:#0b0c0f;
+    --panel:#17181c;--panel2:#111215;--line:#292a30;--orange:#ff922b;--orange-light:#ffb25c;
+    --muted:#a4a6ad;--green:#67d79a;--red:#ff8787;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-width:320px;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#282018 0,#0b0c0f 42rem)}
+  button,input,select{font:inherit}
+  button,a{-webkit-tap-highlight-color:transparent}
+  button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--orange-light);outline-offset:2px}
+  a{color:inherit;text-decoration:none}
+
+  .app-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;
+    padding:12px max(16px,calc((100% - 1400px)/2));border-bottom:1px solid rgb(255 255 255/7%);
+    background:rgb(10 11 13/88%);position:sticky;top:0;z-index:30;backdrop-filter:blur(10px)}
+  .brand{display:inline-flex;align-items:center;gap:10px;font-size:19px;font-weight:800;letter-spacing:-.04em}
+  .brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--orange);
+    color:#211105;font-size:15px;font-weight:900;letter-spacing:-.02em}
+  .brand small{display:block;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--orange-light)}
+  nav{display:flex;flex-wrap:wrap;gap:6px}
+  nav a{min-height:38px;display:inline-flex;align-items:center;padding:0 13px;border:1px solid var(--line);
+    border-radius:999px;background:#000;color:#fff;font-size:12px;font-weight:700}
+  nav a:hover{border-color:var(--orange)}
+  nav a[aria-current="page"]{background:var(--orange);border-color:transparent;color:#211105}
+
+  .wrap{width:min(1400px,calc(100% - 24px));margin:14px auto 40px}
+  .title-row{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 18px;margin:4px 2px 12px}
+  h1{margin:0;font-size:clamp(26px,4vw,38px);letter-spacing:-.05em}
+  h1 span{color:var(--orange)}
+  .tagline{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.55;max-width:640px}
+  .save-note{font-size:11px;color:#c7a77e;border:1px solid rgb(255 146 43/28%);background:rgb(255 146 43/7%);
+    border-radius:999px;padding:7px 11px;font-weight:650}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;padding:10px;border:1px solid var(--line);
+    border-radius:16px;background:linear-gradient(145deg,var(--panel),var(--panel2))}
+  .tool-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border:1px solid #23242a;border-radius:12px;background:rgb(0 0 0/22%)}
+  .tool-group legend,.group-label{font-size:9px;font-weight:850;letter-spacing:.16em;text-transform:uppercase;color:#8c8e95;padding:0 2px}
+  .btn{min-height:38px;padding:0 12px;border:1px solid #3a3b42;border-radius:10px;background:#202126;color:#f5f5f6;
+    font-size:12px;font-weight:750;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{border-color:var(--orange)}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--orange);border-color:transparent;color:#211105}
+  .btn.primary:hover{background:var(--orange-light)}
+  .btn.danger:hover{border-color:var(--red);color:var(--red)}
+  .btn[aria-pressed="true"]{background:var(--orange);border-color:transparent;color:#211105}
+  .btn kbd{font:inherit;font-size:10px;opacity:.65;border:1px solid currentColor;border-radius:4px;padding:0 4px}
+  .toggle{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 10px;border:1px solid #3a3b42;
+    border-radius:10px;background:#202126;font-size:12px;font-weight:750;cursor:pointer}
+  .toggle input{accent-color:var(--orange);width:16px;height:16px;margin:0}
+  .project-name{min-height:38px;width:150px;padding:0 10px;border:1px solid #3a3b42;border-radius:10px;background:#0d0e11;color:#fff;font-size:12px;font-weight:650}
+
+  .status{margin:10px 0;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:#101114;
+    color:#d8d9de;font-size:13px;line-height:1.5;min-height:42px;display:flex;align-items:center;gap:9px}
+  .status::before{content:"";flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--orange)}
+  .status.ok::before{background:var(--green)}
+  .status.warn::before{background:var(--red)}
+
+  .editor{display:grid;grid-template-columns:minmax(0,1fr) 308px;gap:12px;align-items:start}
+  .viewport{position:relative;height:min(72vh,760px);min-height:420px;border:1px solid var(--line);border-radius:18px;
+    overflow:hidden;background:#0e0f12;touch-action:none}
+  .viewport canvas{display:block;width:100%;height:100%}
+  .overlay{position:absolute;z-index:5;pointer-events:none;font-size:11px;font-weight:700;color:#e8e9ec;
+    background:rgb(10 11 13/72%);border:1px solid rgb(255 255 255/12%);border-radius:999px;padding:6px 10px;backdrop-filter:blur(6px)}
+  .overlay.tl{top:10px;left:10px}
+  .overlay.tr{top:10px;right:10px;color:var(--orange-light)}
+  .overlay.bl{bottom:10px;left:10px;color:var(--muted);font-weight:600;border-radius:12px;max-width:calc(100% - 20px)}
+
+  .panel{display:grid;gap:12px}
+  .card{border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--panel),var(--panel2));padding:14px}
+  .card h2{margin:0 0 4px;font-size:14px;letter-spacing:-.02em}
+  .card .hint{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.55}
+  fieldset{border:0;margin:0;padding:0;min-width:0}
+  fieldset:disabled{opacity:.45}
+  .sel-info{font-size:13px;font-weight:800;color:var(--orange-light);margin:0 0 8px;word-break:break-word}
+  .dims{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;font-weight:700;
+    background:#0d0e11;border:1px solid #26272e;border-radius:11px;padding:10px 12px;margin:0 0 12px;line-height:1.6}
+  .dims small{display:block;font-family:inherit;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8c8e95}
+  .field-label{font-size:10px;font-weight:850;letter-spacing:.14em;text-transform:uppercase;color:#8c8e95;margin:12px 0 6px}
+  .xyz{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .xyz label{display:grid;gap:3px;font-size:10px;font-weight:800;color:var(--muted)}
+  .xyz label b{color:var(--orange-light)}
+  .xyz input{width:100%;min-height:38px;padding:0 7px;border:1px solid #34353c;border-radius:9px;background:#0d0e11;color:#fff;
+    font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .mat-row{display:flex;align-items:center;gap:10px;margin-top:4px}
+  .mat-row label{font-size:12px;font-weight:700;color:var(--muted)}
+  input[type="color"]{width:52px;height:38px;padding:3px;border:1px solid #34353c;border-radius:9px;background:#0d0e11;cursor:pointer}
+  .slider-row{display:grid;grid-template-columns:86px 1fr 38px;align-items:center;gap:8px;margin-top:10px;font-size:12px;font-weight:700;color:var(--muted)}
+  .slider-row output{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#fff;text-align:right}
+  input[type="range"]{accent-color:var(--orange);width:100%}
+  .object-list{display:grid;gap:5px;max-height:220px;overflow:auto}
+  .object-list button{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;min-height:36px;
+    padding:0 10px;border:1px solid #2c2d34;border-radius:9px;background:#141519;color:#e8e9ec;font-size:12px;font-weight:700;cursor:pointer}
+  .object-list button:hover{border-color:var(--orange)}
+  .object-list button.selected{background:rgb(255 146 43/16%);border-color:var(--orange);color:var(--orange-light)}
+  .object-list .empty{color:var(--muted);font-size:12px;margin:0}
+  .shortcuts{margin:0;padding-left:17px;color:var(--muted);font-size:12px;line-height:1.85}
+  .shortcuts b{color:#fff}
+  .small{color:#8c8e95;font-size:11px;line-height:1.6;margin:8px 0 0}
+  footer{margin-top:16px;color:#777981;font-size:11px;line-height:1.6;text-align:center}
+
+  @media (max-width:900px){
+    .editor{grid-template-columns:1fr}
+    .viewport{height:56vh;min-height:340px}
+    .panel{grid-template-columns:1fr}
+    .project-name{width:130px}
+  }
+  @media (max-width:520px){
+    .wrap{width:calc(100% - 16px)}
+    .btn{padding:0 9px;font-size:11px}
+    .overlay.bl{display:none}
+    nav a{padding:0 10px}
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.0/build/index.module.js",
+    "three-bvh-csg": "https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.16/build/index.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<header class="app-header">
+  <a class="brand" href="preview.html" aria-label="AllCraft Studio home">
+    <span class="brand-mark" aria-hidden="true">AC</span>
+    <span>AllCraft Studio<small>AllCraft 3D</small></span>
+  </a>
+  <nav aria-label="AllCraft Studio">
+    <a href="dashboard.html">Dashboard</a>
+    <a href="preview.html">VPN</a>
+    <a href="3d.html" aria-current="page">3D</a>
+    <a href="edit.html">Edit</a>
+    <a href="sites.html">Sites</a>
+    <a href="guide.html">Guide</a>
+      <a href="account.html">Account</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="title-row">
+    <div>
+      <h1>AllCraft <span>3D</span></h1>
+      <p class="tagline">Sharp3D precision meets Blender creativity: add sharp shapes, snap them to the grid,
+      set exact dimensions, combine or cut them into one model, then export.</p>
+    </div>
+    <span class="save-note">Projects are saved only in this browser (localStorage).</span>
+  </div>
+
+  <div class="toolbar" role="toolbar" aria-label="3D tools">
+    <div class="tool-group" role="group" aria-label="Add shape">
+      <span class="group-label">Add</span>
+      <button class="btn" type="button" data-add="cube">▦ Cube</button>
+      <button class="btn" type="button" data-add="sphere">● Sphere</button>
+      <button class="btn" type="button" data-add="cylinder">▮ Cylinder</button>
+      <button class="btn" type="button" data-add="cone">▲ Cone</button>
+      <button class="btn" type="button" data-add="torus">◎ Torus</button>
+    </div>
+
+    <div class="tool-group" role="group" aria-label="Transform mode">
+      <span class="group-label">Mode</span>
+      <button class="btn" type="button" data-mode="translate" aria-pressed="true">Move <kbd>G</kbd></button>
+      <button class="btn" type="button" data-mode="rotate" aria-pressed="false">Rotate <kbd>R</kbd></button>
+      <button class="btn" type="button" data-mode="scale" aria-pressed="false">Scale <kbd>S</kbd></button>
+      <label class="toggle"><input type="checkbox" id="snapToggle" checked> Snap 0.25 / 15°</label>
+      <label class="toggle"><input type="checkbox" id="gridToggle" checked> Grid</label>
+      <label class="toggle"><input type="checkbox" id="multiToggle"> Multi-select</label>
+    </div>
+
+    <div class="tool-group" role="group" aria-label="Edit selected">
+      <span class="group-label">Edit</span>
+      <button class="btn" type="button" id="duplicateBtn">Duplicate</button>
+      <button class="btn danger" type="button" id="deleteBtn">Delete</button>
+      <button class="btn" type="button" id="combineBtn" title="Boolean-union the selected shapes into one (groups them if the CSG library failed to load)">Combine</button>
+      <button class="btn" type="button" id="cutBtn" title="Subtract the other selected shapes from the first selected shape">Cut</button>
+    </div>
+
+    <div class="tool-group" role="group" aria-label="Project">
+      <span class="group-label">Project</span>
+      <input class="project-name" id="projectName" type="text" value="My model" maxlength="60" aria-label="Project name">
+      <button class="btn primary" type="button" id="saveBtn">Save</button>
+      <button class="btn" type="button" id="loadBtn">Load</button>
+      <button class="btn danger" type="button" id="clearBtn">Clear</button>
+    </div>
+
+    <div class="tool-group" role="group" aria-label="Export">
+      <span class="group-label">Export</span>
+      <button class="btn" type="button" id="exportGlbBtn">Export GLB</button>
+      <button class="btn" type="button" id="exportPngBtn">Export PNG</button>
+    </div>
+  </div>
+
+  <p class="status" id="status" role="status" aria-live="polite">Loading 3D editor…</p>
+
+  <div class="editor">
+    <section class="viewport" id="viewport" aria-label="3D viewport. Drag to orbit, scroll to zoom, click a shape to select it.">
+      <span class="overlay tl" id="selBadge">Nothing selected</span>
+      <span class="overlay tr" id="csgBadge">Boolean: loading…</span>
+      <span class="overlay bl">Drag = orbit · Scroll / pinch = zoom · Click shape = select · Shift-click = add to selection · G / R / S = move / rotate / scale</span>
+    </section>
+
+    <aside class="panel">
+      <section class="card" aria-label="Inspector">
+        <h2>Inspector</h2>
+        <p class="hint">Exact numbers, CAD-style. Type a value and press Enter (or tap away) to apply it.</p>
+        <p class="sel-info" id="selInfo">Nothing selected — click a shape.</p>
+        <p class="dims"><small>Size X × Y × Z (bounding box)</small><span id="dimReadout">— × — × —</span></p>
+        <fieldset id="inspector">
+          <p class="field-label">Position</p>
+          <div class="xyz">
+            <label><b>X</b><input id="posX" type="number" step="0.05"></label>
+            <label><b>Y</b><input id="posY" type="number" step="0.05"></label>
+            <label><b>Z</b><input id="posZ" type="number" step="0.05"></label>
+          </div>
+          <p class="field-label">Size (scales the shape)</p>
+          <div class="xyz">
+            <label><b>X</b><input id="sizeX" type="number" step="0.05" min="0.01"></label>
+            <label><b>Y</b><input id="sizeY" type="number" step="0.05" min="0.01"></label>
+            <label><b>Z</b><input id="sizeZ" type="number" step="0.05" min="0.01"></label>
+          </div>
+          <p class="field-label">Rotation (degrees)</p>
+          <div class="xyz">
+            <label><b>X</b><input id="rotX" type="number" step="1"></label>
+            <label><b>Y</b><input id="rotY" type="number" step="1"></label>
+            <label><b>Z</b><input id="rotZ" type="number" step="1"></label>
+          </div>
+          <p class="small" id="rotNote" hidden>Rotation numbers apply to a single shape. With several selected, use the Rotate gizmo to spin them together.</p>
+
+          <p class="field-label">Material</p>
+          <div class="mat-row">
+            <label for="colorInput">Color</label>
+            <input id="colorInput" type="color" value="#ff922b">
+          </div>
+          <div class="slider-row">
+            <label for="roughInput">Roughness</label>
+            <input id="roughInput" type="range" min="0" max="1" step="0.01" value="0.45">
+            <output id="roughVal">0.45</output>
+          </div>
+          <div class="slider-row">
+            <label for="metalInput">Metalness</label>
+            <input id="metalInput" type="range" min="0" max="1" step="0.01" value="0.05">
+            <output id="metalVal">0.05</output>
+          </div>
+        </fieldset>
+      </section>
+
+      <section class="card" aria-label="Objects">
+        <h2>Objects</h2>
+        <p class="hint">Tap a name to select it. Shift-click (or turn on Multi-select) to pick several for Combine / Cut.
+        For Cut, the <b>first</b> shape you select is the one that stays, and the rest are subtracted from it.</p>
+        <div class="object-list" id="objectList"></div>
+      </section>
+
+      <section class="card" aria-label="Shortcuts and notes">
+        <h2>Shortcuts</h2>
+        <ul class="shortcuts">
+          <li><b>G</b> move · <b>R</b> rotate · <b>S</b> scale</li>
+          <li><b>Ctrl/⌘ + D</b> duplicate · <b>Delete</b> delete</li>
+          <li><b>Esc</b> deselect · <b>Ctrl/⌘ + S</b> save</li>
+        </ul>
+        <p class="small">Save stores shapes, transforms, colors and materials in this browser only — clearing
+        browser data deletes the project. Combined/cut shapes save their full geometry; very large models may
+        hit the browser storage limit, and Save will say so honestly instead of pretending.</p>
+      </section>
+    </aside>
+  </div>
+
+  <footer>AllCraft 3D · Part of AllCraft Studio · Made by AllCraft</footer>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status');
+const viewport = $('viewport');
+const PROJECT_KEY = 'allcraft-3d-project';
+const RECENT_KEY = 'allcraft-recent';
+
+function setStatus(message, kind = '') {
+  statusEl.textContent = message;
+  statusEl.className = 'status' + (kind ? ' ' + kind : '');
+}
+const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2);
+const round5 = (n) => Math.round(n * 1e5) / 1e5;
+const clampSize = (n) => Math.max(0.01, n);
+
+/* ---------- Scene ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e0f12);
+scene.fog = new THREE.Fog(0x0e0f12, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 200);
+camera.position.set(6.5, 5, 8.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+viewport.appendChild(renderer.domElement);
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.target.set(0, 0.6, 0);
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.08;
+orbit.maxPolarAngle = Math.PI * 0.495;
+orbit.minDistance = 2;
+orbit.maxDistance = 40;
+
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2118, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(6, 10, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -10; sun.shadow.camera.right = 10;
+sun.shadow.camera.top = 10; sun.shadow.camera.bottom = -10;
+sun.shadow.camera.far = 40;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffc38a, 0.5);
+fill.position.set(-7, 4, -6);
+scene.add(fill);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60),
+  new THREE.ShadowMaterial({ opacity: 0.32 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.002;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const grid = new THREE.GridHelper(24, 24, 0xff922b, 0x2c2d34);
+grid.material.transparent = true;
+grid.material.opacity = 0.55;
+scene.add(grid);
+
+/* ---------- State ---------- */
+let objects = [];          // top-level selectable objects (meshes or groups)
+let selected = [];         // in selection order (first = cut base)
+let helpers = [];          // BoxHelper outlines
+const counters = { cube: 0, sphere: 0, cylinder: 0, cone: 0, torus: 0, group: 0, csg: 0 };
+const PALETTE = ['#ff922b', '#4dabf7', '#69db7c', '#f783ac', '#ffd43b', '#9775fa', '#3bc9db', '#ffa8a8'];
+let paletteIndex = 0;
+
+/* Multi-select pivot: gizmo attaches here, deltas are applied to each shape. */
+const pivot = new THREE.Group();
+pivot.name = '__pivot';
+scene.add(pivot);
+let pivotActive = false;
+let syncingPivot = false;
+let pivotStartInverse = new THREE.Matrix4();
+let startMatrices = new Map();
+
+const transform = new TransformControls(camera, renderer.domElement);
+transform.setSize(0.9);
+scene.add(transform);
+
+function applySnap() {
+  const on = $('snapToggle').checked;
+  transform.setTranslationSnap(on ? 0.25 : null);
+  transform.setRotationSnap(on ? THREE.MathUtils.degToRad(15) : null);
+  transform.setScaleSnap(on ? 0.25 : null);
+}
+applySnap();
+
+transform.addEventListener('dragging-changed', (event) => {
+  orbit.enabled = !event.value;
+  if (!event.value && pivotActive) setupTransformAttachment(); // re-center pivot after a drag
+  if (!event.value) updatePanel();
+});
+transform.addEventListener('objectChange', () => {
+  if (syncingPivot) return;
+  if (pivotActive) {
+    pivot.updateMatrixWorld(true);
+    const delta = new THREE.Matrix4().multiplyMatrices(pivot.matrixWorld, pivotStartInverse);
+    for (const obj of selected) {
+      const start = startMatrices.get(obj);
+      if (!start) continue;
+      const m = new THREE.Matrix4().multiplyMatrices(delta, start);
+      m.decompose(obj.position, obj.quaternion, obj.scale);
+      obj.updateMatrixWorld(true);
+    }
+  }
+  updatePanel();
+});
+
+function capturePivotStarts() {
+  pivot.updateMatrixWorld(true);
+  pivotStartInverse = pivot.matrixWorld.clone().invert();
+  startMatrices = new Map(selected.map((o) => { o.updateMatrixWorld(true); return [o, o.matrixWorld.clone()]; }));
+}
+
+function setupTransformAttachment() {
+  syncingPivot = true;
+  if (selected.length === 1) {
+    pivotActive = false;
+    transform.attach(selected[0]);
+  } else if (selected.length > 1) {
+    pivotActive = true;
+    pivot.position.copy(combinedBox(selected).getCenter(new THREE.Vector3()));
+    pivot.rotation.set(0, 0, 0);
+    pivot.scale.set(1, 1, 1);
+    capturePivotStarts();
+    transform.attach(pivot);
+  } else {
+    pivotActive = false;
+    transform.detach();
+  }
+  syncingPivot = false;
+}
+
+/* ---------- Shapes ---------- */
+function geometryFor(type) {
+  switch (type) {
+    case 'sphere': return new THREE.SphereGeometry(0.6, 40, 28);
+    case 'cylinder': return new THREE.CylinderGeometry(0.5, 0.5, 1.2, 40);
+    case 'cone': return new THREE.ConeGeometry(0.6, 1.2, 40);
+    case 'torus': return new THREE.TorusGeometry(0.6, 0.22, 24, 56);
+    default: return new THREE.BoxGeometry(1, 1, 1);
+  }
+}
+const REST_Y = { cube: 0.5, sphere: 0.6, cylinder: 0.6, cone: 0.6, torus: 0.82 };
+const LABEL = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', torus: 'Torus' };
+
+function makeMaterial(color, roughness = 0.45, metalness = 0.05) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness });
+}
+
+function createMesh(type, name, color, roughness, metalness) {
+  const mesh = new THREE.Mesh(geometryFor(type), makeMaterial(color, roughness, metalness));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = name;
+  mesh.userData = { type, name };
+  return mesh;
+}
+
+function addShape(type, opts = {}) {
+  counters[type] = (counters[type] || 0) + 1;
+  const name = opts.name || `${LABEL[type]} ${counters[type]}`;
+  const color = opts.color || PALETTE[paletteIndex++ % PALETTE.length];
+  const mesh = createMesh(type, name, color, opts.roughness, opts.metalness);
+  const slot = objects.length % 6;
+  mesh.position.set((slot - 2) * 0.55, REST_Y[type] || 0.5, (slot % 2) * 0.7 - 0.35);
+  if (opts.position) mesh.position.fromArray(opts.position);
+  if (opts.rotation) mesh.rotation.set(opts.rotation[0], opts.rotation[1], opts.rotation[2]);
+  if (opts.scale) mesh.scale.fromArray(opts.scale);
+  scene.add(mesh);
+  objects.push(mesh);
+  return mesh;
+}
+
+function getLeaves(obj) {
+  if (obj.isMesh) return [obj];
+  const leaves = [];
+  obj.traverse((child) => { if (child.isMesh) leaves.push(child); });
+  return leaves;
+}
+function selectedLeaves() { return selected.flatMap(getLeaves); }
+
+function combinedBox(list) {
+  const box = new THREE.Box3();
+  for (const obj of list) box.union(new THREE.Box3().setFromObject(obj));
+  return box;
+}
+
+function disposeObject(obj) {
+  for (const leaf of getLeaves(obj)) {
+    leaf.geometry.dispose();
+    if (Array.isArray(leaf.material)) leaf.material.forEach((m) => m.dispose());
+    else leaf.material.dispose();
+  }
+}
+function removeObjects(list) {
+  for (const obj of list) {
+    scene.remove(obj);
+    disposeObject(obj);
+  }
+  objects = objects.filter((o) => !list.includes(o));
+  selected = selected.filter((o) => !list.includes(o));
+}
+
+/* ---------- Selection ---------- */
+function refreshHighlight() {
+  for (const obj of objects) {
+    const on = selected.includes(obj);
+    for (const leaf of getLeaves(obj)) {
+      const mats = Array.isArray(leaf.material) ? leaf.material : [leaf.material];
+      for (const mat of mats) {
+        if (mat.emissive) {
+          mat.emissive.setHex(on ? 0xff922b : 0x000000);
+          mat.emissiveIntensity = on ? 0.28 : 0;
+        }
+      }
+    }
+  }
+  for (const helper of helpers) { scene.remove(helper); helper.geometry.dispose(); helper.material.dispose(); }
+  helpers = selected.map((obj) => {
+    const helper = new THREE.BoxHelper(obj, 0xff922b);
+    helper.material.depthTest = false;
+    helper.material.transparent = true;
+    helper.material.opacity = 0.9;
+    helper.renderOrder = 10;
+    scene.add(helper);
+    return helper;
+  });
+}
+
+function selectObjects(list) {
+  selected = list.filter((o) => objects.includes(o));
+  refreshHighlight();
+  setupTransformAttachment();
+  refreshOutliner();
+  updatePanel();
+}
+
+function refreshOutliner() {
+  const list = $('objectList');
+  list.innerHTML = '';
+  if (!objects.length) {
+    list.innerHTML = '<p class="empty">No shapes yet — add one above.</p>';
+    return;
+  }
+  for (const obj of objects) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = selected.includes(obj) ? 'selected' : '';
+    const kind = obj.userData.type === 'group' ? 'group'
+      : obj.userData.type === 'csg' || obj.userData.type === 'custom' ? 'combined' : obj.userData.type;
+    btn.innerHTML = `<span></span><span>${kind}</span>`;
+    btn.firstChild.textContent = obj.userData.name || obj.name;
+    btn.addEventListener('click', (event) => pickObject(obj, event.shiftKey || $('multiToggle').checked));
+    list.appendChild(btn);
+  }
+}
+
+function pickObject(obj, additive) {
+  if (additive) {
+    selectObjects(selected.includes(obj) ? selected.filter((o) => o !== obj) : [...selected, obj]);
+  } else {
+    selectObjects([obj]);
+  }
+  if (selected.length) {
+    setStatus(selected.length === 1
+      ? `Selected ${selected[0].userData.name}. G move · R rotate · S scale.`
+      : `${selected.length} shapes selected. Combine unions them; Cut subtracts the rest from ${selected[0].userData.name}.`);
+  }
+}
+
+/* Click / tap picking (only when the pointer barely moved, so orbiting never deselects). */
+const raycaster = new THREE.Raycaster();
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', (event) => { downPos = [event.clientX, event.clientY]; });
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (!downPos) return;
+  const moved = Math.hypot(event.clientX - downPos[0], event.clientY - downPos[1]);
+  downPos = null;
+  if (moved > 6 || transform.dragging) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const pointer = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(objects, true);
+  const additive = event.shiftKey || $('multiToggle').checked;
+  if (!hits.length) {
+    if (!additive) { selectObjects([]); setStatus('Nothing selected. Click a shape, or add one above.'); }
+    return;
+  }
+  let top = hits[0].object;
+  while (top.parent && !objects.includes(top)) top = top.parent;
+  if (objects.includes(top)) pickObject(top, additive);
+});
+
+/* ---------- Inspector ---------- */
+const F = {
+  pos: [$('posX'), $('posY'), $('posZ')],
+  size: [$('sizeX'), $('sizeY'), $('sizeZ')],
+  rot: [$('rotX'), $('rotY'), $('rotZ')],
+  color: $('colorInput'), rough: $('roughInput'), metal: $('metalInput'),
+};
+
+function setField(input, value) {
+  if (document.activeElement !== input) input.value = value;
+}
+
+function updatePanel() {
+  const badge = $('selBadge');
+  const info = $('selInfo');
+  $('inspector').disabled = selected.length === 0;
+  if (!selected.length) {
+    badge.textContent = 'Nothing selected';
+    info.textContent = 'Nothing selected — click a shape.';
+    $('dimReadout').textContent = '— × — × —';
+    return;
+  }
+  const box = combinedBox(selected);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  $('dimReadout').textContent = `${fmt(size.x)} × ${fmt(size.y)} × ${fmt(size.z)}`;
+  badge.textContent = selected.length === 1 ? selected[0].userData.name : `${selected.length} shapes selected`;
+  info.textContent = selected.length === 1
+    ? selected[0].userData.name
+    : `${selected.length} shapes — position/size apply to the whole selection`;
+  const pos = selected.length === 1 ? selected[0].position : center;
+  ['x', 'y', 'z'].forEach((axis, i) => {
+    setField(F.pos[i], fmt(pos[axis]));
+    setField(F.size[i], fmt(size[axis]));
+  });
+  const multi = selected.length > 1;
+  $('rotNote').hidden = !multi;
+  F.rot.forEach((input, i) => {
+    input.disabled = multi;
+    if (!multi) setField(input, fmt(THREE.MathUtils.radToDeg(selected[0].rotation[['x', 'y', 'z'][i]])));
+  });
+  const leaf = selectedLeaves()[0];
+  if (leaf) {
+    const mat = Array.isArray(leaf.material) ? leaf.material[0] : leaf.material;
+    if (document.activeElement !== F.color) F.color.value = '#' + mat.color.getHexString();
+    if (document.activeElement !== F.rough) F.rough.value = mat.roughness;
+    if (document.activeElement !== F.metal) F.metal.value = mat.metalness;
+    $('roughVal').textContent = Number(F.rough.value).toFixed(2);
+    $('metalVal').textContent = Number(F.metal.value).toFixed(2);
+  }
+}
+
+F.pos.forEach((input, i) => input.addEventListener('change', () => {
+  const value = parseFloat(input.value);
+  if (!selected.length || Number.isNaN(value)) return updatePanel();
+  const axis = ['x', 'y', 'z'][i];
+  if (selected.length === 1) {
+    selected[0].position[axis] = value;
+  } else {
+    const center = combinedBox(selected).getCenter(new THREE.Vector3());
+    const delta = value - center[axis];
+    for (const obj of selected) obj.position[axis] += delta;
+    setupTransformAttachment();
+  }
+  updatePanel();
+}));
+
+F.size.forEach((input, i) => input.addEventListener('change', () => {
+  const value = parseFloat(input.value);
+  if (!selected.length || Number.isNaN(value)) return updatePanel();
+  const axis = ['x', 'y', 'z'][i];
+  const box = combinedBox(selected);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  if (size[axis] < 1e-6) return updatePanel();
+  const factor = clampSize(value) / size[axis];
+  for (const obj of selected) {
+    if (selected.length > 1) obj.position[axis] = center[axis] + (obj.position[axis] - center[axis]) * factor;
+    obj.scale[axis] *= factor;
+    obj.updateMatrixWorld(true);
+  }
+  if (selected.length > 1) setupTransformAttachment();
+  updatePanel();
+  setStatus(`Size ${axis.toUpperCase()} set to ${fmt(clampSize(value))}.`, 'ok');
+}));
+
+F.rot.forEach((input, i) => input.addEventListener('change', () => {
+  const value = parseFloat(input.value);
+  if (selected.length !== 1 || Number.isNaN(value)) return updatePanel();
+  selected[0].rotation[['x', 'y', 'z'][i]] = THREE.MathUtils.degToRad(value);
+  updatePanel();
+}));
+
+F.color.addEventListener('input', () => {
+  for (const leaf of selectedLeaves()) {
+    const mats = Array.isArray(leaf.material) ? leaf.material : [leaf.material];
+    mats.forEach((mat) => mat.color.set(F.color.value));
+  }
+});
+F.rough.addEventListener('input', () => {
+  $('roughVal').textContent = Number(F.rough.value).toFixed(2);
+  for (const leaf of selectedLeaves()) {
+    const mats = Array.isArray(leaf.material) ? leaf.material : [leaf.material];
+    mats.forEach((mat) => { mat.roughness = parseFloat(F.rough.value); });
+  }
+});
+F.metal.addEventListener('input', () => {
+  $('metalVal').textContent = Number(F.metal.value).toFixed(2);
+  for (const leaf of selectedLeaves()) {
+    const mats = Array.isArray(leaf.material) ? leaf.material : [leaf.material];
+    mats.forEach((mat) => { mat.metalness = parseFloat(F.metal.value); });
+  }
+});
+
+
+/* ---------- Toolbar ---------- */
+document.querySelectorAll('[data-add]').forEach((btn) => btn.addEventListener('click', () => {
+  const mesh = addShape(btn.dataset.add);
+  selectObjects([mesh]);
+  setStatus(`Added ${mesh.userData.name}. Drag the gizmo, or type exact numbers in the Inspector.`, 'ok');
+}));
+
+function setMode(mode) {
+  transform.setMode(mode);
+  document.querySelectorAll('[data-mode]').forEach((btn) =>
+    btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode)));
+}
+document.querySelectorAll('[data-mode]').forEach((btn) =>
+  btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+
+$('snapToggle').addEventListener('change', () => {
+  applySnap();
+  setStatus($('snapToggle').checked
+    ? 'Snapping on: move/scale snap to 0.25, rotate snaps to 15°.'
+    : 'Snapping off: free move, rotate and scale.');
+});
+$('gridToggle').addEventListener('change', () => { grid.visible = $('gridToggle').checked; });
+
+function cloneObject(obj) {
+  const copy = obj.clone(true);
+  copy.traverse((child) => {
+    if (child.isMesh) {
+      child.geometry = child.geometry.clone();
+      child.material = Array.isArray(child.material)
+        ? child.material.map((m) => m.clone()) : child.material.clone();
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+  copy.userData = { ...obj.userData, name: `${obj.userData.name} copy` };
+  copy.name = copy.userData.name;
+  copy.position.x += 0.6;
+  copy.position.z += 0.6;
+  return copy;
+}
+
+function duplicateSelected() {
+  if (!selected.length) return setStatus('Select a shape first, then Duplicate.', 'warn');
+  const copies = selected.map(cloneObject);
+  for (const copy of copies) { scene.add(copy); objects.push(copy); }
+  selectObjects(copies);
+  setStatus(`Duplicated ${copies.length} shape${copies.length > 1 ? 's' : ''} (offset by 0.6 so you can see the copy).`, 'ok');
+}
+
+function deleteSelected() {
+  if (!selected.length) return setStatus('Select a shape first, then Delete.', 'warn');
+  const count = selected.length;
+  removeObjects([...selected]);
+  selectObjects([]);
+  setStatus(`Deleted ${count} shape${count > 1 ? 's' : ''}.`, 'ok');
+}
+$('duplicateBtn').addEventListener('click', duplicateSelected);
+$('deleteBtn').addEventListener('click', deleteSelected);
+
+/* ---------- Boolean CSG (three-bvh-csg), with honest fallback ---------- */
+let csg = null;
+let csgError = null;
+let csgPromise = null;
+
+function ensureCSG() {
+  if (csg || csgError) return Promise.resolve(csg);
+  if (!csgPromise) {
+    csgPromise = import('three-bvh-csg')
+      .then((mod) => {
+        if (!mod.Brush || !mod.Evaluator || mod.ADDITION === undefined || mod.SUBTRACTION === undefined) {
+          throw new Error('CSG module loaded but Brush/Evaluator are missing');
+        }
+        csg = mod;
+        $('csgBadge').textContent = 'Boolean: ready';
+        return csg;
+      })
+      .catch((err) => {
+        csgError = err;
+        $('csgBadge').textContent = 'Boolean: unavailable';
+        console.warn('three-bvh-csg failed to load:', err);
+        return null;
+      });
+  }
+  return csgPromise;
+}
+ensureCSG();
+
+function bakedBrush(leaf) {
+  leaf.updateWorldMatrix(true, false);
+  const geometry = leaf.geometry.clone();
+  geometry.applyMatrix4(leaf.matrixWorld);
+  for (const name of Object.keys(geometry.attributes)) {
+    if (!['position', 'normal', 'uv'].includes(name)) geometry.deleteAttribute(name);
+  }
+  const brush = new csg.Brush(geometry);
+  brush.updateMatrixWorld(true);
+  return brush;
+}
+
+function brushToMesh(brush, name, sourceLeaf) {
+  const geometry = brush.geometry;
+  if (!geometry || !geometry.attributes.position || geometry.attributes.position.count === 0) {
+    throw new Error('boolean result was empty');
+  }
+  const sourceMat = Array.isArray(sourceLeaf.material) ? sourceLeaf.material[0] : sourceLeaf.material;
+  const mesh = new THREE.Mesh(geometry, sourceMat.clone());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = name;
+  mesh.userData = { type: 'csg', name };
+  return mesh;
+}
+
+function groupSelected() {
+  counters.group += 1;
+  const group = new THREE.Group();
+  const name = `Group ${counters.group}`;
+  group.name = name;
+  group.userData = { type: 'group', name };
+  scene.add(group);
+  for (const obj of selected) group.attach(obj); // keeps world positions
+  objects = objects.filter((o) => !selected.includes(o));
+  objects.push(group);
+  selectObjects([group]);
+  return group;
+}
+
+async function combineSelected() {
+  if (selected.length < 2) {
+    return setStatus('Combine needs at least 2 shapes. Shift-click (or turn on Multi-select) to pick more.', 'warn');
+  }
+  const originals = [...selected];
+  const leaves = selectedLeaves();
+  await ensureCSG();
+  if (!csg) {
+    groupSelected();
+    return setStatus('The boolean CSG library failed to load, so the shapes were grouped instead — not boolean-merged. ' +
+      'The group still moves, scales, saves and exports as one object.', 'warn');
+  }
+  try {
+    const evaluator = new csg.Evaluator();
+    evaluator.useGroups = false;
+    let result = bakedBrush(leaves[0]);
+    for (const leaf of leaves.slice(1)) {
+      result = evaluator.evaluate(result, bakedBrush(leaf), csg.ADDITION);
+      result.updateMatrixWorld(true);
+    }
+    counters.csg += 1;
+    const mesh = brushToMesh(result, `Combined ${counters.csg}`, leaves[0]);
+    removeObjects(originals);
+    scene.add(mesh);
+    objects.push(mesh);
+    selectObjects([mesh]);
+    setStatus(`Combined ${originals.length} shapes into one solid (boolean union).`, 'ok');
+  } catch (err) {
+    console.warn('CSG union failed:', err);
+    groupSelected();
+    setStatus('Boolean union failed on these shapes, so they were grouped instead — not merged into one solid. ' +
+      'Try moving them so they overlap more, then Combine again.', 'warn');
+  }
+}
+
+async function cutSelected() {
+  if (selected.length < 2) {
+    return setStatus('Cut needs at least 2 shapes: select the shape to keep first, then the shape(s) to subtract.', 'warn');
+  }
+  const originals = [...selected];
+  const baseLeaves = getLeaves(originals[0]);
+  const cutterLeaves = originals.slice(1).flatMap(getLeaves);
+  await ensureCSG();
+  if (!csg) {
+    return setStatus('Cut needs the boolean CSG library (three-bvh-csg), which failed to load — so nothing was cut. ' +
+      'Check your connection and reload the page, then try Cut again.', 'warn');
+  }
+  try {
+    const evaluator = new csg.Evaluator();
+    evaluator.useGroups = false;
+    const results = [];
+    for (const base of baseLeaves) {
+      let result = bakedBrush(base);
+      for (const cutter of cutterLeaves) {
+        result = evaluator.evaluate(result, bakedBrush(cutter), csg.SUBTRACTION);
+        result.updateMatrixWorld(true);
+      }
+      results.push(brushToMesh(result, `${originals[0].userData.name} cut`, base));
+    }
+    removeObjects(originals);
+    let finalObject;
+    if (results.length === 1) {
+      finalObject = results[0];
+    } else {
+      counters.group += 1;
+      finalObject = new THREE.Group();
+      finalObject.name = `${originals[0].userData.name} cut`;
+      finalObject.userData = { type: 'group', name: finalObject.name };
+      results.forEach((mesh) => finalObject.add(mesh));
+    }
+    scene.add(finalObject);
+    objects.push(finalObject);
+    selectObjects([finalObject]);
+    setStatus(`Cut done: subtracted ${originals.length - 1} shape${originals.length > 2 ? 's' : ''} from ${originals[0].userData.name}.`, 'ok');
+  } catch (err) {
+    console.warn('CSG subtraction failed:', err);
+    setStatus('Boolean cut failed on these shapes, so nothing was changed. ' +
+      'Make sure the cutting shape actually overlaps the first shape, then try again.', 'warn');
+  }
+}
+$('combineBtn').addEventListener('click', combineSelected);
+$('cutBtn').addEventListener('click', cutSelected);
+
+/* ---------- Save / load (localStorage only) ---------- */
+function serializeObject(obj) {
+  const base = {
+    name: obj.userData.name || obj.name,
+    position: obj.position.toArray().map(round5),
+    rotation: [obj.rotation.x, obj.rotation.y, obj.rotation.z].map(round5),
+    scale: obj.scale.toArray().map(round5),
+  };
+  if (!obj.isMesh) {
+    return { ...base, kind: 'group', children: obj.children.filter((c) => c.isMesh || c.children.length).map(serializeObject) };
+  }
+  const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+  const material = {
+    color: '#' + mat.color.getHexString(),
+    roughness: round5(mat.roughness),
+    metalness: round5(mat.metalness),
+  };
+  if (LABEL[obj.userData.type]) {
+    return { ...base, ...material, kind: 'mesh', type: obj.userData.type };
+  }
+  // Combined / cut shape: store the real geometry so the solid survives a reload.
+  const geometry = { position: Array.from(obj.geometry.attributes.position.array, round5) };
+  if (obj.geometry.attributes.normal) geometry.normal = Array.from(obj.geometry.attributes.normal.array, round5);
+  if (obj.geometry.attributes.uv) geometry.uv = Array.from(obj.geometry.attributes.uv.array, round5);
+  if (obj.geometry.index) geometry.index = Array.from(obj.geometry.index.array);
+  return { ...base, ...material, kind: 'custom', geometry };
+}
+
+function deserializeObject(data) {
+  let obj;
+  if (data.kind === 'group') {
+    obj = new THREE.Group();
+    obj.userData = { type: 'group', name: data.name || 'Group' };
+    for (const child of data.children || []) obj.add(deserializeObject(child));
+  } else if (data.kind === 'custom') {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(data.geometry.position, 3));
+    if (data.geometry.normal) geometry.setAttribute('normal', new THREE.Float32BufferAttribute(data.geometry.normal, 3));
+    else geometry.computeVertexNormals();
+    if (data.geometry.uv) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(data.geometry.uv, 2));
+    if (data.geometry.index) geometry.setIndex(data.geometry.index);
+    obj = new THREE.Mesh(geometry, makeMaterial(data.color, data.roughness, data.metalness));
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    obj.userData = { type: 'custom', name: data.name || 'Combined shape' };
+  } else {
+    obj = createMesh(data.type || 'cube', data.name || 'Shape', data.color, data.roughness, data.metalness);
+  }
+  obj.name = obj.userData.name;
+  if (data.position) obj.position.fromArray(data.position);
+  if (data.rotation) obj.rotation.set(data.rotation[0], data.rotation[1], data.rotation[2]);
+  if (data.scale) obj.scale.fromArray(data.scale);
+  return obj;
+}
+
+function updateRecent(name) {
+  try {
+    let recent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    if (!Array.isArray(recent)) recent = [];
+    recent = recent.filter((entry) => !(entry && entry.tool === '3d' && entry.name === name));
+    recent.unshift({ tool: '3d', name, updated: new Date().toISOString() });
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, 12)));
+  } catch (err) {
+    console.warn('Could not update recent list:', err);
+  }
+}
+
+function projectName() {
+  return $('projectName').value.trim() || 'My model';
+}
+
+function saveProject() {
+  const name = projectName();
+  const payload = {
+    name,
+    version: 1,
+    updated: new Date().toISOString(),
+    objects: objects.map(serializeObject),
+  };
+  try {
+    localStorage.setItem(PROJECT_KEY, JSON.stringify(payload));
+  } catch (err) {
+    console.warn('Save failed:', err);
+    return setStatus('Save failed: this model is too big for browser storage (combined/cut geometry takes space). ' +
+      'Export a GLB to keep it, or simplify the model and save again. Nothing was saved.', 'warn');
+  }
+  updateRecent(name);
+  setStatus(`Saved “${name}” (${objects.length} object${objects.length === 1 ? '' : 's'}) in this browser only.`, 'ok');
+}
+
+function loadProjectData(payload) {
+  // Deserialize everything first, so a damaged save cannot wipe the current scene.
+  const rebuilt = (payload.objects || []).map(deserializeObject);
+  removeObjects([...objects]);
+  selected = [];
+  for (const obj of rebuilt) {
+    scene.add(obj);
+    objects.push(obj);
+  }
+  if (payload.name) $('projectName').value = payload.name;
+  selectObjects(objects.length ? [objects[0]] : []);
+}
+
+function loadProject() {
+  let raw = null;
+  try { raw = localStorage.getItem(PROJECT_KEY); } catch (err) { /* storage unavailable */ }
+  if (!raw) return setStatus('No saved project in this browser yet. Build something and press Save.', 'warn');
+  try {
+    const payload = JSON.parse(raw);
+    loadProjectData(payload);
+    updateRecent(payload.name || projectName());
+    setStatus(`Loaded “${payload.name || 'project'}” (${objects.length} object${objects.length === 1 ? '' : 's'}) from this browser.`, 'ok');
+  } catch (err) {
+    console.warn('Load failed:', err);
+    setStatus('The saved project in this browser is damaged and could not be loaded. Your current scene was kept.', 'warn');
+  }
+}
+$('saveBtn').addEventListener('click', saveProject);
+$('loadBtn').addEventListener('click', loadProject);
+$('clearBtn').addEventListener('click', () => {
+  if (!objects.length) return setStatus('The scene is already empty.');
+  if (!window.confirm('Clear all shapes from the scene? A saved project in this browser stays saved until you press Save again.')) return;
+  removeObjects([...objects]);
+  selectObjects([]);
+  setStatus('Scene cleared. Add a shape to start again.', 'ok');
+});
+
+/* ---------- Export ---------- */
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+const safeName = () => projectName().replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'allcraft-3d';
+
+$('exportGlbBtn').addEventListener('click', () => {
+  if (!objects.length) return setStatus('Add a shape first — there is nothing to export.', 'warn');
+  const exportScene = new THREE.Scene();
+  for (const obj of objects) {
+    const copy = obj.clone(true);
+    copy.traverse((child) => {
+      if (child.isMesh) { // strip the orange selection highlight from the export
+        child.material = Array.isArray(child.material)
+          ? child.material.map((m) => m.clone()) : child.material.clone();
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((mat) => { if (mat.emissive) { mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0; } });
+      }
+    });
+    exportScene.add(copy);
+  }
+  new GLTFExporter().parse(
+    exportScene,
+    (result) => {
+      const blob = result instanceof ArrayBuffer
+        ? new Blob([result], { type: 'model/gltf-binary' })
+        : new Blob([JSON.stringify(result)], { type: 'model/gltf+json' });
+      download(blob, `${safeName()}.glb`);
+      setStatus(`Exported ${safeName()}.glb — open it in Blender or any GLB viewer.`, 'ok');
+    },
+    (err) => {
+      console.warn('GLB export failed:', err);
+      setStatus('GLB export failed. Try again, or export a PNG screenshot instead.', 'warn');
+    },
+    { binary: true }
+  );
+});
+
+$('exportPngBtn').addEventListener('click', () => {
+  // Clean shot: hide gizmo, selection outlines and grid for one frame.
+  const gridWasVisible = grid.visible;
+  transform.visible = false;
+  grid.visible = false;
+  helpers.forEach((helper) => { helper.visible = false; });
+  for (const leaf of selectedLeaves()) {
+    const mats = Array.isArray(leaf.material) ? leaf.material : [leaf.material];
+    mats.forEach((mat) => { if (mat.emissive) mat.emissiveIntensity = 0; });
+  }
+  renderer.render(scene, camera);
+  const dataUrl = renderer.domElement.toDataURL('image/png');
+  refreshHighlight(); // restore selection glow
+  transform.visible = true;
+  grid.visible = gridWasVisible;
+  helpers.forEach((helper) => { helper.visible = true; });
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = `${safeName()}.png`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setStatus(`Exported ${safeName()}.png screenshot.`, 'ok');
+});
+
+/* ---------- Keyboard (Blender-style) ---------- */
+window.addEventListener('keydown', (event) => {
+  const target = event.target;
+  const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT' || target.isContentEditable);
+  const mod = event.ctrlKey || event.metaKey;
+  if (mod && event.key.toLowerCase() === 'd') {
+    event.preventDefault();
+    if (!typing) duplicateSelected();
+    return;
+  }
+  if (mod && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    saveProject();
+    return;
+  }
+  if (typing || mod || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === 'g') setMode('translate');
+  else if (key === 'r') setMode('rotate');
+  else if (key === 's') setMode('scale');
+  else if (key === 'delete' || key === 'backspace') deleteSelected();
+  else if (key === 'escape') { selectObjects([]); setStatus('Deselected.'); }
+});
+
+/* ---------- Resize + render loop ---------- */
+function resize() {
+  const width = viewport.clientWidth;
+  const height = viewport.clientHeight;
+  if (!width || !height) return;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(viewport);
+window.addEventListener('resize', resize);
+resize();
+
+renderer.setAnimationLoop(() => {
+  orbit.update();
+  for (const helper of helpers) helper.update();
+  renderer.render(scene, camera);
+});
+
+/* ---------- Start: reload saved project, else a starter scene ---------- */
+(function init() {
+  let restored = false;
+  try {
+    const raw = localStorage.getItem(PROJECT_KEY);
+    if (raw) {
+      const payload = JSON.parse(raw);
+      if (payload && Array.isArray(payload.objects) && payload.objects.length) {
+        loadProjectData(payload);
+        restored = true;
+        setStatus(`Welcome back — loaded your saved project “${payload.name || 'My model'}” from this browser. ` +
+          'Projects are saved only in this browser.', 'ok');
+      }
+    }
+  } catch (err) {
+    console.warn('Could not restore saved project:', err);
+  }
+  if (!restored) {
+    const cube = addShape('cube', { color: '#ff922b', position: [-0.9, 0.5, 0] });
+    addShape('sphere', { color: '#4dabf7', position: [0.75, 0.6, 0.15] });
+    addShape('cylinder', { color: '#69db7c', position: [0.1, 0.6, -1.15] });
+    selectObjects([cube]);
+    setStatus('Starter scene ready. Click a shape, press G to move it, Shift-click another shape, then try Combine or Cut.');
+  }
+  refreshOutliner();
+  updatePanel();
+})();
+</script>
+<script src="support-robot.js" defer></script>
+</body>
+</html>

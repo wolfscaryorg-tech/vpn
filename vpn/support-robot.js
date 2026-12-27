@@ -165,6 +165,18 @@
         "so you aren't charged again."
     },
     {
+      id: "tools",
+      keywords: ["3d", "modeling", "modelling", "blender", "sharp3d", "video edit", "edit video", "editor", "website maker", "make a website", "sites", "dashboard", "guide", "how do i use", "allcraft one", "one subscription", "tools"],
+      answer:
+        "AllCraft Studio has four tools: VPN (plans on this page), AllCraft 3D for " +
+        "modeling shapes, AllCraft Edit for trimming videos and adding captions, " +
+        "and AllCraft Sites for making a simple website. Open them from the " +
+        "dashboard (dashboard.html). The step-by-step user guide is guide.html. " +
+        "Projects in 3D, Edit and Sites are saved only in your browser. " +
+        "AllCraft One — one subscription for everything — comes at launch; " +
+        "VPN-only plans stay available too."
+    },
+    {
       id: "hello",
       keywords: ["hello", "hi", "hey", "salam", "مرحبا"],
       answer:
@@ -189,6 +201,7 @@
     { label: "Points", question: "How do points work?" },
     { label: "Cancel", question: "How do I cancel my plan?" },
     { label: "Download", question: "How do I download the app?" },
+    { label: "Tools & guide", question: "Tell me about the 3D, Edit and Sites tools and the guide" },
     { label: "Talk to a human", question: "I want to talk to a human" }
   ];
 
