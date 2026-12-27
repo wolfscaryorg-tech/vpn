@@ -1,7 +1,7 @@
 {
-  "name": "Zalo VPN",
-  "short_name": "Zalo VPN",
-  "description": "Zalo VPN — automatic best-server VPN. Servers launching soon.",
+  "name": "AllCraft Studio",
+  "short_name": "AllCraft",
+  "description": "AllCraft Studio — AllCraft VPN, automatic best-server VPN. Servers launching soon.",
   "start_url": "preview.html",
   "scope": "./",
   "display": "standalone",

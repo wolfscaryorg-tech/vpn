@@ -11,7 +11,7 @@ servers.forEach((name, i) => {
 });
 document.getElementById("play").onclick = () => {
   document.getElementById("status").textContent = "Servers launching soon — not connected yet";
-  alert("Zalo VPN servers are not live yet, so there is no tunnel to connect to. We will not fake a connection.");
+  alert("AllCraft VPN servers are not live yet, so there is no tunnel to connect to. We will not fake a connection.");
 };
 document.querySelectorAll("[data-pref]").forEach(el => {
   el.checked = localStorage[el.dataset.pref] === "1";

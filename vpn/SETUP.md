@@ -1,8 +1,25 @@
-# Zalo VPN site setup
+# AllCraft Studio / AllCraft VPN site setup
 
 Stack: PHP + MySQL + plain HTML/JS. Design unchanged (dark/orange, Play
 auto-connect). Servers are not live yet; checkout is Stripe **test mode** only
 until live onboarding is done.
+
+## Rebrand: AllCraft Studio (2026-12-27)
+Parent brand **AllCraft Studio**, domain **allcraftstudio.com**, VPN product
+**AllCraft VPN**, support email **support@allcraftstudio.com**, social handle
+**@allcraftstudio** (Instagram/X/YouTube; Facebook Page id=61597507685344 link
+unchanged; no TikTok). Subdomains planned: `vpn.allcraftstudio.com` (VPN),
+`3d.allcraftstudio.com`, `edit.allcraftstudio.com`,
+`sites.allcraftstudio.com` — the last three are **coming soon**, not live.
+NOT done yet: domain not bought, handles not grabbed/renamed, support mailbox
+not set up, Stripe account not renamed (statement descriptor suggestion:
+**ALLCRAFT**, set during Stripe onboarding), social accounts not renamed.
+Legacy compatibility kept on purpose: session cookie `zalovpn_session` and
+config file `zalovpn-config.php` are still read, old Stripe metadata keys
+(`zalovpn_*`) are still read, server agent files keep their
+`zalovpn-agent.*` filenames and `/etc/zalovpn` + `ZALOVPN_*` env names still
+work, and the Android package id stays `com.zalovpn.app` (changing it would
+break app updates) even though the app now displays as AllCraft VPN.
 
 ## Plans (agreed)
 - Singular: 1 person, 1 device — $4.99/month or $35.88/year
@@ -16,28 +33,30 @@ until live onboarding is done.
   unique source keys.
 
 ## Config / secrets
-Copy `config.example.php` to `zalovpn-config.php` **one folder above** the
+Copy `config.example.php` to `allcraft-config.php` **one folder above** the
 web root (never commit real values), or set environment variables:
 `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`,
 `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI`,
-`APP_ORIGIN=https://zalovpn.com`, `MAIL_FROM=support@zalovpn.com` (optional),
+`APP_ORIGIN=https://allcraftstudio.com`, `MAIL_FROM=support@allcraftstudio.com` (optional),
 `WG_AGENT_TOKEN` (WireGuard server agent secret, below).
 `api.php` rejects live Stripe keys on purpose until onboarding is finished.
 
 ## Stripe (test mode)
-1. Use the renamed **Zalo VPN** test account that already holds Singular /
+1. Use the existing test account that already holds Singular /
    Family Pack / Business Pack test prices (ignore the empty second account).
+   Rename that Stripe account to AllCraft Studio and set the statement
+   descriptor to **ALLCRAFT** during onboarding; product/price IDs do not change.
 2. Developers → API keys: copy the **test** publishable + secret keys into
    config/env.
 3. Developers → Webhooks → Add endpoint:
-   `https://zalovpn.com/api.php?path=%2Fapi%2Fwebhooks%2Fstripe`
+   `https://allcraftstudio.com/api.php?path=%2Fapi%2Fwebhooks%2Fstripe`
    Events: `invoice.created`, `invoice.paid`, `invoice.voided`,
    `invoice.payment_failed`, `charge.refunded`,
    `checkout.session.completed`, `customer.subscription.updated`,
    `customer.subscription.deleted`. Copy the signing secret (`whsec_...`)
    into config/env.
-4. Checkout is Embedded Checkout: card is entered on zalovpn.com inside
+4. Checkout is Embedded Checkout: card is entered on allcraftstudio.com inside
    Stripe's iframe. Test card: `4242 4242 4242 4242`, any future date/CVC.
 5. Live mode later: finish business/identity/bank onboarding in that same
    account, recreate the 3 plans/prices in live mode, put live price IDs in
@@ -46,17 +65,17 @@ web root (never commit real values), or set environment variables:
 
 ## Purchase thank-you email
 On Stripe `invoice.paid` (first purchase and every renewal), `api.php`
-automatically emails the customer a branded Zalo VPN thank-you: plan name,
+automatically emails the customer a branded AllCraft VPN thank-you: plan name,
 amount paid, renewal date, points earned, logo, social links
-(Instagram/X/Facebook/YouTube @zalovpn) and the support address. Renewals
+(Instagram/X/Facebook/YouTube @allcraftstudio) and the support address. Renewals
 say "Thank you for renewing". HTML + plain-text multipart, sent with PHP
-`mail()` from `MAIL_FROM` (default `support@zalovpn.com`, also used as
+`mail()` from `MAIL_FROM` (default `support@allcraftstudio.com`, also used as
 Reply-To/support contact). Idempotent: a `sent_emails` row keyed by invoice
 is claimed before sending, so webhook retries never double-send; if `mail()`
 fails the claim is released and the webhook returns 500 so Stripe retries.
 
-For real delivery the hosting must be able to send mail as zalovpn.com:
-create the `support@zalovpn.com` mailbox, and set up SPF, DKIM and DMARC DNS
+For real delivery the hosting must be able to send mail as allcraftstudio.com:
+create the `support@allcraftstudio.com` mailbox, and set up SPF, DKIM and DMARC DNS
 records for the domain (your mail host gives the exact values). Without
 them, thank-you emails will land in spam or be rejected. No SMTP credentials
 are stored in the code; if the host requires authenticated SMTP instead of
@@ -64,7 +83,7 @@ PHP `mail()`, switch the sender in `send_purchase_thank_you_email()` then.
 
 ## Cancel your plan
 Signed-in members with an active paid plan see **Cancel your plan** on
-`account.html` (deep link: `https://zalovpn.com/account.html#cancel`, which
+`account.html` (deep link: `https://allcraftstudio.com/account.html#cancel`, which
 scrolls to and highlights the cancel section; sign-in is required first).
 Cancelling calls `POST /api/subscription/cancel`, which sets Stripe
 `cancel_at_period_end=true` — the member keeps Premium access and their
@@ -86,14 +105,14 @@ date, points balance), **Settings → Cancel your plan / Keep my plan**,
 Auto-connect on app start, Kill switch, Launch at login, Notifications
 (toggles), Protocol (WireGuard/OpenVPN), Server location (Auto best / manual
 list: Frankfurt, London, Tel Aviv, New Jersey, Los Angeles, Singapore),
-Support (support@zalovpn.com), Follow Zalo VPN social links
-(Instagram/X/Facebook/YouTube @zalovpn), App version / Check for updates, and
+Support (support@allcraftstudio.com), Follow AllCraft Studio social links
+(Instagram/X/Facebook/YouTube @allcraftstudio), App version / Check for updates, and
 Sign out. Toggles that cannot work until the servers/app wiring exist must be
 stored as preferences only and marked "coming soon" — never fake VPN
 functionality. The website account page (`account.html#settings`) already
 implements this Settings list with device-local preferences. The app's
 Cancel your plan button opens
-`https://zalovpn.com/account.html#cancel` in the browser (the app cannot
+`https://allcraftstudio.com/account.html#cancel` in the browser (the app cannot
 share the website login session), or calls the same
 `POST /api/subscription/cancel` endpoint if the app gains its own signed-in
 session. Until then, cancelling from inside the downloaded app is not
@@ -101,10 +120,10 @@ possible; the website account page (and Settings → Cancel your plan in the
 installable web app, `preview.html`) is the route.
 
 **Custom macOS installer:** `macos/` (repo root) has the branded DMG
-setup — dark/orange background ("Drag Zalo VPN to Applications"),
+setup — dark/orange background ("Drag AllCraft VPN to Applications"),
 `generate_background.py` to redraw it, and `make-dmg.sh` to build
-`Zalo-VPN.dmg` from the built `.app` on Jude's Mac
-(`brew install create-dmg` once, then `./make-dmg.sh "/path/to/Zalo VPN.app"`).
+`AllCraft-VPN.dmg` from the built `.app` on Jude's Mac
+(`brew install create-dmg` once, then `./make-dmg.sh "/path/to/AllCraft VPN.app"`).
 Unsigned builds need right-click → Open on first launch; signing +
 notarization needs the Apple Developer Program ($99/yr). Full steps in
 `macos/README.md`. The old `VPN-Pro-macOS-arm64.dmg` binary is untouched.
@@ -117,8 +136,8 @@ Each person has their own account and 1 device (1 WireGuard peer).
 Pending invites count toward the cap, so it is a hard limit.
 
 Flow: owner enters an email -> branded invite email ("You've been invited
-to a Zalo VPN Family Pack" / "...Business Pack", owner name, logo, Follow
-Zalo VPN social links, Made by Zalo) with an accept link valid 7 days
+to an AllCraft VPN Family Pack" / "...Business Pack", owner name, logo, Follow
+AllCraft VPN social links, Made by AllCraft Studio) with an accept link valid 7 days
 (token stored hashed only) -> invitee signs up or signs in (email, Google
 or Facebook) with that exact email -> seat activates Premium inherited
 from the owner's plan/period, no separate payment. Points stay with the
@@ -158,7 +177,7 @@ agent peers carry `speedTier`/`speedLimitMbps`.
 
 **Ads decision still needed:** no ad network is signed up. Site/app show a
 clearly marked placeholder to Free users only. Options: Google AdSense
-(needs live zalovpn.com + approval, ads.txt, privacy disclosure — ad
+(needs live allcraftstudio.com + approval, ads.txt, privacy disclosure — ad
 networks collect cookie/device data, so the "no selling data" line must be
 reworded before enabling), or direct/sponsor ads Jude sells himself (no
 third-party tracking). Fill `ads.provider`/`ads.publisher_id` in config
@@ -188,7 +207,7 @@ or recommended here. So the code has two modes:
   recipient and timestamp window are re-checked server-side; only an exact
   match auto-activates. Provider down = order parks in the manual queue.
   To get the official API: contact Sham Cash via shamcash.sy, ask for
-  merchant/API access for Zalo VPN, and adapt the field names in
+  merchant/API access for AllCraft VPN, and adapt the field names in
   `shamcash_verify_with_provider()` if their contract differs.
 
 Config (env or `config['shamcash']`): `SHAMCASH_MERCHANT_ACCOUNT` (Jude's own
@@ -227,20 +246,20 @@ config), `POST /api/vpn/revoke`, plus agent-only
 `GET /api/vpn/agent/peers` and `POST /api/vpn/agent/report` guarded by
 `WG_AGENT_TOKEN`. Best server = nearest + least loaded; a location is
 "launching soon" until its agent reports in (stale >5 min = excluded).
-Set the same token in site config/env and `/etc/zalovpn/agent.env` on each
+Set the same token in site config/env and `/etc/allcraft/agent.env` on each
 server. No servers are bought yet, so nothing here is live.
 
 ## Google sign-in (Jude must do this in Google Cloud Console)
-1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").
-2. APIs & Services → OAuth consent screen: External, app name "Zalo VPN",
-   support email, app domain `zalovpn.com`, privacy policy + terms URLs.
+1. console.cloud.google.com → create/select a project (e.g. "AllCraft VPN").
+2. APIs & Services → OAuth consent screen: External, app name "AllCraft VPN",
+   support email, app domain `allcraftstudio.com`, privacy policy + terms URLs.
    Add scopes `openid`, `email`, `profile`. Publish the app (or add test
    users while in Testing).
 3. APIs & Services → Credentials → Create credentials → OAuth client ID →
    Web application.
-   - Authorized JavaScript origins: `https://zalovpn.com`
+   - Authorized JavaScript origins: `https://allcraftstudio.com`
      (and `http://localhost:3000` for local dev if needed).
-   - Authorized redirect URIs: `https://zalovpn.com/account.html`
+   - Authorized redirect URIs: `https://allcraftstudio.com/account.html`
      (used by the authorization-code flow; the on-page Google button uses
      Google Identity Services with the JS origin above).
 4. Copy Client ID + Client secret into config/env
@@ -251,12 +270,12 @@ server. No servers are bought yet, so nothing here is live.
 ## Facebook sign-in (Jude must do this in Meta for Developers)
 1. developers.facebook.com → My Apps → Create App → type "Consumer"
    (or "Authenticate and request data from users with Facebook Login").
-   App name "Zalo VPN", contact email.
+   App name "AllCraft VPN", contact email.
 2. Add product **Facebook Login** → Settings.
 3. Valid OAuth Redirect URIs — add exactly:
-   `https://zalovpn.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback`
+   `https://allcraftstudio.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback`
    (must match `FACEBOOK_REDIRECT_URI` character for character).
-4. Settings → Basic: App Domains `zalovpn.com`, Privacy Policy URL,
+4. Settings → Basic: App Domains `allcraftstudio.com`, Privacy Policy URL,
    Terms of Service URL, app icon. Copy App ID + App Secret into config/env
    (`FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`). Never paste them in chat.
 5. App Review: `email` + `public_profile` are default permissions; switch
@@ -276,20 +295,21 @@ setup). First run: open `admin.php` from an allowed IP, create the admin with
 the setup key, then member signup/Google/Facebook open up.
 
 ## Still needed before real launch
-- Buy/connect zalovpn.com + hosting with HTTPS + PHP cURL + MySQL.
+- Buy/connect allcraftstudio.com + hosting with HTTPS + PHP cURL + MySQL.
 - Stripe live onboarding (above) — test mode cannot take real money.
 - Google + Facebook app credentials (above).
 - VPN servers (none bought yet): backend + agent are built (`server/`),
   but locations stay "launching soon" until servers exist and agents report
   in; app tunnel wiring (wireguard-android etc.) still to do, Play button
   is still a preview and says so.
-- Rename the downloadable app files (`VPN-Pro-*.dmg/.exe`) when rebuilding
-  the apps; filenames were left untouched.
+- Host downloads under the new names: `downloads/allcraft-vpn.apk`,
+  `downloads/allcraft-vpn-setup.exe`, `AllCraft-VPN.dmg` (the compiled
+  `VPN-Pro-macOS-arm64.dmg` binary itself is untouched until rebuilt).
 
 ## Privacy Policy & Terms URLs (for stores / Meta)
-Once the site is live on zalovpn.com, use these exact URLs:
-- Privacy Policy: `https://zalovpn.com/privacy.html`
-- Terms of Service: `https://zalovpn.com/terms.html`
+Once the site is live on allcraftstudio.com, use these exact URLs:
+- Privacy Policy: `https://allcraftstudio.com/privacy.html`
+- Terms of Service: `https://allcraftstudio.com/terms.html`
 
 Use them for: Google Play Console (privacy policy), Uptodown listing,
 Meta for Developers app settings (Privacy Policy URL + Terms of Service URL),
@@ -339,11 +359,11 @@ linked from the site and account footers.
   servers reporting for peer/load numbers); before launch they read zero /
   launching soon, honestly.
 
-## Zalo Robot support chat (support-robot.js)
+## AllCraft Robot support chat (support-robot.js)
 
 - `vpn/support-robot.js` adds a floating **Support chat** button (bottom
   right) to the homepage, account, privacy, and terms pages. It is clearly
-  labeled **Zalo Robot — automated support**; it is not a human or a live
+  labeled **AllCraft Robot — automated support**; it is not a human or a live
   agent and never claims to be.
 - Answers are built into the file (keyword matching in the visitor's
   browser): plans/prices, free plan, points, seat invites, cancelling,
@@ -353,5 +373,5 @@ linked from the site and account footers.
 - To edit answers, change the text in `SUPPORT_KNOWLEDGE` at the top of
   `support-robot.js` and re-upload the file. Keep prices/facts in sync
   with `preview.html`. Quick-reply buttons are in `QUICK_REPLIES`.
-- Human help stays email: `support@zalovpn.com` (mailbox + SPF/DKIM/DMARC
+- Human help stays email: `support@allcraftstudio.com` (mailbox + SPF/DKIM/DMARC
   still required, see the thank-you email section).

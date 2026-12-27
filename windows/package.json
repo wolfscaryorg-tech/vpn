@@ -1,9 +1,9 @@
 {
-  "name": "zalo-vpn-windows",
+  "name": "allcraft-vpn-windows",
   "version": "0.1.0",
-  "description": "Zalo VPN for Windows (servers launching soon)",
+  "description": "AllCraft VPN for Windows (servers launching soon)",
   "main": "main.js",
   "scripts": { "start": "electron .", "dist": "electron-builder" },
   "devDependencies": { "electron": "^31.0.0", "electron-builder": "^24.13.0" },
-  "build": { "appId": "com.zalovpn.app", "productName": "Zalo VPN", "win": { "target": "nsis" } }
+  "build": { "appId": "com.zalovpn.app", "productName": "AllCraft VPN", "win": { "target": "nsis" } }
 }

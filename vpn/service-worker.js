@@ -1,4 +1,4 @@
-const CACHE_NAME = "zalovpn-v3.1.0";
+const CACHE_NAME = "allcraft-v4.0.0";
 const APP_ASSETS = ["preview.html", "account.html", "privacy.html", "terms.html", "manifest.webmanifest", "icon.svg", "support-robot.js"];
 
 self.addEventListener("install", (event) => {
