@@ -338,3 +338,20 @@ linked from the site and account footers.
 - Numbers are only real once the site is hosted with the database (and
   servers reporting for peer/load numbers); before launch they read zero /
   launching soon, honestly.
+
+## Zalo Robot support chat (support-robot.js)
+
+- `vpn/support-robot.js` adds a floating **Support chat** button (bottom
+  right) to the homepage, account, privacy, and terms pages. It is clearly
+  labeled **Zalo Robot — automated support**; it is not a human or a live
+  agent and never claims to be.
+- Answers are built into the file (keyword matching in the visitor's
+  browser): plans/prices, free plan, points, seat invites, cancelling,
+  downloads, server locations, Sham Cash vs Stripe, sign-in, and the
+  support email. There is **no external AI API and no API key**, and
+  nothing a visitor types is sent anywhere or stored.
+- To edit answers, change the text in `SUPPORT_KNOWLEDGE` at the top of
+  `support-robot.js` and re-upload the file. Keep prices/facts in sync
+  with `preview.html`. Quick-reply buttons are in `QUICK_REPLIES`.
+- Human help stays email: `support@zalovpn.com` (mailbox + SPF/DKIM/DMARC
+  still required, see the thank-you email section).
