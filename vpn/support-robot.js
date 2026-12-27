@@ -1,5 +1,5 @@
 /*
- * AllCraft Robot — automated support chat for AllCraft VPN.
+ * Zalo Robot — automated support chat for Zalo VPN.
  *
  * This is a robot, not a human and not a live agent. Answers come from the
  * built-in knowledge below (simple keyword matching in the browser).
@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  var SUPPORT_EMAIL = "support@allcraftstudio.com";
+  var SUPPORT_EMAIL = "support@zalovpn.com";
 
   var SUPPORT_KNOWLEDGE = [
     {
@@ -20,7 +20,7 @@
       keywords: ["human", "real person", "agent", "talk to someone", "customer service", "support team", "email you", "contact"],
       answer:
         "I'm a robot, so I can't connect you to a live person here. " +
-        "For a human, email " + SUPPORT_EMAIL + " and the AllCraft VPN team will reply by email."
+        "For a human, email " + SUPPORT_EMAIL + " and the Zalo VPN team will reply by email."
     },
     {
       id: "cancel",
@@ -79,7 +79,7 @@
       id: "download-android",
       keywords: ["android", "apk", "samsung", "galaxy", "google play"],
       answer:
-        "For Android, use the Download section on this page to get the AllCraft VPN app " +
+        "For Android, use the Download section on this page to get the Zalo VPN app " +
         "(APK) and follow the install steps. If the button says coming soon, the " +
         "download isn't uploaded yet — check back soon."
     },
@@ -88,14 +88,14 @@
       keywords: ["iphone", "ios", "ipad", "app store", "apple"],
       answer:
         "On iPhone, open this site in Safari, tap Share, then \"Add to Home Screen\" " +
-        "to install the AllCraft VPN web app. A full App Store app is planned for later."
+        "to install the Zalo VPN web app. A full App Store app is planned for later."
     },
     {
       id: "download-mac",
       keywords: ["mac", "macos", "imac", "macbook"],
       answer:
         "For macOS, use the Download section on this page: download the .dmg, drag " +
-        "AllCraft VPN to Applications, open it, and sign in. If the button says coming " +
+        "Zalo VPN to Applications, open it, and sign in. If the button says coming " +
         "soon, that build isn't uploaded yet."
     },
     {
@@ -117,7 +117,7 @@
       id: "locations",
       keywords: ["location", "server", "country", "countries", "frankfurt", "london", "tel aviv", "singapore", "new jersey", "los angeles", "where"],
       answer:
-        "AllCraft VPN locations are Frankfurt, London, Tel Aviv, New Jersey, Los Angeles, " +
+        "Zalo VPN locations are Frankfurt, London, Tel Aviv, New Jersey, Los Angeles, " +
         "and Singapore — every paid plan includes every location, and the app picks " +
         "the best (nearest, least busy) server for you automatically. Servers are " +
         "launching soon, so connections go live when launch finishes."
@@ -165,32 +165,16 @@
         "so you aren't charged again."
     },
     {
-      id: "tools",
-      keywords: ["3d", "modeling", "modelling", "blender", "sharp3d", "video edit", "edit video", "editor", "website maker", "make a website", "sites", "dashboard", "guide", "how do i use", "allcraft one", "one subscription", "tools", "template", "templates", "build with ai", "ai generator", " ai "],
-      answer:
-        "AllCraft Studio has four tools: VPN (plans on this page), AllCraft 3D for " +
-        "modeling shapes, AllCraft Edit for trimming videos and adding captions, " +
-        "and AllCraft Sites for making a simple website. Open them from the " +
-        "dashboard (dashboard.html). The step-by-step user guide is guide.html. " +
-        "Each tool has one-click templates (like a restaurant website or a 3D car) " +
-        "and a Build with AI box: the AllCraft AI generator (built-in) turns a short " +
-        "description into a starting point right in your browser — it is a built-in " +
-        "parser, not a cloud AI model, and nothing you type is sent anywhere. " +
-        "Projects in 3D, Edit and Sites are saved only in your browser. " +
-        "AllCraft One — one subscription for everything — comes at launch; " +
-        "VPN-only plans stay available too."
-    },
-    {
       id: "hello",
       keywords: ["hello", "hi", "hey", "salam", "مرحبا"],
       answer:
-        "Hello! I'm AllCraft Robot, the automated assistant. Ask me about prices, " +
+        "Hello! I'm Zalo Robot, the automated assistant. Ask me about prices, " +
         "the free plan, points, downloads, cancelling, or server locations."
     },
     {
       id: "thanks",
       keywords: ["thank", "thanks", "great", "awesome", "perfect"],
-      answer: "You're welcome! Anything else about AllCraft VPN I can help with?"
+      answer: "You're welcome! Anything else about Zalo VPN I can help with?"
     }
   ];
 
@@ -205,7 +189,6 @@
     { label: "Points", question: "How do points work?" },
     { label: "Cancel", question: "How do I cancel my plan?" },
     { label: "Download", question: "How do I download the app?" },
-    { label: "Tools & guide", question: "Tell me about the 3D, Edit and Sites tools and the guide" },
     { label: "Talk to a human", question: "I want to talk to a human" }
   ];
 
@@ -238,34 +221,34 @@
   if (typeof document === "undefined") return;
 
   var CSS = [
-    ".allcraft-robot-btn{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9990;",
+    ".zalo-robot-btn{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9990;",
     "background:#ff922b;color:#17181c;border:0;border-radius:999px;padding:12px 18px;font:700 15px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;",
     "box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer;display:flex;align-items:center;gap:8px}",
-    ".allcraft-robot-btn:hover{background:#ffa94d}.allcraft-robot-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}",
-    ".allcraft-robot-panel{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:9991;",
+    ".zalo-robot-btn:hover{background:#ffa94d}.zalo-robot-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}",
+    ".zalo-robot-panel{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:9991;",
     "width:min(360px,calc(100vw - 24px));max-height:min(560px,calc(100dvh - 110px));display:flex;flex-direction:column;",
     "background:#17181c;color:#f5f5f5;border:1px solid #34363d;border-radius:18px;overflow:hidden;",
     "box-shadow:0 16px 48px rgba(0,0,0,.55);font:400 15px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif}",
-    ".allcraft-robot-panel[hidden]{display:none}",
-    ".allcraft-robot-head{background:#1f2126;padding:14px 16px;display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid #34363d}",
-    ".allcraft-robot-head h2{margin:0;font-size:16px}.allcraft-robot-head p{margin:2px 0 0;color:#c9cbd1;font-size:13px}",
-    ".allcraft-robot-close{margin-left:auto;background:transparent;border:0;color:#f5f5f5;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:8px}",
-    ".allcraft-robot-close:focus-visible{outline:3px solid #ff922b;outline-offset:1px}",
-    ".allcraft-robot-log{padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1}",
-    ".allcraft-robot-msg{max-width:88%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word}",
-    ".allcraft-robot-msg.bot{background:#26282f;align-self:flex-start;border-bottom-left-radius:4px}",
-    ".allcraft-robot-msg.user{background:#ff922b;color:#17181c;align-self:flex-end;border-bottom-right-radius:4px;font-weight:600}",
-    ".allcraft-robot-quick{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 10px}",
-    ".allcraft-robot-quick button{background:#26282f;color:#ffb26b;border:1px solid #ff922b;border-radius:999px;",
+    ".zalo-robot-panel[hidden]{display:none}",
+    ".zalo-robot-head{background:#1f2126;padding:14px 16px;display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid #34363d}",
+    ".zalo-robot-head h2{margin:0;font-size:16px}.zalo-robot-head p{margin:2px 0 0;color:#c9cbd1;font-size:13px}",
+    ".zalo-robot-close{margin-left:auto;background:transparent;border:0;color:#f5f5f5;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:8px}",
+    ".zalo-robot-close:focus-visible{outline:3px solid #ff922b;outline-offset:1px}",
+    ".zalo-robot-log{padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;flex:1}",
+    ".zalo-robot-msg{max-width:88%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word}",
+    ".zalo-robot-msg.bot{background:#26282f;align-self:flex-start;border-bottom-left-radius:4px}",
+    ".zalo-robot-msg.user{background:#ff922b;color:#17181c;align-self:flex-end;border-bottom-right-radius:4px;font-weight:600}",
+    ".zalo-robot-quick{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 10px}",
+    ".zalo-robot-quick button{background:#26282f;color:#ffb26b;border:1px solid #ff922b;border-radius:999px;",
     "padding:7px 12px;font:600 13px system-ui,sans-serif;cursor:pointer}",
-    ".allcraft-robot-quick button:hover{background:#34363d}.allcraft-robot-quick button:focus-visible{outline:3px solid #ff922b;outline-offset:1px}",
-    ".allcraft-robot-form{display:flex;gap:8px;padding:12px;border-top:1px solid #34363d;background:#1f2126}",
-    ".allcraft-robot-form input{flex:1;min-width:0;background:#111216;color:#f5f5f5;border:1px solid #43454d;border-radius:12px;padding:11px 12px;font:inherit}",
-    ".allcraft-robot-form input:focus{outline:2px solid #ff922b;border-color:#ff922b}",
-    ".allcraft-robot-form button{background:#ff922b;color:#17181c;border:0;border-radius:12px;padding:11px 16px;font:700 15px system-ui,sans-serif;cursor:pointer}",
-    ".allcraft-robot-form button:focus-visible{outline:3px solid #fff;outline-offset:1px}",
-    "@media (max-width:480px){.allcraft-robot-btn{right:12px;padding:11px 15px;font-size:14px}",
-    ".allcraft-robot-panel{right:12px;left:12px;width:auto}}"
+    ".zalo-robot-quick button:hover{background:#34363d}.zalo-robot-quick button:focus-visible{outline:3px solid #ff922b;outline-offset:1px}",
+    ".zalo-robot-form{display:flex;gap:8px;padding:12px;border-top:1px solid #34363d;background:#1f2126}",
+    ".zalo-robot-form input{flex:1;min-width:0;background:#111216;color:#f5f5f5;border:1px solid #43454d;border-radius:12px;padding:11px 12px;font:inherit}",
+    ".zalo-robot-form input:focus{outline:2px solid #ff922b;border-color:#ff922b}",
+    ".zalo-robot-form button{background:#ff922b;color:#17181c;border:0;border-radius:12px;padding:11px 16px;font:700 15px system-ui,sans-serif;cursor:pointer}",
+    ".zalo-robot-form button:focus-visible{outline:3px solid #fff;outline-offset:1px}",
+    "@media (max-width:480px){.zalo-robot-btn{right:12px;padding:11px 15px;font-size:14px}",
+    ".zalo-robot-panel{right:12px;left:12px;width:auto}}"
   ].join("");
 
   function el(tag, className, text) {
@@ -276,50 +259,50 @@
   }
 
   function init() {
-    if (document.querySelector(".allcraft-robot-btn")) return;
+    if (document.querySelector(".zalo-robot-btn")) return;
 
     var style = el("style");
     style.textContent = CSS;
     document.head.appendChild(style);
 
-    var button = el("button", "allcraft-robot-btn", "🤖 Support chat");
+    var button = el("button", "zalo-robot-btn", "🤖 Support chat");
     button.type = "button";
-    button.setAttribute("aria-label", "Open AllCraft Robot automated support chat");
+    button.setAttribute("aria-label", "Open Zalo Robot automated support chat");
     button.setAttribute("aria-expanded", "false");
-    button.setAttribute("aria-controls", "allcraft-robot-panel");
+    button.setAttribute("aria-controls", "zalo-robot-panel");
 
-    var panel = el("section", "allcraft-robot-panel");
-    panel.id = "allcraft-robot-panel";
+    var panel = el("section", "zalo-robot-panel");
+    panel.id = "zalo-robot-panel";
     panel.hidden = true;
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "false");
-    panel.setAttribute("aria-labelledby", "allcraft-robot-title");
+    panel.setAttribute("aria-labelledby", "zalo-robot-title");
 
-    var head = el("div", "allcraft-robot-head");
+    var head = el("div", "zalo-robot-head");
     var headText = el("div");
-    var title = el("h2", null, "🤖 AllCraft Robot");
-    title.id = "allcraft-robot-title";
+    var title = el("h2", null, "🤖 Zalo Robot");
+    title.id = "zalo-robot-title";
     headText.appendChild(title);
     headText.appendChild(el("p", null, "Automated support — I'm a robot, not a live agent."));
-    var close = el("button", "allcraft-robot-close", "×");
+    var close = el("button", "zalo-robot-close", "×");
     close.type = "button";
     close.setAttribute("aria-label", "Close support chat");
     head.appendChild(headText);
     head.appendChild(close);
 
-    var log = el("div", "allcraft-robot-log");
+    var log = el("div", "zalo-robot-log");
     log.setAttribute("role", "log");
     log.setAttribute("aria-live", "polite");
     log.setAttribute("aria-label", "Support chat messages");
 
-    var quick = el("div", "allcraft-robot-quick");
+    var quick = el("div", "zalo-robot-quick");
     quick.setAttribute("aria-label", "Quick questions");
 
-    var form = el("form", "allcraft-robot-form");
+    var form = el("form", "zalo-robot-form");
     var input = el("input");
     input.type = "text";
     input.placeholder = "Ask about prices, points, downloads…";
-    input.setAttribute("aria-label", "Type your question for AllCraft Robot");
+    input.setAttribute("aria-label", "Type your question for Zalo Robot");
     input.autocomplete = "off";
     var send = el("button", null, "Send");
     send.type = "submit";
@@ -336,7 +319,7 @@
     var greeted = false;
 
     function addMessage(text, who) {
-      var msg = el("div", "allcraft-robot-msg " + who, text);
+      var msg = el("div", "zalo-robot-msg " + who, text);
       log.appendChild(msg);
       log.scrollTop = log.scrollHeight;
       return msg;
@@ -344,7 +327,7 @@
 
     function ask(question) {
       addMessage(question, "user");
-      var typing = addMessage("AllCraft Robot is typing…", "bot");
+      var typing = addMessage("Zalo Robot is typing…", "bot");
       window.setTimeout(function () {
         typing.textContent = answerQuestion(question);
         log.scrollTop = log.scrollHeight;
@@ -364,7 +347,7 @@
       if (!greeted) {
         greeted = true;
         addMessage(
-          "Hi! I'm AllCraft Robot 🤖 — automated support, not a human. " +
+          "Hi! I'm Zalo Robot 🤖 — automated support, not a human. " +
           "Ask me about prices, the free plan, points, downloads, or cancelling, " +
           "or tap a quick question below.",
           "bot"

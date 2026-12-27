@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AllCraft VPN — WireGuard server installer for Ubuntu/Debian (e.g. a Vultr VPS).
+# Zalo VPN — WireGuard server installer for Ubuntu/Debian (e.g. a Vultr VPS).
 #
 # Idempotent: safe to re-run. It never regenerates existing server keys and
 # never deletes existing peers. Server private key is generated ON this
@@ -8,7 +8,7 @@
 # Usage:
 #   sudo ./install-wireguard.sh [--subnet 10.8.0.0/24] [--port 51820]
 #                               [--interface wg0] [--dns 1.1.1.1]
-#                               [--endpoint vpn-fra.allcraftstudio.com]
+#                               [--endpoint vpn-fra.zalovpn.com]
 set -euo pipefail
 
 SUBNET="10.8.0.0/24"
@@ -19,7 +19,7 @@ ENDPOINT=""
 
 usage() {
   cat <<'EOF'
-AllCraft VPN WireGuard server installer (Ubuntu/Debian)
+Zalo VPN WireGuard server installer (Ubuntu/Debian)
 
 Usage: sudo ./install-wireguard.sh [options]
   --subnet CIDR     Tunnel subnet            (default 10.8.0.0/24, server takes .1)
@@ -47,7 +47,7 @@ while [ $# -gt 0 ]; do
 done
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-log() { echo "[allcraft] $*"; }
+log() { echo "[zalovpn] $*"; }
 
 [ "$(id -u)" -eq 0 ] || die "Run as root: sudo ./install-wireguard.sh"
 command -v apt-get >/dev/null 2>&1 || die "This installer is for Ubuntu/Debian (apt-get not found)."
@@ -75,7 +75,7 @@ fi
 command -v wg >/dev/null 2>&1 || die "wg still not found after install."
 
 # --- Keys (generated on this server only, never printed/committed) ----------
-install -d -m 700 /etc/wireguard /etc/allcraft
+install -d -m 700 /etc/wireguard /etc/zalovpn
 umask 077
 if [ ! -s "/etc/wireguard/${IFACE}-private.key" ]; then
   wg genkey > "/etc/wireguard/${IFACE}-private.key"
@@ -96,8 +96,8 @@ log "Outbound interface: $WAN_IFACE"
 # Prefer nftables when present; fall back to iptables. Rules are added by
 # PostUp and removed by PostDown so they survive reboots via wg-quick.
 if command -v nft >/dev/null 2>&1; then
-  POST_UP="nft add table inet allcraft 2>/dev/null || true; nft 'add chain inet allcraft forward { type filter hook forward priority 0; policy accept; }' 2>/dev/null || true; nft add rule inet allcraft forward iifname \"$IFACE\" accept; nft add rule inet allcraft forward oifname \"$IFACE\" ct state established,related accept; nft 'add chain inet allcraft postrouting { type nat hook postrouting priority 100; }' 2>/dev/null || true; nft add rule inet allcraft postrouting ip saddr $SUBNET oifname \"$WAN_IFACE\" masquerade"
-  POST_DOWN="nft delete table inet allcraft 2>/dev/null || true"
+  POST_UP="nft add table inet zalovpn 2>/dev/null || true; nft 'add chain inet zalovpn forward { type filter hook forward priority 0; policy accept; }' 2>/dev/null || true; nft add rule inet zalovpn forward iifname \"$IFACE\" accept; nft add rule inet zalovpn forward oifname \"$IFACE\" ct state established,related accept; nft 'add chain inet zalovpn postrouting { type nat hook postrouting priority 100; }' 2>/dev/null || true; nft add rule inet zalovpn postrouting ip saddr $SUBNET oifname \"$WAN_IFACE\" masquerade"
+  POST_DOWN="nft delete table inet zalovpn 2>/dev/null || true"
   NAT_BACKEND="nftables"
 else
   POST_UP="iptables -A FORWARD -i $IFACE -j ACCEPT; iptables -A FORWARD -o $IFACE -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT; iptables -t nat -A POSTROUTING -s $SUBNET -o $WAN_IFACE -j MASQUERADE"
@@ -107,11 +107,11 @@ fi
 log "NAT backend: $NAT_BACKEND"
 
 # --- IP forwarding ------------------------------------------------------------
-cat > /etc/sysctl.d/99-allcraft-wireguard.conf <<'EOF'
+cat > /etc/sysctl.d/99-zalovpn-wireguard.conf <<'EOF'
 net.ipv4.ip_forward = 1
 net.ipv6.conf.all.forwarding = 1
 EOF
-sysctl -p /etc/sysctl.d/99-allcraft-wireguard.conf >/dev/null
+sysctl -p /etc/sysctl.d/99-zalovpn-wireguard.conf >/dev/null
 log "IP forwarding enabled."
 
 # --- wg-quick config (preserve existing peers on re-run) ----------------------
@@ -123,7 +123,7 @@ if [ -s "$CONF" ]; then
   awk '/^\[Peer\]/{found=1} found{print}' "$CONF" > "$PEERS_BACKUP" || true
 fi
 {
-  echo "# AllCraft VPN WireGuard server — managed by install-wireguard.sh / peerctl.sh"
+  echo "# Zalo VPN WireGuard server — managed by install-wireguard.sh / peerctl.sh"
   echo "[Interface]"
   echo "Address = ${SERVER_IP}/24"
   echo "ListenPort = ${PORT}"
@@ -143,8 +143,8 @@ mv "${CONF}.tmp" "$CONF"
 if [ -z "$ENDPOINT" ]; then
   ENDPOINT="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 fi
-cat > /etc/allcraft/server.env <<EOF
-# AllCraft VPN server metadata — no secrets in this file.
+cat > /etc/zalovpn/server.env <<EOF
+# Zalo VPN server metadata — no secrets in this file.
 WG_INTERFACE=${IFACE}
 WG_SUBNET=${SUBNET}
 WG_NET_PREFIX=${NET_PREFIX}
@@ -154,7 +154,7 @@ WG_ENDPOINT=${ENDPOINT}
 WG_DNS=${DNS}
 WG_PUBLIC_KEY=$(cat "/etc/wireguard/${IFACE}-public.key")
 EOF
-chmod 644 /etc/allcraft/server.env
+chmod 644 /etc/zalovpn/server.env
 
 # --- Firewall hint + service --------------------------------------------------
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build the custom AllCraft VPN macOS installer: AllCraft-VPN.dmg
+# Build the custom Zalo VPN macOS installer: Zalo-VPN.dmg
 #
 # Usage (on a Mac):
-#   ./make-dmg.sh "/path/to/AllCraft VPN.app"
-#   ./make-dmg.sh "/path/to/AllCraft VPN.app" "/path/to/output/AllCraft-VPN.dmg"
+#   ./make-dmg.sh "/path/to/Zalo VPN.app"
+#   ./make-dmg.sh "/path/to/Zalo VPN.app" "/path/to/output/Zalo-VPN.dmg"
 #
-# The .app is copied into a staging folder as "AllCraft VPN.app" (the name
+# The .app is copied into a staging folder as "Zalo VPN.app" (the name
 # customers see), then create-dmg packages it with the branded background,
 # an Applications drop-link, and matching icon positions.
 set -euo pipefail
@@ -13,17 +13,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_SRC="${1:-}"
-OUT="${2:-$PWD/AllCraft-VPN.dmg}"
-VOLNAME="AllCraft VPN"
-APP_NAME="AllCraft VPN.app"
+OUT="${2:-$PWD/Zalo-VPN.dmg}"
+VOLNAME="Zalo VPN"
+APP_NAME="Zalo VPN.app"
 
 if [[ -z "$APP_SRC" ]]; then
-  echo "Usage: ./make-dmg.sh \"/path/to/AllCraft VPN.app\" [output.dmg]" >&2
+  echo "Usage: ./make-dmg.sh \"/path/to/Zalo VPN.app\" [output.dmg]" >&2
   exit 1
 fi
 if [[ ! -d "$APP_SRC" ]]; then
   echo "error: app not found: $APP_SRC" >&2
-  echo "Pass the built .app bundle, e.g. ./make-dmg.sh ~/Desktop/'AllCraft VPN.app'" >&2
+  echo "Pass the built .app bundle, e.g. ./make-dmg.sh ~/Desktop/'Zalo VPN.app'" >&2
   exit 1
 fi
 if [[ "$(uname)" != "Darwin" ]]; then
@@ -44,11 +44,11 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP_SRC" "$STAGE/$APP_NAME"
 
-# 3. Optional volume icon: drop an AllCraftVPN.icns next to this script and it
+# 3. Optional volume icon: drop a ZaloVPN.icns next to this script and it
 #    is used automatically (see README.md for how to make one).
 VOLICON_ARGS=()
-if [[ -f "$PWD/AllCraftVPN.icns" ]]; then
-  VOLICON_ARGS=(--volicon "$PWD/AllCraftVPN.icns")
+if [[ -f "$PWD/ZaloVPN.icns" ]]; then
+  VOLICON_ARGS=(--volicon "$PWD/ZaloVPN.icns")
 fi
 
 rm -f "$OUT"
@@ -68,6 +68,6 @@ create-dmg \
 
 echo
 echo "Done: $OUT"
-echo "Test it: open \"$OUT\"  (drag AllCraft VPN onto Applications)"
+echo "Test it: open \"$OUT\"  (drag Zalo VPN onto Applications)"
 echo "Unsigned app? Customers right-click the app -> Open the first time."
 echo "See README.md for signing + notarization (Apple Developer, \$99/yr)."

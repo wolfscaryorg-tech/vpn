@@ -1,25 +1,8 @@
-# AllCraft Studio / AllCraft VPN site setup
+# Zalo VPN site setup
 
 Stack: PHP + MySQL + plain HTML/JS. Design unchanged (dark/orange, Play
 auto-connect). Servers are not live yet; checkout is Stripe **test mode** only
 until live onboarding is done.
-
-## Rebrand: AllCraft Studio (2026-12-27)
-Parent brand **AllCraft Studio**, domain **allcraftstudio.com**, VPN product
-**AllCraft VPN**, support email **support@allcraftstudio.com**, social handle
-**@allcraftstudio** (Instagram/X/YouTube; Facebook Page id=61597507685344 link
-unchanged; no TikTok). Subdomains planned: `vpn.allcraftstudio.com` (VPN),
-`3d.allcraftstudio.com`, `edit.allcraftstudio.com`,
-`sites.allcraftstudio.com` — the last three are **coming soon**, not live.
-NOT done yet: domain not bought, handles not grabbed/renamed, support mailbox
-not set up, Stripe account not renamed (statement descriptor suggestion:
-**ALLCRAFT**, set during Stripe onboarding), social accounts not renamed.
-Legacy compatibility kept on purpose: session cookie `zalovpn_session` and
-config file `zalovpn-config.php` are still read, old Stripe metadata keys
-(`zalovpn_*`) are still read, server agent files keep their
-`zalovpn-agent.*` filenames and `/etc/zalovpn` + `ZALOVPN_*` env names still
-work, and the Android package id stays `com.zalovpn.app` (changing it would
-break app updates) even though the app now displays as AllCraft VPN.
 
 ## Plans (agreed)
 - Singular: 1 person, 1 device — $4.99/month or $35.88/year
@@ -33,30 +16,28 @@ break app updates) even though the app now displays as AllCraft VPN.
   unique source keys.
 
 ## Config / secrets
-Copy `config.example.php` to `allcraft-config.php` **one folder above** the
+Copy `config.example.php` to `zalovpn-config.php` **one folder above** the
 web root (never commit real values), or set environment variables:
 `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`,
 `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI`, `GOOGLE_REDIRECT_URI`,
-`APP_ORIGIN=https://allcraftstudio.com`, `MAIL_FROM=support@allcraftstudio.com` (optional),
+`APP_ORIGIN=https://zalovpn.com`, `MAIL_FROM=support@zalovpn.com` (optional),
 `WG_AGENT_TOKEN` (WireGuard server agent secret, below).
 `api.php` rejects live Stripe keys on purpose until onboarding is finished.
 
 ## Stripe (test mode)
-1. Use the existing test account that already holds Singular /
+1. Use the renamed **Zalo VPN** test account that already holds Singular /
    Family Pack / Business Pack test prices (ignore the empty second account).
-   Rename that Stripe account to AllCraft Studio and set the statement
-   descriptor to **ALLCRAFT** during onboarding; product/price IDs do not change.
 2. Developers → API keys: copy the **test** publishable + secret keys into
    config/env.
 3. Developers → Webhooks → Add endpoint:
-   `https://allcraftstudio.com/api.php?path=%2Fapi%2Fwebhooks%2Fstripe`
+   `https://zalovpn.com/api.php?path=%2Fapi%2Fwebhooks%2Fstripe`
    Events: `invoice.created`, `invoice.paid`, `invoice.voided`,
    `invoice.payment_failed`, `charge.refunded`,
    `checkout.session.completed`, `customer.subscription.updated`,
    `customer.subscription.deleted`. Copy the signing secret (`whsec_...`)
    into config/env.
-4. Checkout is Embedded Checkout: card is entered on allcraftstudio.com inside
+4. Checkout is Embedded Checkout: card is entered on zalovpn.com inside
    Stripe's iframe. Test card: `4242 4242 4242 4242`, any future date/CVC.
 5. Live mode later: finish business/identity/bank onboarding in that same
    account, recreate the 3 plans/prices in live mode, put live price IDs in
@@ -65,17 +46,17 @@ web root (never commit real values), or set environment variables:
 
 ## Purchase thank-you email
 On Stripe `invoice.paid` (first purchase and every renewal), `api.php`
-automatically emails the customer a branded AllCraft VPN thank-you: plan name,
+automatically emails the customer a branded Zalo VPN thank-you: plan name,
 amount paid, renewal date, points earned, logo, social links
-(Instagram/X/Facebook/YouTube @allcraftstudio) and the support address. Renewals
+(Instagram/X/Facebook/YouTube @zalovpn) and the support address. Renewals
 say "Thank you for renewing". HTML + plain-text multipart, sent with PHP
-`mail()` from `MAIL_FROM` (default `support@allcraftstudio.com`, also used as
+`mail()` from `MAIL_FROM` (default `support@zalovpn.com`, also used as
 Reply-To/support contact). Idempotent: a `sent_emails` row keyed by invoice
 is claimed before sending, so webhook retries never double-send; if `mail()`
 fails the claim is released and the webhook returns 500 so Stripe retries.
 
-For real delivery the hosting must be able to send mail as allcraftstudio.com:
-create the `support@allcraftstudio.com` mailbox, and set up SPF, DKIM and DMARC DNS
+For real delivery the hosting must be able to send mail as zalovpn.com:
+create the `support@zalovpn.com` mailbox, and set up SPF, DKIM and DMARC DNS
 records for the domain (your mail host gives the exact values). Without
 them, thank-you emails will land in spam or be rejected. No SMTP credentials
 are stored in the code; if the host requires authenticated SMTP instead of
@@ -83,7 +64,7 @@ PHP `mail()`, switch the sender in `send_purchase_thank_you_email()` then.
 
 ## Cancel your plan
 Signed-in members with an active paid plan see **Cancel your plan** on
-`account.html` (deep link: `https://allcraftstudio.com/account.html#cancel`, which
+`account.html` (deep link: `https://zalovpn.com/account.html#cancel`, which
 scrolls to and highlights the cancel section; sign-in is required first).
 Cancelling calls `POST /api/subscription/cancel`, which sets Stripe
 `cancel_at_period_end=true` — the member keeps Premium access and their
@@ -105,14 +86,14 @@ date, points balance), **Settings → Cancel your plan / Keep my plan**,
 Auto-connect on app start, Kill switch, Launch at login, Notifications
 (toggles), Protocol (WireGuard/OpenVPN), Server location (Auto best / manual
 list: Frankfurt, London, Tel Aviv, New Jersey, Los Angeles, Singapore),
-Support (support@allcraftstudio.com), Follow AllCraft Studio social links
-(Instagram/X/Facebook/YouTube @allcraftstudio), App version / Check for updates, and
+Support (support@zalovpn.com), Follow Zalo VPN social links
+(Instagram/X/Facebook/YouTube @zalovpn), App version / Check for updates, and
 Sign out. Toggles that cannot work until the servers/app wiring exist must be
 stored as preferences only and marked "coming soon" — never fake VPN
 functionality. The website account page (`account.html#settings`) already
 implements this Settings list with device-local preferences. The app's
 Cancel your plan button opens
-`https://allcraftstudio.com/account.html#cancel` in the browser (the app cannot
+`https://zalovpn.com/account.html#cancel` in the browser (the app cannot
 share the website login session), or calls the same
 `POST /api/subscription/cancel` endpoint if the app gains its own signed-in
 session. Until then, cancelling from inside the downloaded app is not
@@ -120,10 +101,10 @@ possible; the website account page (and Settings → Cancel your plan in the
 installable web app, `preview.html`) is the route.
 
 **Custom macOS installer:** `macos/` (repo root) has the branded DMG
-setup — dark/orange background ("Drag AllCraft VPN to Applications"),
+setup — dark/orange background ("Drag Zalo VPN to Applications"),
 `generate_background.py` to redraw it, and `make-dmg.sh` to build
-`AllCraft-VPN.dmg` from the built `.app` on Jude's Mac
-(`brew install create-dmg` once, then `./make-dmg.sh "/path/to/AllCraft VPN.app"`).
+`Zalo-VPN.dmg` from the built `.app` on Jude's Mac
+(`brew install create-dmg` once, then `./make-dmg.sh "/path/to/Zalo VPN.app"`).
 Unsigned builds need right-click → Open on first launch; signing +
 notarization needs the Apple Developer Program ($99/yr). Full steps in
 `macos/README.md`. The old `VPN-Pro-macOS-arm64.dmg` binary is untouched.
@@ -136,8 +117,8 @@ Each person has their own account and 1 device (1 WireGuard peer).
 Pending invites count toward the cap, so it is a hard limit.
 
 Flow: owner enters an email -> branded invite email ("You've been invited
-to an AllCraft VPN Family Pack" / "...Business Pack", owner name, logo, Follow
-AllCraft VPN social links, Made by AllCraft Studio) with an accept link valid 7 days
+to a Zalo VPN Family Pack" / "...Business Pack", owner name, logo, Follow
+Zalo VPN social links, Made by Zalo) with an accept link valid 7 days
 (token stored hashed only) -> invitee signs up or signs in (email, Google
 or Facebook) with that exact email -> seat activates Premium inherited
 from the owner's plan/period, no separate payment. Points stay with the
@@ -177,7 +158,7 @@ agent peers carry `speedTier`/`speedLimitMbps`.
 
 **Ads decision still needed:** no ad network is signed up. Site/app show a
 clearly marked placeholder to Free users only. Options: Google AdSense
-(needs live allcraftstudio.com + approval, ads.txt, privacy disclosure — ad
+(needs live zalovpn.com + approval, ads.txt, privacy disclosure — ad
 networks collect cookie/device data, so the "no selling data" line must be
 reworded before enabling), or direct/sponsor ads Jude sells himself (no
 third-party tracking). Fill `ads.provider`/`ads.publisher_id` in config
@@ -207,7 +188,7 @@ or recommended here. So the code has two modes:
   recipient and timestamp window are re-checked server-side; only an exact
   match auto-activates. Provider down = order parks in the manual queue.
   To get the official API: contact Sham Cash via shamcash.sy, ask for
-  merchant/API access for AllCraft VPN, and adapt the field names in
+  merchant/API access for Zalo VPN, and adapt the field names in
   `shamcash_verify_with_provider()` if their contract differs.
 
 Config (env or `config['shamcash']`): `SHAMCASH_MERCHANT_ACCOUNT` (Jude's own
@@ -246,20 +227,20 @@ config), `POST /api/vpn/revoke`, plus agent-only
 `GET /api/vpn/agent/peers` and `POST /api/vpn/agent/report` guarded by
 `WG_AGENT_TOKEN`. Best server = nearest + least loaded; a location is
 "launching soon" until its agent reports in (stale >5 min = excluded).
-Set the same token in site config/env and `/etc/allcraft/agent.env` on each
+Set the same token in site config/env and `/etc/zalovpn/agent.env` on each
 server. No servers are bought yet, so nothing here is live.
 
 ## Google sign-in (Jude must do this in Google Cloud Console)
-1. console.cloud.google.com → create/select a project (e.g. "AllCraft VPN").
-2. APIs & Services → OAuth consent screen: External, app name "AllCraft VPN",
-   support email, app domain `allcraftstudio.com`, privacy policy + terms URLs.
+1. console.cloud.google.com → create/select a project (e.g. "Zalo VPN").
+2. APIs & Services → OAuth consent screen: External, app name "Zalo VPN",
+   support email, app domain `zalovpn.com`, privacy policy + terms URLs.
    Add scopes `openid`, `email`, `profile`. Publish the app (or add test
    users while in Testing).
 3. APIs & Services → Credentials → Create credentials → OAuth client ID →
    Web application.
-   - Authorized JavaScript origins: `https://allcraftstudio.com`
+   - Authorized JavaScript origins: `https://zalovpn.com`
      (and `http://localhost:3000` for local dev if needed).
-   - Authorized redirect URIs: `https://allcraftstudio.com/account.html`
+   - Authorized redirect URIs: `https://zalovpn.com/account.html`
      (used by the authorization-code flow; the on-page Google button uses
      Google Identity Services with the JS origin above).
 4. Copy Client ID + Client secret into config/env
@@ -270,12 +251,12 @@ server. No servers are bought yet, so nothing here is live.
 ## Facebook sign-in (Jude must do this in Meta for Developers)
 1. developers.facebook.com → My Apps → Create App → type "Consumer"
    (or "Authenticate and request data from users with Facebook Login").
-   App name "AllCraft VPN", contact email.
+   App name "Zalo VPN", contact email.
 2. Add product **Facebook Login** → Settings.
 3. Valid OAuth Redirect URIs — add exactly:
-   `https://allcraftstudio.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback`
+   `https://zalovpn.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback`
    (must match `FACEBOOK_REDIRECT_URI` character for character).
-4. Settings → Basic: App Domains `allcraftstudio.com`, Privacy Policy URL,
+4. Settings → Basic: App Domains `zalovpn.com`, Privacy Policy URL,
    Terms of Service URL, app icon. Copy App ID + App Secret into config/env
    (`FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`). Never paste them in chat.
 5. App Review: `email` + `public_profile` are default permissions; switch
@@ -295,21 +276,20 @@ setup). First run: open `admin.php` from an allowed IP, create the admin with
 the setup key, then member signup/Google/Facebook open up.
 
 ## Still needed before real launch
-- Buy/connect allcraftstudio.com + hosting with HTTPS + PHP cURL + MySQL.
+- Buy/connect zalovpn.com + hosting with HTTPS + PHP cURL + MySQL.
 - Stripe live onboarding (above) — test mode cannot take real money.
 - Google + Facebook app credentials (above).
 - VPN servers (none bought yet): backend + agent are built (`server/`),
   but locations stay "launching soon" until servers exist and agents report
   in; app tunnel wiring (wireguard-android etc.) still to do, Play button
   is still a preview and says so.
-- Host downloads under the new names: `downloads/allcraft-vpn.apk`,
-  `downloads/allcraft-vpn-setup.exe`, `AllCraft-VPN.dmg` (the compiled
-  `VPN-Pro-macOS-arm64.dmg` binary itself is untouched until rebuilt).
+- Rename the downloadable app files (`VPN-Pro-*.dmg/.exe`) when rebuilding
+  the apps; filenames were left untouched.
 
 ## Privacy Policy & Terms URLs (for stores / Meta)
-Once the site is live on allcraftstudio.com, use these exact URLs:
-- Privacy Policy: `https://allcraftstudio.com/privacy.html`
-- Terms of Service: `https://allcraftstudio.com/terms.html`
+Once the site is live on zalovpn.com, use these exact URLs:
+- Privacy Policy: `https://zalovpn.com/privacy.html`
+- Terms of Service: `https://zalovpn.com/terms.html`
 
 Use them for: Google Play Console (privacy policy), Uptodown listing,
 Meta for Developers app settings (Privacy Policy URL + Terms of Service URL),
@@ -359,11 +339,11 @@ linked from the site and account footers.
   servers reporting for peer/load numbers); before launch they read zero /
   launching soon, honestly.
 
-## AllCraft Robot support chat (support-robot.js)
+## Zalo Robot support chat (support-robot.js)
 
 - `vpn/support-robot.js` adds a floating **Support chat** button (bottom
   right) to the homepage, account, privacy, and terms pages. It is clearly
-  labeled **AllCraft Robot — automated support**; it is not a human or a live
+  labeled **Zalo Robot — automated support**; it is not a human or a live
   agent and never claims to be.
 - Answers are built into the file (keyword matching in the visitor's
   browser): plans/prices, free plan, points, seat invites, cancelling,
@@ -373,130 +353,5 @@ linked from the site and account footers.
 - To edit answers, change the text in `SUPPORT_KNOWLEDGE` at the top of
   `support-robot.js` and re-upload the file. Keep prices/facts in sync
   with `preview.html`. Quick-reply buttons are in `QUICK_REPLIES`.
-- Human help stays email: `support@allcraftstudio.com` (mailbox + SPF/DKIM/DMARC
+- Human help stays email: `support@zalovpn.com` (mailbox + SPF/DKIM/DMARC
   still required, see the thank-you email section).
-
-## AllCraft tools: Dashboard, 3D, Edit, Sites, Guide (2026-12-27)
-
-Built for Jude after he reversed his build-it-himself instruction ("Yes, you
-build everything for me") and delayed publishing until the tools are built.
-
-- `vpn/dashboard.html` — links to all four tools, account/plan/points from
-  `api.php?path=/api/auth/me` when signed in (honest sign-in prompt when
-  not), recent projects from browser localStorage (`allcraft-recent`).
-- `vpn/3d.html` — AllCraft 3D: Sharp3D-style precision (grid snapping,
-  dimension readouts, numeric position/size/rotation inputs, CAD toolbar)
-  plus Blender feel (orbit camera, G/R/S shortcuts). Add
-  cube/sphere/cylinder/cone/torus, select/shift-select, move/rotate/scale,
-  color + roughness/metalness, duplicate/delete, combine and boolean cut
-  (three-bvh-csg from CDN when it loads; honest group/message fallback),
-  save/load localStorage (`allcraft-3d-project`), export GLB + PNG.
-  Three.js loads from a pinned CDN importmap — needs internet on first
-  load; vendor it locally before launch if offline use matters.
-- `vpn/edit.html` — AllCraft Edit: upload video (stays on device), trim,
-  caption overlay, brightness/contrast/saturation, mute/volume, speed,
-  export WebM via canvas captureStream + MediaRecorder in real time
-  (best in Chrome/Edge). Settings in `allcraft-edit-project`.
-- `vpn/sites.html` — AllCraft Sites: heading/text/button/image blocks,
-  reorder/duplicate/delete, theme colors, live preview, export standalone
-  HTML, save/load `allcraft-sites-project`.
-- `vpn/guide.html` — step-by-step user guide for everything, linked from
-  homepage nav/footer, account, dashboard, and robot answers.
-- Homepage (`preview.html`) Studio section now links the real tools and
-  explains AllCraft One (one subscription for everything, coming at
-  launch; VPN-only plans unchanged). Service worker cache
-  `allcraft-v4.2.0` includes the new pages.
-- Subdomain mapping once the domain is bought: `vpn.` → preview/plans,
-  `3d.` → `3d.html`, `edit.` → `edit.html`, `sites.` → `sites.html`
-  (server rewrites or redirects; pages also work as plain paths).
-- Limits, honestly: projects are localStorage-only per browser (no cloud
-  sync, clearing browser data deletes them), 3D needs CDN internet,
-  video export is real-time WebM, nothing is live until domain + hosting,
-  and merge to main still needs Jude's approval.
-
-## Templates + Build with AI (built-in generators, 2026-12-27)
-
-Canva-style starting points for the three creative tools, plus an honest
-in-browser "AI" generator. **There is no external AI API, no API key, and
-nothing a visitor types is sent anywhere** — every generator is a small
-dependency-free prompt parser running in the visitor's browser, labeled
-**"AllCraft AI generator (built-in)"** in the UI with that exact honest
-subtext. Do not market it as cloud AI.
-
-- **Sites (`vpn/sites.html`)** — one-screen workspace on desktop (100dvh):
-  left panel with Agent chat (prompt box "Type or use / for commands",
-  history, status; commands `/help`, `/template <id>`, `/mobile`,
-  `/desktop`, `/export`, `/share`, `/blocks`, `/templates`) plus
-  Templates/Blocks tabs; right side is the big live preview with
-  Desktop/Mobile width toggle and Share + Download HTML top-right. Mobile
-  stacks. **Share honestly copies the exported HTML code** to the
-  clipboard — there is no hosted link yet; Download HTML saves the file.
-  Template gallery (CSS previews): Portfolio, Restaurant, Shop, Gym,
-  Agency, Landing — one click loads a full themed block set + colors +
-  title, editable after. Block types now: heading, text, button, image,
-  divider, **hero, features grid (3 cols), pricing (3 tiers), gallery
-  (image URLs, one per line), contact form (visual; `mailto:` action to
-  the owner's email, no server), footer**. Font choices are system font
-  stacks only (modern/classic/elegant/rounded/mono — exports stay
-  offline), spacing compact/normal/roomy, mobile preview toggle narrows
-  the preview iframe. Deep links: `sites.html?template=restaurant`,
-  `sites.html?ai=<url-encoded prompt>`.
-  `parsePromptSites(prompt)` is a pure, dependency-free function delimited
-  in the file (`BEGIN/END parsePromptSites`) for Node tests: detects
-  business type (pizza/restaurant/cafe, gym/fitness, shop/store,
-  portfolio/photographer, agency, salon, bakery, plumber/local-service,
-  landing fallback), extracts the name ("for Bella Pizza" / "called X" /
-  quoted), reads color words + light/dark, and returns
-  `{title, accent, bg, font, spacing, businessType, blocks}`.
-  Export escaping/sanitization covers ALL block types: every text field
-  is HTML-escaped, every URL goes through `safeUrl()` (http/https,
-  relative, `#anchor`, image `data:image/...`; `javascript:` and other
-  schemes are dropped, including per-line gallery URLs), the contact
-  email is validated before it can become a `mailto:` action, and
-  font/spacing/accent are whitelisted values, never raw user input.
-  Sample gallery photos are picsum.photos seed URLs — users replace them
-  with their own image links; the sample contact email is
-  `hello@example.com` and must be replaced by the owner.
-- **Dashboard (`vpn/dashboard.html`)** — template shortcut cards
-  (`3d.html?template=car`, `edit.html?template=neon`,
-  `sites.html?template=restaurant|portfolio|gym|shop`) and a Build with
-  AI launcher: prompt input + tool select (3D/Edit/Sites) routing to
-  `<tool>.html?ai=<encodeURIComponent(prompt)>`. Account panel and recent
-  projects unchanged.
-- **Guide (`vpn/guide.html`)** — Templates + Build with AI sections for
-  the Dashboard and each tool, with the same honest built-in labeling.
-- **Robot (`support-robot.js`)** — tools answer mentions templates + the
-  built-in AI generator. Service worker cache bumped to
-  `allcraft-v4.2.0` so updated pages replace the old cache.
-
-Honest limits of the built-in parsers: keyword matching only (unknown
-businesses get the generic landing page), English prompts, fixed copy
-templates with the extracted name/colors swapped in, no image generation,
-no layout invention beyond the block sets. It is a smart template picker,
-not a model — the UI and guide say so.
-
-### Plugging in a real AI API later
-
-When a real model is wanted, add it **server-side only**:
-
-1. Put the key in env/config **above the web root**, never in browser
-   code, never committed: `ALLCRAFT_AI_API_KEY` (plus optional
-   `ALLCRAFT_AI_MODEL`). A key in page JS is public the moment it ships.
-2. Add an authenticated endpoint, e.g. `POST /api/ai/generate` in
-   `api.php` with body `{tool: "sites"|"3d"|"edit", prompt: "..."}`.
-   Require sign-in, rate-limit per user/IP, cap prompt length, and log
-   usage (not prompt content) for cost control.
-3. The server calls the provider with the key, asks for **strict JSON**
-   matching the existing shapes (Sites: the same
-   `{title, accent, bg, font, spacing, blocks[]}` object
-   `parsePromptSites` returns; 3D/Edit: their scene/settings shapes),
-   then validates it server-side: whitelist block types, fonts, spacing,
-   hex colors; length-cap every string; drop unsafe URLs. Return the
-   validated JSON; the browser applies it through the same
-   `applySiteData()` path, so export escaping still protects the output
-   even if the model returns hostile text.
-4. Keep the built-in parser as the offline/no-key fallback, and only
-   change the UI label from "built-in" once the endpoint is actually
-   live. Budget guardrails: per-user daily generation cap tied to plan
-   (e.g. Free = built-in only, Premium/AllCraft One = real AI), so API
-   cost cannot run away.

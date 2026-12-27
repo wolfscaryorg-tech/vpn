@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AllCraft VPN — manual WireGuard peer management on one server.
+# Zalo VPN — manual WireGuard peer management on one server.
 #
 #   sudo ./peerctl.sh add <name> [--public-key <client-public-key>]
 #   sudo ./peerctl.sh remove <name|public-key>
@@ -17,7 +17,7 @@
 # account); peerctl is the manual/admin tool for testing and emergencies.
 set -euo pipefail
 
-ENV_FILE="/etc/allcraft/server.env"
+ENV_FILE="/etc/zalovpn/server.env"
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 usage() {
