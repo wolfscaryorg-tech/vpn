@@ -23,8 +23,8 @@
       * { box-sizing: border-box; }
       body { min-width: 320px; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 50% 0, #281d14, #0b0c0f 45rem); }
       a { color: inherit; text-decoration: none; }
-      button { font: inherit; }
-      a:focus-visible, button:focus-visible { outline: 3px solid var(--orange-soft); outline-offset: 2px; }
+      button, input, select { font: inherit; }
+      a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--orange-soft); outline-offset: 2px; }
       [hidden] { display: none !important; }
 
       header.site-header {
@@ -102,6 +102,37 @@
         color: var(--muted); font-size: 13px; line-height: 1.65; text-align: center;
       }
 
+      .section-head { margin: 30px 0 14px; }
+      .section-head h2 { margin: 0 0 4px; font-size: 21px; letter-spacing: -.02em; }
+      .section-head p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+      .template-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+      .template-card {
+        display: flex; flex-direction: column; gap: 5px; padding: 16px;
+        border: 1px solid var(--line); border-radius: 16px;
+        background: linear-gradient(145deg, var(--panel), var(--panel-2));
+        transition: border-color .15s, transform .15s;
+      }
+      .template-card:hover { border-color: var(--orange); transform: translateY(-2px); }
+      .template-card .tpl-tool { color: var(--orange-soft); font-size: 11px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+      .template-card strong { font-size: 15px; }
+      .template-card span.desc { color: var(--muted); font-size: 12px; line-height: 1.55; flex: 1; }
+      .ai-panel { margin-top: 16px; }
+      .ai-row { display: flex; gap: 9px; flex-wrap: wrap; }
+      .ai-row input {
+        flex: 1 1 260px; min-height: 46px; padding: 11px 14px;
+        border: 1px solid #393a40; border-radius: 11px; background: #0d0e11; color: #fff; font-size: 14px;
+      }
+      .ai-row input::placeholder { color: #73757d; }
+      .ai-row select {
+        min-height: 46px; padding: 11px 12px; border: 1px solid #393a40; border-radius: 11px;
+        background: #0d0e11; color: #fff; font-size: 14px; font-weight: 700;
+      }
+      .ai-row button {
+        min-height: 46px; padding: 0 20px; border: 0; border-radius: 11px;
+        background: var(--orange); color: #241306; font-size: 14px; font-weight: 850; cursor: pointer;
+      }
+      .ai-row button:hover { background: var(--orange-soft); }
+      #ai-status { min-height: 18px; margin: 10px 0 0; color: #ff9898; font-size: 12px; }
       .one-note {
         margin-top: 16px; padding: 26px; border: 1px solid #7a5a2e; border-radius: 20px;
         background: linear-gradient(145deg, #1d160d, #14100a);
@@ -166,6 +197,52 @@
           <p>Build a simple website block by block, preview it live, and export one standalone HTML file you can host anywhere.</p>
           <span class="tool-open">Open Sites →</span>
         </a>
+      </section>
+
+      <div class="section-head">
+        <h2>Start from a template</h2>
+        <p>One click opens the tool with a ready-made starting point you can edit.</p>
+      </div>
+      <section class="template-row" aria-label="Template shortcuts">
+        <a class="template-card" href="3d.html?template=car">
+          <span class="tpl-tool">3D template</span><strong>Sports car</strong>
+          <span class="desc">A car built from shapes — recolor and reshape it.</span>
+        </a>
+        <a class="template-card" href="edit.html?template=neon">
+          <span class="tpl-tool">Edit template</span><strong>Neon look</strong>
+          <span class="desc">Bold neon caption style for your next clip.</span>
+        </a>
+        <a class="template-card" href="sites.html?template=restaurant">
+          <span class="tpl-tool">Sites template</span><strong>Restaurant</strong>
+          <span class="desc">Menu, prices, gallery and bookings, ready to edit.</span>
+        </a>
+        <a class="template-card" href="sites.html?template=portfolio">
+          <span class="tpl-tool">Sites template</span><strong>Portfolio</strong>
+          <span class="desc">Show your work with a gallery and packages.</span>
+        </a>
+        <a class="template-card" href="sites.html?template=gym">
+          <span class="tpl-tool">Sites template</span><strong>Gym</strong>
+          <span class="desc">Classes and memberships in strong colors.</span>
+        </a>
+        <a class="template-card" href="sites.html?template=shop">
+          <span class="tpl-tool">Sites template</span><strong>Shop</strong>
+          <span class="desc">Products, prices and a checkout call to action.</span>
+        </a>
+      </section>
+
+      <section class="panel ai-panel" aria-labelledby="ai-heading">
+        <h2 id="ai-heading">Build with AI</h2>
+        <p class="hint"><strong>AllCraft AI generator (built-in)</strong> — honest note: this runs entirely in your browser with a built-in prompt parser, not a cloud AI model. Nothing you type is sent anywhere. Describe what you want, pick a tool, and it opens with a starting point built from your words.</p>
+        <div class="ai-row">
+          <input id="ai-prompt" type="text" maxlength="300" placeholder="A website for Bella Pizza, red — or a red sports car" autocomplete="off" aria-label="Describe what to build">
+          <select id="ai-tool" aria-label="Tool to build with">
+            <option value="sites.html">Sites</option>
+            <option value="3d.html">3D</option>
+            <option value="edit.html">Edit</option>
+          </select>
+          <button type="button" id="ai-build-btn">Build</button>
+        </div>
+        <p id="ai-status" role="status" aria-live="polite"></p>
       </section>
 
       <div class="panels">
@@ -329,6 +406,27 @@
         }
         body.append(list);
       }
+
+      // ---------- Build with AI launcher ----------
+      // Routes to the chosen tool with ?ai=<prompt>; each tool's built-in
+      // parser turns the words into a starting point in the browser.
+      const aiPrompt = document.querySelector("#ai-prompt");
+      const aiTool = document.querySelector("#ai-tool");
+      const aiStatus = document.querySelector("#ai-status");
+      function launchAi() {
+        const prompt = aiPrompt.value.trim();
+        if (!prompt) {
+          aiStatus.textContent = "Type a short description first — for example: a website for Bella Pizza, red.";
+          aiPrompt.focus();
+          return;
+        }
+        const page = ["3d.html", "edit.html", "sites.html"].indexOf(aiTool.value) !== -1 ? aiTool.value : "sites.html";
+        location.href = page + "?ai=" + encodeURIComponent(prompt);
+      }
+      document.querySelector("#ai-build-btn").addEventListener("click", launchAi);
+      aiPrompt.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); launchAi(); }
+      });
 
       loadAccount();
       renderRecent();

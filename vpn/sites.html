@@ -118,10 +118,66 @@
         width: 100%; height: 680px; border: 1px solid var(--line); border-radius: 20px;
         background: #fff; display: block;
       }
+      select {
+        width: 100%; min-height: 42px; padding: 10px 12px;
+        border: 1px solid #393a40; border-radius: 10px; background: #0d0e11; color: #fff; font-size: 13px;
+      }
+      button:focus-visible, select:focus-visible { outline: 3px solid var(--orange-soft); outline-offset: 2px; }
+      .start-panel { margin-bottom: 20px; }
+      .template-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+      .template-card {
+        text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: 16px;
+        background: #101114; color: #f1f1f3; cursor: pointer; font: inherit;
+      }
+      .template-card:hover { border-color: var(--orange); transform: translateY(-2px); }
+      .template-card strong { display: block; margin-top: 10px; font-size: 14px; }
+      .template-card span.desc { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+      .tpl-preview { height: 92px; border-radius: 11px; padding: 10px; overflow: hidden; border: 1px solid rgb(255 255 255 / 10%); }
+      .tpl-preview .bar { height: 9px; border-radius: 99px; margin-bottom: 7px; }
+      .tpl-preview .bar.big { height: 16px; width: 72%; }
+      .tpl-preview .bar.mid { width: 52%; opacity: .75; }
+      .tpl-preview .bar.small { width: 34%; opacity: .5; }
+      .tpl-preview .cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 10px; }
+      .tpl-preview .cols i { display: block; height: 24px; border-radius: 6px; }
+      .ai-row { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 6px; }
+      .ai-row input { flex: 1 1 260px; }
+      .ai-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .preview-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .preview-toggle { display: inline-flex; gap: 5px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: #101114; }
+      .preview-toggle button { min-height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; color: #a7a9b0; font-size: 12px; font-weight: 750; cursor: pointer; }
+      .preview-toggle button[aria-pressed="true"] { background: var(--orange); color: #241306; }
+      .preview-frame-wrap { transition: max-width .2s; margin: 0 auto; }
+      .preview-frame-wrap.mobile { max-width: 390px; }
       footer { margin-top: 44px; color: #85878f; font-size: 12px; line-height: 1.7; }
       footer a { color: var(--orange-soft); font-weight: 700; }
 
+      /* One-screen editor workspace (desktop): Agent + tabs left, canvas right */
+      .editor-panel { min-width: 0; }
+      .agent-history { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; margin: 10px 0; padding-right: 2px; }
+      .agent-msg { padding: 9px 12px; border-radius: 13px; font-size: 13px; line-height: 1.55; max-width: 92%; overflow-wrap: anywhere; }
+      .agent-msg.bot { background: #202126; border: 1px solid var(--line); justify-self: start; border-bottom-left-radius: 4px; }
+      .agent-msg.user { background: var(--orange); color: #241306; font-weight: 650; justify-self: end; border-bottom-right-radius: 4px; }
+      .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 12px; background: #101114; margin-bottom: 16px; }
+      .tabs button { min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: #a7a9b0; font-size: 13px; font-weight: 800; cursor: pointer; }
+      .tabs button[aria-selected="true"] { background: var(--orange); color: #241306; }
+      .preview-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .preview-actions .primary, .preview-actions .secondary { min-height: 38px; padding: 0 15px; }
+      @media (min-width: 881px) {
+        body { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+        header.site-header { flex: none; }
+        main.workspace { flex: 1; min-height: 0; width: 100%; margin: 0; display: grid; grid-template-columns: 410px minmax(0, 1fr); }
+        .editor-panel { overflow-y: auto; padding: 20px 18px 28px; border-right: 1px solid var(--line); }
+        .editor-panel h1 { font-size: 27px; }
+        .editor-panel .lede { margin-bottom: 18px; font-size: 13px; }
+        .template-grid { grid-template-columns: 1fr 1fr; }
+        .preview-wrap { position: static; display: flex; flex-direction: column; min-height: 0; padding: 16px 18px 18px; }
+        .preview-frame-wrap { flex: 1; min-height: 0; width: 100%; display: flex; }
+        .preview-frame-wrap.mobile { width: min(390px, 100%); }
+        iframe#preview { flex: 1; height: auto; min-height: 0; }
+      }
       @media (max-width: 880px) {
+        main.workspace { width: min(1180px, calc(100% - 32px)); margin: 24px auto 60px; }
+        .preview-frame-wrap.mobile { max-width: 390px; }
         .layout { grid-template-columns: 1fr; }
         .preview-wrap { position: static; }
         iframe#preview { height: 540px; }
@@ -145,13 +201,45 @@
       </nav>
     </header>
 
-    <main>
-      <span class="eyebrow">AllCraft Sites</span>
-      <h1>Build a website, block by block.</h1>
-      <p class="lede">Add headings, text, buttons and images, pick a theme, and watch the live preview update. When it looks right, <strong>export one standalone HTML file</strong> — it is self-contained and can be hosted anywhere.</p>
+    <main class="workspace">
+      <div class="editor-panel">
+        <span class="eyebrow">AllCraft Sites</span>
+        <h1>Build a website, block by block.</h1>
+        <p class="lede">Chat with the Agent, start from a template, or edit blocks — then <strong>export one standalone HTML file</strong> you can host anywhere.</p>
 
-      <div class="layout">
-        <div>
+        <section class="panel start-panel" aria-labelledby="ai-heading">
+          <h2 id="ai-heading">Agent</h2>
+          <p class="hint"><strong>AllCraft AI generator (built-in)</strong> — honest note: this runs entirely in your browser with a built-in prompt parser. It is not a cloud AI model, nothing you type is sent anywhere, and it works offline. Try <code>/help</code> for commands.</p>
+          <div class="agent-history" id="agent-history" role="log" aria-live="polite" aria-label="Agent chat history"></div>
+          <label class="field-label" for="ai-prompt">Describe your website</label>
+          <div class="ai-row">
+            <input id="ai-prompt" type="text" maxlength="300" placeholder="Type or use / for commands" autocomplete="off">
+            <button type="button" class="primary" id="ai-build-btn">Build</button>
+          </div>
+          <div class="ai-examples" aria-label="Example prompts">
+            <button type="button" class="add-btn" data-ai-example="A website for Bella Pizza, red">Pizza place</button>
+            <button type="button" class="add-btn" data-ai-example="A gym called IronWorks Fitness in blue">Gym</button>
+            <button type="button" class="add-btn" data-ai-example="A portfolio for a photographer called Maya Lens, purple">Photographer</button>
+            <button type="button" class="add-btn" data-ai-example="A bakery called Golden Crust in warm orange">Bakery</button>
+            <button type="button" class="add-btn" data-ai-example="A plumber called Rapid Flow Plumbing in teal">Plumber</button>
+          </div>
+          <p id="agent-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <div class="tabs" role="tablist" aria-label="Editor panels">
+          <button type="button" role="tab" id="tab-templates" aria-selected="true" aria-controls="panel-templates" data-tab="templates">Templates</button>
+          <button type="button" role="tab" id="tab-blocks" aria-selected="false" aria-controls="panel-blocks" data-tab="blocks">Blocks</button>
+        </div>
+
+        <div id="panel-templates" role="tabpanel" aria-labelledby="tab-templates">
+          <section class="panel" aria-labelledby="templates-heading">
+            <h2 id="templates-heading">Start from a template</h2>
+            <p class="hint">One click loads a full themed page — blocks, colors and title. Everything stays editable after. Loading a template replaces your current blocks, so export first if you want to keep them.</p>
+            <div class="template-grid" id="template-grid"></div>
+          </section>
+        </div>
+
+        <div id="panel-blocks" role="tabpanel" aria-labelledby="tab-blocks" hidden>
           <section class="panel" aria-labelledby="theme-heading">
             <h2 id="theme-heading">Site &amp; theme</h2>
             <p class="hint">The title shows at the top of your page and in the browser tab.</p>
@@ -159,6 +247,20 @@
             <input id="site-title" type="text" maxlength="120" placeholder="My website" autocomplete="off">
             <label class="field-label" id="accent-label">Accent color</label>
             <div class="swatches" role="group" aria-labelledby="accent-label" id="swatches"></div>
+            <label class="field-label" for="font-select">Font</label>
+            <select id="font-select">
+              <option value="modern">Modern (system sans)</option>
+              <option value="classic">Classic (serif)</option>
+              <option value="elegant">Elegant (Palatino serif)</option>
+              <option value="rounded">Rounded (friendly)</option>
+              <option value="mono">Mono (typewriter)</option>
+            </select>
+            <label class="field-label" for="spacing-select">Spacing</label>
+            <select id="spacing-select">
+              <option value="compact">Compact</option>
+              <option value="normal">Normal</option>
+              <option value="roomy">Roomy</option>
+            </select>
             <label class="field-label" id="bg-label">Page background</label>
             <div class="segmented" role="group" aria-labelledby="bg-label">
               <button type="button" id="bg-dark" aria-pressed="true">Dark</button>
@@ -175,6 +277,12 @@
               <button type="button" class="add-btn" data-add="button">+ Button</button>
               <button type="button" class="add-btn" data-add="image">+ Image</button>
               <button type="button" class="add-btn" data-add="spacer">+ Divider</button>
+              <button type="button" class="add-btn" data-add="hero">+ Hero</button>
+              <button type="button" class="add-btn" data-add="features">+ Features</button>
+              <button type="button" class="add-btn" data-add="pricing">+ Pricing</button>
+              <button type="button" class="add-btn" data-add="gallery">+ Gallery</button>
+              <button type="button" class="add-btn" data-add="contact">+ Contact form</button>
+              <button type="button" class="add-btn" data-add="footer">+ Footer</button>
             </div>
             <div class="block-list" id="block-list"></div>
             <p class="empty-blocks" id="empty-blocks" hidden>No blocks yet — add your first heading or text block above.</p>
@@ -189,18 +297,29 @@
           </section>
         </div>
 
-        <section class="preview-wrap" aria-labelledby="preview-heading">
-          <div class="preview-head">
-            <h2 id="preview-heading">Live preview</h2>
-            <span>Exactly what the exported file shows</span>
-          </div>
-          <iframe id="preview" title="Preview of your website" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
-        </section>
+        <footer>
+          <p>Made by AllCraft Studio · <a href="dashboard.html">Dashboard</a> · <a href="preview.html#plans">VPN plans</a> · <a href="account.html">Account</a></p>
+        </footer>
       </div>
 
-      <footer>
-        <p>Made by AllCraft Studio · <a href="dashboard.html">Dashboard</a> · <a href="preview.html#plans">VPN plans</a> · <a href="account.html">Account</a></p>
-      </footer>
+      <section class="preview-wrap" aria-labelledby="preview-heading">
+        <div class="preview-head">
+          <h2 id="preview-heading">Live preview</h2>
+          <span class="preview-tools">
+            <span class="preview-toggle" role="group" aria-label="Preview width">
+              <button type="button" id="preview-desktop" aria-pressed="true">Desktop</button>
+              <button type="button" id="preview-mobile" aria-pressed="false">Mobile</button>
+            </span>
+            <span class="preview-actions">
+              <button type="button" class="secondary" id="share-btn" title="Copy the exported HTML code — no hosted link is created">Share</button>
+              <button type="button" class="primary" id="export-top-btn">Download HTML</button>
+            </span>
+          </span>
+        </div>
+        <div class="preview-frame-wrap" id="preview-frame-wrap">
+          <iframe id="preview" title="Preview of your website" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+        </div>
+      </section>
     </main>
 
     <script>
@@ -217,8 +336,180 @@
         { name: "Red", value: "#ff6b6b" },
         { name: "Yellow", value: "#ffd43b" }
       ];
-      const BLOCK_TYPES = ["heading", "text", "button", "image", "spacer"];
-      const TYPE_LABELS = { heading: "Heading", text: "Text", button: "Button", image: "Image", spacer: "Divider" };
+      const BLOCK_TYPES = ["heading", "text", "button", "image", "spacer", "hero", "features", "pricing", "gallery", "contact", "footer"];
+      const TYPE_LABELS = { heading: "Heading", text: "Text", button: "Button", image: "Image", spacer: "Divider", hero: "Hero", features: "Features grid", pricing: "Pricing", gallery: "Gallery", contact: "Contact form", footer: "Footer" };
+      // System font stacks only — no webfont downloads, so exports work offline.
+      const FONT_STACKS = {
+        modern: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        classic: 'Georgia, "Times New Roman", Times, serif',
+        elegant: '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif',
+        rounded: 'ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif',
+        mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+      };
+      const SPACING_VALUES = {
+        compact: { page: 28, section: 20, gap: 12 },
+        normal: { page: 48, section: 36, gap: 18 },
+        roomy: { page: 72, section: 56, gap: 26 }
+      };
+
+
+      // ---------- Templates (one click = full themed block set) ----------
+      function tplBlock(type, fields) { return Object.assign({ type: type }, fields || {}); }
+      const TEMPLATES = [
+        { id: "portfolio", name: "Portfolio", desc: "Show your work and get hired.", title: "Maya Lens — Photography", accent: "#b197fc", bg: "dark", font: "elegant", spacing: "roomy",
+          blocks: [
+            tplBlock("hero", { text: "Stories told in light.", subtext: "Weddings, portraits and brands — photographed with patience and an eye for the honest moment.", buttonText: "Book a shoot", url: "#contact" }),
+            tplBlock("gallery", { text: "Selected work", items: "https://picsum.photos/seed/allcraft-portfolio-1/800/600\nhttps://picsum.photos/seed/allcraft-portfolio-2/800/600\nhttps://picsum.photos/seed/allcraft-portfolio-3/800/600" }),
+            tplBlock("features", { text: "What I shoot", items: "Weddings | Full-day coverage, calm direction, gallery in two weeks.\nPortraits | Natural light sessions for people and teams.\nBrands | Product and lifestyle photos that sell the story." }),
+            tplBlock("pricing", { text: "Packages", items: "Mini session | $149 | 45 minutes, 15 edited photos, online gallery\nFull session | $349 | 2 hours, 60 edited photos, print release\nWedding day | $1,499 | 8 hours, second shooter, album included" }),
+            tplBlock("contact", { text: "Let's make something", subtext: "Tell me about your date and what you are dreaming up.", email: "hello@example.com", buttonText: "Send message" }),
+            tplBlock("footer", { text: "Maya Lens Photography", subtext: "Based anywhere the light is good." })
+          ] },
+        { id: "restaurant", name: "Restaurant", desc: "Menu highlights, prices, bookings.", title: "Bella Pizza", accent: "#ff6b6b", bg: "dark", font: "classic", spacing: "normal",
+          blocks: [
+            tplBlock("hero", { text: "Wood-fired pizza, made with love.", subtext: "Hand-stretched dough, San Marzano tomatoes, and a 900° oven in the heart of town.", buttonText: "Book a table", url: "#contact" }),
+            tplBlock("features", { text: "Why Bella", items: "Wood-fired oven | Blistered crusts in 90 seconds, the Naples way.\nFresh daily | Dough proofed 48 hours, sauce made every morning.\nFamily recipes | Three generations at the same table." }),
+            tplBlock("pricing", { text: "Menu favorites", items: "Margherita | $12 | Tomato, mozzarella, basil\nDiavola | $16 | Spicy salami, honey, chili\nFunghi | $15 | Wild mushrooms, taleggio, thyme" }),
+            tplBlock("gallery", { text: "From our oven", items: "https://picsum.photos/seed/allcraft-pizza-1/800/600\nhttps://picsum.photos/seed/allcraft-pizza-2/800/600\nhttps://picsum.photos/seed/allcraft-pizza-3/800/600" }),
+            tplBlock("contact", { text: "Book a table", subtext: "Open Tue–Sun, 12:00–23:00. Walk-ins welcome at the counter.", email: "hello@example.com", buttonText: "Reserve" }),
+            tplBlock("footer", { text: "Bella Pizza", subtext: "12 Oven Street · Tue–Sun 12:00–23:00" })
+          ] },
+        { id: "shop", name: "Shop", desc: "Products, prices and a checkout call.", title: "Northwind Goods", accent: "#20c997", bg: "light", font: "modern", spacing: "normal",
+          blocks: [
+            tplBlock("hero", { text: "Everyday goods, built to last.", subtext: "Small-batch essentials from independent makers. Free shipping over $50.", buttonText: "Shop bestsellers", url: "#pricing" }),
+            tplBlock("gallery", { text: "Bestsellers", items: "https://picsum.photos/seed/allcraft-shop-1/800/600\nhttps://picsum.photos/seed/allcraft-shop-2/800/600\nhttps://picsum.photos/seed/allcraft-shop-3/800/600" }),
+            tplBlock("pricing", { text: "This week's picks", items: "Canvas tote | $34 | Heavyweight canvas, inside pocket\nCeramic mug set | $48 | Set of 4, dishwasher safe\nWool throw | $89 | Undyed lambswool, woven locally" }),
+            tplBlock("features", { text: "Why shop with us", items: "Free returns | 60 days, no questions asked.\nCarbon-neutral | Every delivery offset, every time.\nReal humans | Support from the people who pack your box." }),
+            tplBlock("contact", { text: "Questions about an order?", subtext: "We reply within one business day.", email: "hello@example.com", buttonText: "Ask us" }),
+            tplBlock("footer", { text: "Northwind Goods", subtext: "Designed to be kept, not replaced." })
+          ] },
+        { id: "gym", name: "Gym", desc: "Classes, memberships, strong colors.", title: "IronWorks Fitness", accent: "#4dabf7", bg: "dark", font: "modern", spacing: "compact",
+          blocks: [
+            tplBlock("hero", { text: "Stronger every week.", subtext: "Coaching, classes and open gym — your first week is free.", buttonText: "Claim free week", url: "#contact" }),
+            tplBlock("features", { text: "Train your way", items: "Strength coaching | Small groups, real programming, real progress.\nConditioning | 45-minute classes that torch and build.\nOpen gym | 5:00–23:00, every day, no waiting for racks." }),
+            tplBlock("pricing", { text: "Memberships", items: "Starter | $29/mo | Open gym, 2 classes a week\nAll-in | $59/mo | Unlimited classes, coaching check-ins\nPT pack | $199 | 5 personal training sessions" }),
+            tplBlock("gallery", { text: "Inside IronWorks", items: "https://picsum.photos/seed/allcraft-gym-1/800/600\nhttps://picsum.photos/seed/allcraft-gym-2/800/600\nhttps://picsum.photos/seed/allcraft-gym-3/800/600" }),
+            tplBlock("contact", { text: "Start your free week", subtext: "Tell us your goal and we will book your first session.", email: "hello@example.com", buttonText: "Book my free week" }),
+            tplBlock("footer", { text: "IronWorks Fitness", subtext: "Open daily 5:00–23:00" })
+          ] },
+        { id: "agency", name: "Agency", desc: "Services, results and a pitch.", title: "Brightpath Studio", accent: "#ff922b", bg: "dark", font: "modern", spacing: "roomy",
+          blocks: [
+            tplBlock("hero", { text: "We build brands people remember.", subtext: "Strategy, design and websites for ambitious small companies.", buttonText: "Start a project", url: "#contact" }),
+            tplBlock("features", { text: "What we do", items: "Brand identity | Logo, voice and guidelines that hold together.\nWeb design | Fast, beautiful sites that convert.\nContent | Photo, video and copy with a point of view." }),
+            tplBlock("pricing", { text: "Engagements", items: "Sprint | $2,500 | Two-week brand or landing-page sprint\nStudio | $5,000/mo | Ongoing design partner, pause anytime\nLaunch | $9,500 | Full identity + website, 6 weeks" }),
+            tplBlock("text", { text: "\"Brightpath rebuilt our site and inquiries doubled in a month.\" — a very happy client" }),
+            tplBlock("contact", { text: "Tell us about your project", subtext: "We reply within two business days with next steps.", email: "hello@example.com", buttonText: "Send inquiry" }),
+            tplBlock("footer", { text: "Brightpath Studio", subtext: "Small team, senior people, no hand-offs." })
+          ] },
+        { id: "landing", name: "Landing", desc: "One product, one clear call to action.", title: "FocusFlow App", accent: "#ffd43b", bg: "dark", font: "rounded", spacing: "normal",
+          blocks: [
+            tplBlock("hero", { text: "Get your deep work done.", subtext: "FocusFlow blocks distractions and plans your day around your energy — not your inbox.", buttonText: "Try it free", url: "#pricing" }),
+            tplBlock("features", { text: "Why people switch", items: "Smart blocks | Apps pause themselves during focus time.\nEnergy planning | Hard tasks when you are sharpest.\nWeekly review | See where your hours actually went." }),
+            tplBlock("pricing", { text: "Simple pricing", items: "Free | $0 | 3 focus blocks a day\nPro | $8/mo | Unlimited blocks, planning, reviews\nTeam | $15/user/mo | Shared focus hours, admin controls" }),
+            tplBlock("contact", { text: "Join the waitlist", subtext: "Launching soon on iOS, Android and the web.", email: "hello@example.com", buttonText: "Join waitlist" }),
+            tplBlock("footer", { text: "FocusFlow", subtext: "Made for people who make things." })
+          ] }
+      ];
+
+      // === BEGIN parsePromptSites (pure, dependency-free; delimited for Node tests) ===
+      // AllCraft AI generator (built-in): a small in-browser prompt parser.
+      // No network, no external AI model, nothing typed here leaves the device.
+      function parsePromptSites(prompt) {
+        var raw = String(prompt == null ? "" : prompt).slice(0, 300);
+        var text = " " + raw.toLowerCase() + " ";
+        function has(words) {
+          for (var i = 0; i < words.length; i++) {
+            if (text.indexOf(words[i]) !== -1) return true;
+          }
+          return false;
+        }
+        var profiles = [
+          { id: "bakery", keys: ["bakery", "baker", "bread", "croissant", "pastry", "cake shop"], title: "Golden Crust Bakery", accent: "#ff922b", bg: "light", font: "classic",
+            tagline: "Fresh from the oven, every morning.", sub: "Slow-fermented breads, flaky pastries and cakes worth celebrating — baked in small batches daily.",
+            features: [["Baked at dawn", "Everything comes out of the oven before the doors open."], ["Real ingredients", "Stone-milled flour, cultured butter, no shortcuts."], ["Custom cakes", "Weddings and birthdays, designed with you."]],
+            pricing: [["Sourdough loaf", "$8", "48-hour ferment, crusty and tangy"], ["Croissant box", "$14", "Six, baked this morning"], ["Celebration cake", "$45+", "Custom flavors and message"]], cta: "Order ahead" },
+          { id: "restaurant", keys: ["pizza", "restaurant", "cafe", "café", "coffee", "burger", "sushi", "diner", "bistro", "food truck", "kitchen"], title: "Bella Pizza", accent: "#ff6b6b", bg: "dark", font: "classic",
+            tagline: "Made fresh, served with love.", sub: "Honest food from fresh ingredients — dine in, take away, or book a table for the whole family.",
+            features: [["Fresh daily", "Ingredients prepped every morning, nothing frozen."], ["Family recipes", "Dishes passed down and perfected over years."], ["Fast & friendly", "Hot food, quick service, fair prices."]],
+            pricing: [["House favorite", "$14", "Our most-loved plate"], ["Chef's special", "$18", "Changes with the season"], ["Family deal", "$39", "Feeds four, drinks included"]], cta: "Book a table" },
+          { id: "gym", keys: ["gym", "fitness", "workout", "training studio", "crossfit", "yoga", "pilates", "boxing"], title: "IronWorks Fitness", accent: "#4dabf7", bg: "dark", font: "modern",
+            tagline: "Stronger every week.", sub: "Coaching, classes and open gym for every level — your first week is free.",
+            features: [["Real coaching", "Small groups and programming that progresses."], ["Classes daily", "Strength, conditioning and mobility, morning to night."], ["No waiting", "Plenty of racks, bikes and space at peak hours."]],
+            pricing: [["Starter", "$29/mo", "Open gym, 2 classes a week"], ["All-in", "$59/mo", "Unlimited classes + check-ins"], ["PT pack", "$199", "5 personal training sessions"]], cta: "Claim free week" },
+          { id: "salon", keys: ["salon", "barber", "hair", "beauty", "nails", "spa"], title: "Glow Studio Salon", accent: "#f783ac", bg: "light", font: "elegant",
+            tagline: "Look good, feel unstoppable.", sub: "Cuts, color and care from stylists who listen first — book in under a minute.",
+            features: [["Consultation first", "We plan your look together before scissors."], ["Gentle products", "Color and care that respect your hair."], ["On time, always", "Your appointment starts when it should."]],
+            pricing: [["Cut & finish", "$45", "Wash, cut, style"], ["Color", "$95+", "Balayage, gloss or full color"], ["Treatment", "$60", "Repair and shine ritual"]], cta: "Book appointment" },
+          { id: "portfolio", keys: ["portfolio", "photographer", "photography", "designer", "artist", "illustrator", "freelancer"], title: "Maya Lens — Photography", accent: "#b197fc", bg: "dark", font: "elegant",
+            tagline: "Work that speaks for itself.", sub: "Selected projects, honest process, and availability for new commissions.",
+            features: [["Selected work", "A tight edit of recent favorite projects."], ["Clear process", "Brief, drafts, feedback — no surprises."], ["Fast turnaround", "Most projects delivered in two weeks."]],
+            pricing: [["Mini session", "$149", "45 minutes, 15 edited photos"], ["Full session", "$349", "2 hours, 60 edited photos"], ["Day rate", "$899", "Full-day coverage, all edits"]], cta: "Book a shoot", gallery: true },
+          { id: "agency", keys: ["agency", "marketing", "branding", "consulting", "consultancy", "studio for"], title: "Brightpath Studio", accent: "#ff922b", bg: "dark", font: "modern",
+            tagline: "We help brands grow up.", sub: "Strategy, design and content for ambitious small companies — senior people, no hand-offs.",
+            features: [["Strategy first", "Positioning before pixels, always."], ["Design that converts", "Beautiful and built to sell."], ["Content engine", "Photo, video and copy on a rhythm."]],
+            pricing: [["Sprint", "$2,500", "Two-week focused sprint"], ["Studio", "$5,000/mo", "Ongoing design partner"], ["Launch", "$9,500", "Identity + website, 6 weeks"]], cta: "Start a project" },
+          { id: "shop", keys: ["shop", "store", "boutique", "ecommerce", "e-commerce", "sell", "clothing", "jewelry", "jewellery"], title: "Northwind Goods", accent: "#20c997", bg: "light", font: "modern",
+            tagline: "Everyday goods, built to last.", sub: "Small-batch products from independent makers, shipped fast with free returns.",
+            features: [["Free returns", "60 days, no questions asked."], ["Fast shipping", "Orders leave within 24 hours."], ["Real humans", "Support from the people who pack your box."]],
+            pricing: [["Bestseller", "$34", "Our most-loved product"], ["Gift set", "$48", "Ready to give, card included"], ["Premium pick", "$89", "Small-batch, limited run"]], cta: "Shop now", gallery: true },
+          { id: "local", keys: ["plumber", "plumbing", "electrician", "handyman", "cleaning", "repair", "landscap", "roofing", "hvac", "mechanic", "local service"], title: "Rapid Flow Plumbing", accent: "#20c997", bg: "dark", font: "modern",
+            tagline: "Fixed right, fixed fast.", sub: "Licensed local pros, upfront prices, and same-day service across town.",
+            features: [["Same-day service", "Call before noon, fixed today."], ["Upfront pricing", "The quote is the price. No surprises."], ["Guaranteed work", "12-month warranty on every job."]],
+            pricing: [["Call-out", "$49", "Waived when we do the job"], ["Standard fix", "$129+", "Most repairs, parts included"], ["Full install", "Quote", "Free on-site estimate"]], cta: "Get a quote" }
+        ];
+        var profile = null;
+        for (var i = 0; i < profiles.length; i++) {
+          if (has(profiles[i].keys)) { profile = profiles[i]; break; }
+        }
+        if (!profile) {
+          profile = { id: "landing", title: "My Business", accent: "#ff922b", bg: "dark", font: "modern",
+            tagline: "Welcome — we're glad you're here.", sub: "Tell people what you do, why it matters, and how to get started. Edit every word of this page.",
+            features: [["What we do", "Describe your main service or product."], ["Why us", "The reason customers choose you."], ["Get started", "How easy it is to begin."]],
+            pricing: [["Starter", "$29", "Everything to get going"], ["Popular", "$59", "Our best value"], ["Premium", "$99", "The full experience"]], cta: "Get started" };
+        }
+        // Name extraction: "for Bella Pizza", "called IronWorks Fitness", quoted names.
+        var name = "";
+        var quoted = /["“]([^"”]{2,60})["”]/.exec(raw);
+        if (quoted) name = quoted[1];
+        if (!name) {
+          var m = /\b(?:called|named)\s+([A-Za-z0-9&'’ .-]{2,60})/i.exec(raw) ||
+            /\bfor\s+([A-Za-z0-9&'’ .-]{2,60})/i.exec(raw);
+          if (m) name = m[1];
+        }
+        if (name) {
+          name = name.split(/\b(?:with|in|that|using|please|website|site|page|online|and make|make it)\b/i)[0]
+            .replace(/[.,!;:]+$/g, "").replace(/\s+/g, " ").trim();
+          if (/^(a|an|the|my|our|your|me|us)\b/i.test(name) || name.length < 2) name = "";
+          // A captured phrase that is just the business type is not a name.
+          if (name && /^(pizza|restaurant|cafe|gym|shop|store|salon|bakery|agency|portfolio|plumber|website)$/i.test(name)) name = "";
+        }
+        var title = name || profile.title;
+        // Color words override the profile accent.
+        var colors = { red: "#ff6b6b", blue: "#4dabf7", teal: "#20c997", green: "#69db7c", pink: "#f783ac", purple: "#b197fc", violet: "#b197fc", orange: "#ff922b", yellow: "#ffd43b", gold: "#ffd43b", warm: "#ff922b" };
+        var accent = profile.accent;
+        for (var word in colors) {
+          if (new RegExp("\\b" + word + "\\b").test(text)) { accent = colors[word]; break; }
+        }
+        var bg = profile.bg;
+        if (/\b(light|bright|white)\b/.test(text)) bg = "light";
+        if (/\b(dark|black|night)\b/.test(text)) bg = "dark";
+        function lines(rows) {
+          return rows.map(function (r) { return r.join(" | "); }).join("\n");
+        }
+        var blocks = [
+          { type: "hero", text: profile.tagline, subtext: profile.sub, buttonText: profile.cta, url: "#contact" },
+          { type: "features", text: "Why " + title, items: lines(profile.features) }
+        ];
+        if (profile.gallery) {
+          blocks.push({ type: "gallery", text: "Selected work",
+            items: "https://picsum.photos/seed/allcraft-ai-1/800/600\nhttps://picsum.photos/seed/allcraft-ai-2/800/600\nhttps://picsum.photos/seed/allcraft-ai-3/800/600" });
+        }
+        blocks.push({ type: "pricing", text: "Pricing", items: lines(profile.pricing) });
+        blocks.push({ type: "contact", text: "Get in touch", subtext: "Send a message and " + title + " will reply soon. Replace the email below with your real address.", email: "hello@example.com", buttonText: profile.cta });
+        blocks.push({ type: "footer", text: title, subtext: "Made with AllCraft Sites — edit this footer with your hours and address." });
+        return { title: title, accent: accent, bg: bg, font: profile.font, spacing: "normal", businessType: profile.id, blocks: blocks };
+      }
+      // === END parsePromptSites ===
 
       const titleInput = document.querySelector("#site-title");
       const swatchesEl = document.querySelector("#swatches");
@@ -228,14 +519,24 @@
       const emptyBlocksEl = document.querySelector("#empty-blocks");
       const previewEl = document.querySelector("#preview");
       const statusEl = document.querySelector("#status");
+      const fontSelect = document.querySelector("#font-select");
+      const spacingSelect = document.querySelector("#spacing-select");
+      const templateGridEl = document.querySelector("#template-grid");
+      const aiPromptInput = document.querySelector("#ai-prompt");
 
       let nextId = 1;
       function makeBlock(type, fields) {
-        const base = { id: "b" + (nextId++), type: type, text: "", url: "", src: "", alt: "" };
+        const base = { id: "b" + (nextId++), type: type, text: "", url: "", src: "", alt: "", subtext: "", buttonText: "", email: "", items: "" };
         if (type === "heading") base.text = "Your heading";
         if (type === "text") base.text = "Write something here. Tell people what this page is about.";
         if (type === "button") { base.text = "Click me"; base.url = "https://example.com"; }
         if (type === "image") base.alt = "";
+        if (type === "hero") { base.text = "A headline people remember"; base.subtext = "One or two sentences about what you offer and who it is for."; base.buttonText = "Get started"; base.url = "#contact"; }
+        if (type === "features") { base.text = "Why choose us"; base.items = "Fast | Quick turnaround, every time.\nFriendly | Real people who care.\nFair price | Honest pricing, no surprises."; }
+        if (type === "pricing") { base.text = "Pricing"; base.items = "Starter | $29 | Everything to get going\nPopular | $59 | Our best value\nPremium | $99 | The full experience"; }
+        if (type === "gallery") { base.text = "Gallery"; base.items = "https://picsum.photos/seed/allcraft-gallery-1/800/600\nhttps://picsum.photos/seed/allcraft-gallery-2/800/600\nhttps://picsum.photos/seed/allcraft-gallery-3/800/600"; }
+        if (type === "contact") { base.text = "Get in touch"; base.subtext = "Send a message and we will reply soon."; base.email = "hello@example.com"; base.buttonText = "Send message"; }
+        if (type === "footer") { base.text = "Your business name"; base.subtext = "Your address · Your hours"; }
         return Object.assign(base, fields || {});
       }
       function defaultProject() {
@@ -243,6 +544,8 @@
           title: "My website",
           accent: "#ff922b",
           bg: "dark",
+          font: "modern",
+          spacing: "normal",
           blocks: [
             makeBlock("heading", { text: "Welcome to my website" }),
             makeBlock("text", { text: "This page was built with AllCraft Sites. Edit the blocks on the left and watch this preview change." }),
@@ -263,15 +566,21 @@
           title: typeof raw.title === "string" ? raw.title.slice(0, 120) : "My website",
           accent: isValidAccent(raw.accent) ? raw.accent.toLowerCase() : "#ff922b",
           bg: raw.bg === "light" ? "light" : "dark",
+          font: FONT_STACKS[raw.font] ? raw.font : "modern",
+          spacing: SPACING_VALUES[raw.spacing] ? raw.spacing : "normal",
           blocks: []
         };
         for (const b of blocks) {
           if (!b || BLOCK_TYPES.indexOf(b.type) === -1) continue;
           clean.blocks.push(makeBlock(b.type, {
-            text: typeof b.text === "string" ? b.text : "",
-            url: typeof b.url === "string" ? b.url : "",
-            src: typeof b.src === "string" ? b.src : "",
-            alt: typeof b.alt === "string" ? b.alt : ""
+            text: typeof b.text === "string" ? b.text.slice(0, 2000) : "",
+            url: typeof b.url === "string" ? b.url.slice(0, 2000) : "",
+            src: typeof b.src === "string" ? b.src.slice(0, 6000000) : "",
+            alt: typeof b.alt === "string" ? b.alt.slice(0, 500) : "",
+            subtext: typeof b.subtext === "string" ? b.subtext.slice(0, 2000) : "",
+            buttonText: typeof b.buttonText === "string" ? b.buttonText.slice(0, 120) : "",
+            email: typeof b.email === "string" ? b.email.slice(0, 200) : "",
+            items: typeof b.items === "string" ? b.items.slice(0, 6000) : ""
           }));
         }
         return clean;
@@ -284,9 +593,16 @@
         if (saved) { project = saved; loadedSaved = true; }
       } catch (e) { /* corrupted save: fall back to the starter project */ }
 
+      const agentStatusEl = document.querySelector("#agent-status");
       function showStatus(message, type) {
         statusEl.textContent = message;
         statusEl.className = type || "";
+        if (agentStatusEl) {
+          agentStatusEl.textContent = message;
+          agentStatusEl.className = type || "";
+          agentStatusEl.style.cssText = "min-height:18px;margin:10px 0 0;font-size:12px;line-height:1.55;color:" +
+            (type === "error" ? "#ff9898" : type === "success" ? "#83d7a5" : "#c7a77e");
+        }
       }
 
       // ---------- Escaping & URL safety for the exported page ----------
@@ -315,9 +631,20 @@
       }
 
       // ---------- Build the standalone page (preview + export share this) ----------
+      function parseItemLines(items, max) {
+        return String(items || "").split("\n").map(function (line) { return line.trim(); })
+          .filter(Boolean).slice(0, max || 12)
+          .map(function (line) { return line.split("|").map(function (part) { return part.trim(); }); });
+      }
+      function validEmail(value) {
+        const email = String(value || "").trim();
+        return email.length <= 200 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : "";
+      }
       function buildPageHtml(forPreview) {
         const dark = project.bg !== "light";
         const accent = isValidAccent(project.accent) ? project.accent : "#ff922b";
+        const fontStack = FONT_STACKS[project.font] || FONT_STACKS.modern;
+        const spacing = SPACING_VALUES[project.spacing] || SPACING_VALUES.normal;
         const colors = dark
           ? { bg: "#0b0c0f", panel: "#17181c", text: "#f5f5f6", muted: "#a4a6ad", line: "#303137" }
           : { bg: "#faf9f7", panel: "#ffffff", text: "#1c1d21", muted: "#5c5e66", line: "#e3e1dc" };
@@ -341,6 +668,61 @@
             }
           } else if (block.type === "spacer") {
             parts.push('      <hr class="divider">');
+          } else if (block.type === "hero") {
+            const tag = headingSeen ? "h2" : "h1";
+            headingSeen = true;
+            const href = safeUrl(block.url, false) || "#contact";
+            parts.push('      <section class="hero"><' + tag + ' class="hero-title">' + escapeHtml(block.text) + "</" + tag + ">" +
+              (block.subtext ? '<p class="hero-sub">' + escapeHtml(block.subtext).replace(/\n/g, "<br>") + "</p>" : "") +
+              '<p class="button-row"><a class="button" href="' + escapeHtml(href) + '">' + escapeHtml(block.buttonText || "Get started") + "</a></p></section>");
+          } else if (block.type === "features") {
+            const cards = parseItemLines(block.items, 9).map(function (cols) {
+              return '<article class="card"><h3>' + escapeHtml(cols[0] || "") + "</h3><p>" +
+                escapeHtml(cols.slice(1).join(" | ")).replace(/\n/g, "<br>") + "</p></article>";
+            }).join("");
+            parts.push('      <section class="section">' +
+              (block.text ? '<h2 class="section-title">' + escapeHtml(block.text) + "</h2>" : "") +
+              '<div class="grid grid-3">' + cards + "</div></section>");
+          } else if (block.type === "pricing") {
+            const cards = parseItemLines(block.items, 6).map(function (cols, i) {
+              const feats = String(cols[2] || "").split(",").map(function (f) { return f.trim(); }).filter(Boolean)
+                .map(function (f) { return "<li>" + escapeHtml(f) + "</li>"; }).join("");
+              return '<article class="card price-card' + (i === 1 ? " featured" : "") + '"><h3>' + escapeHtml(cols[0] || "Plan") +
+                '</h3><p class="price">' + escapeHtml(cols[1] || "") + "</p>" +
+                (feats ? "<ul>" + feats + "</ul>" : "") + "</article>";
+            }).join("");
+            parts.push('      <section class="section" id="pricing">' +
+              (block.text ? '<h2 class="section-title">' + escapeHtml(block.text) + "</h2>" : "") +
+              '<div class="grid grid-3">' + cards + "</div></section>");
+          } else if (block.type === "gallery") {
+            const imgs = String(block.items || "").split("\n").map(function (line) { return safeUrl(line.trim(), true); })
+              .filter(Boolean).slice(0, 12)
+              .map(function (src) {
+                return '<figure class="gallery-item"><img loading="lazy" src="' + escapeHtml(src) + '" alt="' + escapeHtml(block.alt || block.text || "Gallery image") + '"></figure>';
+              }).join("");
+            if (imgs) {
+              parts.push('      <section class="section">' +
+                (block.text ? '<h2 class="section-title">' + escapeHtml(block.text) + "</h2>" : "") +
+                '<div class="grid grid-3 gallery">' + imgs + "</div></section>");
+            }
+          } else if (block.type === "contact") {
+            const email = validEmail(block.email);
+            // Visual form: submitting opens the visitor's mail app addressed to
+            // the owner (mailto). No server receives anything.
+            const action = email ? "mailto:" + email : "#";
+            parts.push('      <section class="section contact" id="contact">' +
+              (block.text ? '<h2 class="section-title">' + escapeHtml(block.text) + "</h2>" : "") +
+              (block.subtext ? '<p class="text">' + escapeHtml(block.subtext).replace(/\n/g, "<br>") + "</p>" : "") +
+              '<form class="contact-form" action="' + escapeHtml(action) + '" method="post" enctype="text/plain">' +
+              '<label>Your name<input type="text" name="name" autocomplete="name" required></label>' +
+              '<label>Your email<input type="email" name="email" autocomplete="email" required></label>' +
+              '<label>Message<textarea name="message" rows="4" required></textarea></label>' +
+              '<button type="submit" class="button">' + escapeHtml(block.buttonText || "Send message") + "</button></form>" +
+              (email ? '<p class="contact-note">Or email us at <a href="' + escapeHtml("mailto:" + email) + '">' + escapeHtml(email) + "</a></p>" : "") +
+              "</section>");
+          } else if (block.type === "footer") {
+            parts.push('      <footer class="site-footer"><p class="footer-name">' + escapeHtml(block.text) + "</p>" +
+              (block.subtext ? '<p class="footer-sub">' + escapeHtml(block.subtext).replace(/\n/g, "<br>") + "</p>" : "") + "</footer>");
           }
         }
         const bodyBlocks = parts.length ? parts.join("\n") : '      <p class="text">This page is empty for now.</p>';
@@ -352,22 +734,50 @@
           "    <style>\n" +
           "      * { box-sizing: border-box; }\n" +
           "      body { margin: 0; min-height: 100vh; background: " + colors.bg + "; color: " + colors.text + ";\n" +
-          '        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }\n' +
-          "      .page { width: min(860px, calc(100% - 40px)); margin: 0 auto; padding: 48px 0 72px; }\n" +
-          "      .site-title { margin: 0 0 36px; padding-bottom: 18px; border-bottom: 1px solid " + colors.line + ";\n" +
+          "        font-family: " + fontStack + "; }\n" +
+          "      .page { width: min(960px, calc(100% - 40px)); margin: 0 auto; padding: " + spacing.page + "px 0 " + (spacing.page + 24) + "px; }\n" +
+          "      .site-title { margin: 0 0 " + spacing.section + "px; padding-bottom: 18px; border-bottom: 1px solid " + colors.line + ";\n" +
           "        font-size: 15px; font-weight: 800; letter-spacing: .04em; }\n" +
           "      .site-title span { color: " + accent + "; }\n" +
-          "      .heading { margin: 34px 0 14px; font-size: clamp(30px, 6vw, 48px); line-height: 1.08; letter-spacing: -.04em; }\n" +
+          "      .heading { margin: " + spacing.section + "px 0 14px; font-size: clamp(30px, 6vw, 48px); line-height: 1.08; letter-spacing: -.04em; }\n" +
           "      h2.heading { font-size: clamp(24px, 4.5vw, 34px); }\n" +
-          "      .text { margin: 0 0 18px; color: " + colors.muted + "; font-size: 17px; line-height: 1.75; }\n" +
+          "      .text { margin: 0 0 " + spacing.gap + "px; color: " + colors.muted + "; font-size: 17px; line-height: 1.75; }\n" +
           "      .button-row { margin: 26px 0; }\n" +
-          "      .button { display: inline-block; padding: 14px 26px; border-radius: 999px; background: " + accent + ";\n" +
-          "        color: " + accentTextColor(accent) + "; font-size: 16px; font-weight: 800; text-decoration: none; }\n" +
+          "      .button { display: inline-block; padding: 14px 26px; border: 0; border-radius: 999px; background: " + accent + ";\n" +
+          "        color: " + accentTextColor(accent) + "; font: inherit; font-size: 16px; font-weight: 800; text-decoration: none; cursor: pointer; }\n" +
           "      .button:hover { filter: brightness(1.08); }\n" +
-          "      .image { margin: 28px 0; }\n" +
+          "      .image { margin: " + spacing.section + "px 0; }\n" +
           "      .image img { display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid " + colors.line + "; }\n" +
-          "      .divider { margin: 42px 0; border: 0; border-top: 1px solid " + colors.line + "; }\n" +
-          "      .credit { margin-top: 56px; color: " + colors.muted + "; font-size: 12px; }\n" +
+          "      .divider { margin: " + spacing.section + "px 0; border: 0; border-top: 1px solid " + colors.line + "; }\n" +
+          "      .hero { margin: 0 0 " + spacing.section + "px; padding: " + (spacing.section + 12) + "px; border: 1px solid " + colors.line + ";\n" +
+          "        border-radius: 24px; background: linear-gradient(150deg, " + colors.panel + ", " + colors.bg + "); }\n" +
+          "      .hero-title { margin: 0 0 14px; font-size: clamp(34px, 6.5vw, 56px); line-height: 1.05; letter-spacing: -.04em; }\n" +
+          "      .hero-sub { margin: 0; max-width: 620px; color: " + colors.muted + "; font-size: 18px; line-height: 1.7; }\n" +
+          "      .section { margin: " + spacing.section + "px 0; }\n" +
+          "      .section-title { margin: 0 0 " + spacing.gap + "px; font-size: clamp(24px, 4.5vw, 34px); letter-spacing: -.03em; }\n" +
+          "      .grid { display: grid; gap: " + spacing.gap + "px; }\n" +
+          "      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n" +
+          "      .card { padding: 22px; border: 1px solid " + colors.line + "; border-radius: 18px; background: " + colors.panel + "; }\n" +
+          "      .card h3 { margin: 0 0 8px; font-size: 18px; }\n" +
+          "      .card p { margin: 0; color: " + colors.muted + "; line-height: 1.65; }\n" +
+          "      .card .price { margin: 6px 0 12px; color: " + accent + "; font-size: 30px; font-weight: 850; }\n" +
+          "      .price-card.featured { border-color: " + accent + "; box-shadow: 0 0 0 2px " + accent + "33; }\n" +
+          "      .card ul { margin: 0; padding-left: 20px; color: " + colors.muted + "; line-height: 1.8; }\n" +
+          "      .gallery-item { margin: 0; }\n" +
+          "      .gallery-item img { display: block; width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover;\n" +
+          "        border-radius: 16px; border: 1px solid " + colors.line + "; }\n" +
+          "      .contact-form { display: grid; gap: 14px; max-width: 560px; }\n" +
+          "      .contact-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 700; }\n" +
+          "      .contact-form input, .contact-form textarea { padding: 12px 14px; border: 1px solid " + colors.line + ";\n" +
+          "        border-radius: 12px; background: " + colors.panel + "; color: " + colors.text + "; font: inherit; }\n" +
+          "      .contact-form .button { justify-self: start; }\n" +
+          "      .contact-note { color: " + colors.muted + "; font-size: 14px; }\n" +
+          "      .contact-note a { color: " + accent + "; font-weight: 700; }\n" +
+          "      .site-footer { margin-top: " + spacing.section + "px; padding-top: 24px; border-top: 1px solid " + colors.line + "; }\n" +
+          "      .footer-name { margin: 0 0 4px; font-weight: 850; }\n" +
+          "      .footer-sub { margin: 0; color: " + colors.muted + "; font-size: 14px; line-height: 1.65; }\n" +
+          "      .credit { margin-top: 40px; color: " + colors.muted + "; font-size: 12px; }\n" +
+          "      @media (max-width: 720px) { .grid-3 { grid-template-columns: 1fr; } .hero { padding: 26px 20px; } }\n" +
           "    </style>\n  </head>\n  <body>\n    <main class=\"page\">\n" +
           '      <p class="site-title"><span>●</span> ' + escapeHtml(title) + "</p>\n" +
           bodyBlocks + "\n" +
@@ -447,6 +857,8 @@
         });
         customWrap.append(custom, document.createTextNode("Custom"));
         swatchesEl.append(customWrap);
+        fontSelect.value = FONT_STACKS[project.font] ? project.font : "modern";
+        spacingSelect.value = SPACING_VALUES[project.spacing] ? project.spacing : "normal";
         bgDarkBtn.setAttribute("aria-pressed", String(project.bg !== "light"));
         bgLightBtn.setAttribute("aria-pressed", String(project.bg === "light"));
       }
@@ -456,6 +868,8 @@
       });
       bgDarkBtn.addEventListener("click", function () { project.bg = "dark"; renderThemeControls(); changed(); });
       bgLightBtn.addEventListener("click", function () { project.bg = "light"; renderThemeControls(); changed(); });
+      fontSelect.addEventListener("change", function () { project.font = fontSelect.value; changed(); });
+      spacingSelect.addEventListener("change", function () { project.spacing = spacingSelect.value; changed(); });
 
       // ---------- Block editor list ----------
       function fieldLabel(text, input) {
@@ -561,7 +975,7 @@
               renderBlocks(); changed();
             }),
             actionBtn("Duplicate", "Duplicate block", false, function () {
-              const copy = makeBlock(block.type, { text: block.text, url: block.url, src: block.src, alt: block.alt });
+              const copy = makeBlock(block.type, { text: block.text, url: block.url, src: block.src, alt: block.alt, subtext: block.subtext, buttonText: block.buttonText, email: block.email, items: block.items });
               project.blocks.splice(index + 1, 0, copy);
               renderBlocks(); changed();
             }),
@@ -582,6 +996,33 @@
             card.append(textField(block, "url", "Link URL", "https://example.com", false));
           } else if (block.type === "image") {
             card.append(imageFields(block));
+          } else if (block.type === "hero") {
+            card.append(textField(block, "text", "Headline", "A headline people remember", false));
+            card.append(textField(block, "subtext", "Subheading", "What you offer, in a sentence or two", true));
+            card.append(textField(block, "buttonText", "Button text", "Get started", false));
+            card.append(textField(block, "url", "Button link URL", "#contact or https://…", false));
+          } else if (block.type === "features") {
+            card.append(textField(block, "text", "Section title", "Why choose us", false));
+            card.append(textField(block, "items", "Features — one per line: Title | description", "Fast | Quick turnaround", true));
+          } else if (block.type === "pricing") {
+            card.append(textField(block, "text", "Section title", "Pricing", false));
+            card.append(textField(block, "items", "Plans — one per line: Name | price | feature, feature", "Starter | $29 | Feature one, feature two", true));
+          } else if (block.type === "gallery") {
+            card.append(textField(block, "text", "Section title", "Gallery", false));
+            card.append(textField(block, "items", "Image URLs — one per line", "https://example.com/photo.jpg", true));
+            card.append(textField(block, "alt", "Alt text for gallery images", "Describe the photos", false));
+            const gnote = document.createElement("p");
+            gnote.className = "block-note";
+            gnote.textContent = "Gallery images load from their URLs. Replace the sample photos with your own links.";
+            card.append(gnote);
+          } else if (block.type === "contact") {
+            card.append(textField(block, "text", "Section title", "Get in touch", false));
+            card.append(textField(block, "subtext", "Intro text", "Send a message and we will reply soon.", true));
+            card.append(textField(block, "email", "Your email (form opens the visitor's mail app)", "you@example.com", false));
+            card.append(textField(block, "buttonText", "Send button text", "Send message", false));
+          } else if (block.type === "footer") {
+            card.append(textField(block, "text", "Footer name", "Your business name", false));
+            card.append(textField(block, "subtext", "Footer line (address, hours…)", "12 Main Street · Mon–Fri 9–5", true));
           } else if (block.type === "spacer") {
             const note = document.createElement("p");
             note.className = "block-note";
@@ -632,11 +1073,162 @@
         showStatus("Started over with the starter page.", "success");
       });
 
+
+      // ---------- Templates, Agent, tabs, share, preview width ----------
+      function applySiteData(data, message) {
+        project = {
+          title: String(data.title || "My website").slice(0, 120),
+          accent: isValidAccent(data.accent) ? data.accent : "#ff922b",
+          bg: data.bg === "light" ? "light" : "dark",
+          font: FONT_STACKS[data.font] ? data.font : "modern",
+          spacing: SPACING_VALUES[data.spacing] ? data.spacing : "normal",
+          blocks: (Array.isArray(data.blocks) ? data.blocks : [])
+            .filter(function (b) { return b && BLOCK_TYPES.indexOf(b.type) !== -1; })
+            .map(function (b) {
+              return makeBlock(b.type, {
+                text: String(b.text || ""), url: String(b.url || ""), src: String(b.src || ""),
+                alt: String(b.alt || ""), subtext: String(b.subtext || ""),
+                buttonText: String(b.buttonText || ""), email: String(b.email || ""),
+                items: String(b.items || "")
+              });
+            })
+        };
+        renderThemeControls();
+        renderBlocks();
+        changed();
+        if (message) showStatus(message, "success");
+      }
+      function findTemplate(id) {
+        const wanted = String(id || "").toLowerCase();
+        for (const tpl of TEMPLATES) if (tpl.id === wanted) return tpl;
+        return null;
+      }
+      function loadTemplate(id) {
+        const tpl = findTemplate(id);
+        if (!tpl) { showStatus("That template does not exist — pick one from the Templates tab.", "error"); return false; }
+        applySiteData(tpl, "Loaded the " + tpl.name + " template. Edit any block, then export.");
+        agentSay("Loaded the " + tpl.name + " template — title, colors and blocks are in. Switch to the Blocks tab to edit, or describe changes and rebuild.");
+        return true;
+      }
+      function renderTemplates() {
+        templateGridEl.replaceChildren();
+        for (const tpl of TEMPLATES) {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "template-card";
+          card.setAttribute("aria-label", "Load " + tpl.name + " template");
+          const preview = document.createElement("span");
+          preview.className = "tpl-preview";
+          preview.setAttribute("aria-hidden", "true");
+          preview.style.background = tpl.bg === "light" ? "#faf9f7" : "#111215";
+          const ink = tpl.bg === "light" ? "#1c1d21" : "#f5f5f6";
+          preview.innerHTML =
+            '<span class="bar big" style="display:block;background:' + tpl.accent + '"></span>' +
+            '<span class="bar mid" style="display:block;background:' + ink + '"></span>' +
+            '<span class="bar small" style="display:block;background:' + ink + '"></span>' +
+            '<span class="cols"><i style="background:' + tpl.accent + '55"></i><i style="background:' + tpl.accent + '88"></i><i style="background:' + tpl.accent + '55"></i></span>';
+          const name = document.createElement("strong");
+          name.textContent = tpl.name;
+          const desc = document.createElement("span");
+          desc.className = "desc";
+          desc.textContent = tpl.desc;
+          card.append(preview, name, desc);
+          card.addEventListener("click", function () { loadTemplate(tpl.id); });
+          templateGridEl.append(card);
+        }
+      }
+
+      const agentHistoryEl = document.querySelector("#agent-history");
+      function agentSay(text, who) {
+        const msg = document.createElement("div");
+        msg.className = "agent-msg " + (who === "user" ? "user" : "bot");
+        msg.textContent = text;
+        agentHistoryEl.append(msg);
+        agentHistoryEl.scrollTop = agentHistoryEl.scrollHeight;
+      }
+      function setPreviewWidth(mobile) {
+        document.querySelector("#preview-frame-wrap").classList.toggle("mobile", mobile);
+        document.querySelector("#preview-mobile").setAttribute("aria-pressed", String(mobile));
+        document.querySelector("#preview-desktop").setAttribute("aria-pressed", String(!mobile));
+      }
+      function runAgent(rawPrompt) {
+        const prompt = String(rawPrompt || "").trim();
+        if (!prompt) { aiPromptInput.focus(); return; }
+        agentSay(prompt, "user");
+        aiPromptInput.value = "";
+        if (prompt.charAt(0) === "/") {
+          const parts = prompt.slice(1).trim().split(/\s+/);
+          const cmd = (parts.shift() || "").toLowerCase();
+          const arg = parts.join(" ");
+          if (cmd === "help") {
+            agentSay("Commands: /template restaurant (or portfolio, shop, gym, agency, landing), /mobile, /desktop, /export, /share, /blocks, /templates. Or just describe your business and I will build a starting page.");
+          } else if (cmd === "template") {
+            if (!loadTemplate(arg)) agentSay("I don't know that template. Try: portfolio, restaurant, shop, gym, agency, landing.");
+          } else if (cmd === "mobile") { setPreviewWidth(true); agentSay("Mobile preview on — the canvas is phone-width now."); }
+          else if (cmd === "desktop") { setPreviewWidth(false); agentSay("Desktop preview on."); }
+          else if (cmd === "export") { document.querySelector("#export-btn").click(); agentSay("Downloading your HTML file."); }
+          else if (cmd === "share") { shareHtml(); }
+          else if (cmd === "blocks") { switchTab("blocks"); agentSay("Blocks tab — edit every section there."); }
+          else if (cmd === "templates") { switchTab("templates"); agentSay("Templates tab — one click loads a full page."); }
+          else agentSay("Unknown command. Type /help, or just describe your business.");
+          return;
+        }
+        const data = parsePromptSites(prompt);
+        applySiteData(data, "Built a starting page for " + data.title + ". Edit any block, then export.");
+        agentSay("Built a " + data.businessType + " page for " + data.title + " — hero, features, pricing, contact form and footer, in your colors. Edit it in the Blocks tab, or describe it again to rebuild.");
+      }
+      document.querySelector("#ai-build-btn").addEventListener("click", function () { runAgent(aiPromptInput.value); });
+      aiPromptInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") { event.preventDefault(); runAgent(aiPromptInput.value); }
+      });
+      document.querySelectorAll("[data-ai-example]").forEach(function (btn) {
+        btn.addEventListener("click", function () { runAgent(btn.dataset.aiExample); });
+      });
+
+      function switchTab(which) {
+        document.querySelectorAll("[data-tab]").forEach(function (btn) {
+          btn.setAttribute("aria-selected", String(btn.dataset.tab === which));
+        });
+        document.querySelector("#panel-templates").hidden = which !== "templates";
+        document.querySelector("#panel-blocks").hidden = which !== "blocks";
+      }
+      document.querySelectorAll("[data-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () { switchTab(btn.dataset.tab); });
+      });
+
+      async function shareHtml() {
+        // Honest share: there is no hosted link yet, so Share copies the
+        // exported HTML code to paste or host anywhere.
+        const html = buildPageHtml(false);
+        try {
+          await navigator.clipboard.writeText(html);
+          showStatus("HTML copied — paste it into a file or host it anywhere. (No hosted link is created yet; Download HTML gives you the file.)", "success");
+          agentSay("Copied your page's HTML code. There's no hosted link yet — Download HTML saves the file to send or host.");
+        } catch (e) {
+          showStatus("Copy was blocked by the browser — use Download HTML to get the file instead.", "error");
+        }
+      }
+      document.querySelector("#share-btn").addEventListener("click", shareHtml);
+      document.querySelector("#export-top-btn").addEventListener("click", function () {
+        document.querySelector("#export-btn").click();
+      });
+      document.querySelector("#preview-mobile").addEventListener("click", function () { setPreviewWidth(true); });
+      document.querySelector("#preview-desktop").addEventListener("click", function () { setPreviewWidth(false); });
+
       // ---------- Init ----------
       renderThemeControls();
       renderBlocks();
+      renderTemplates();
       previewEl.srcdoc = buildPageHtml(true);
-      if (loadedSaved) showStatus("Loaded your saved project from this browser.", "success");
+      agentSay("Hi! Describe your business — like \"a website for Bella Pizza, red\" — and I'll build a starting page. Or pick a template below. Type /help for commands.");
+      const params = new URLSearchParams(location.search);
+      if (params.get("ai")) {
+        runAgent(params.get("ai").slice(0, 300));
+      } else if (params.get("template")) {
+        loadTemplate(params.get("template"));
+      } else if (loadedSaved) {
+        showStatus("Loaded your saved project from this browser.", "success");
+      }
     </script>
     <script src="support-robot.js" defer></script>
   </body>

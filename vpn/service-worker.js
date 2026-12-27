@@ -1,4 +1,4 @@
-const CACHE_NAME = "allcraft-v4.1.0";
+const CACHE_NAME = "allcraft-v4.2.0";
 const APP_ASSETS = ["preview.html", "account.html", "dashboard.html", "3d.html", "edit.html", "sites.html", "guide.html", "privacy.html", "terms.html", "manifest.webmanifest", "icon.svg", "support-robot.js"];
 
 self.addEventListener("install", (event) => {

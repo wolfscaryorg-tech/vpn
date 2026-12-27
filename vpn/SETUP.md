@@ -405,7 +405,7 @@ build everything for me") and delayed publishing until the tools are built.
 - Homepage (`preview.html`) Studio section now links the real tools and
   explains AllCraft One (one subscription for everything, coming at
   launch; VPN-only plans unchanged). Service worker cache
-  `allcraft-v4.1.0` includes the new pages.
+  `allcraft-v4.2.0` includes the new pages.
 - Subdomain mapping once the domain is bought: `vpn.` → preview/plans,
   `3d.` → `3d.html`, `edit.` → `edit.html`, `sites.` → `sites.html`
   (server rewrites or redirects; pages also work as plain paths).
@@ -413,3 +413,90 @@ build everything for me") and delayed publishing until the tools are built.
   sync, clearing browser data deletes them), 3D needs CDN internet,
   video export is real-time WebM, nothing is live until domain + hosting,
   and merge to main still needs Jude's approval.
+
+## Templates + Build with AI (built-in generators, 2026-12-27)
+
+Canva-style starting points for the three creative tools, plus an honest
+in-browser "AI" generator. **There is no external AI API, no API key, and
+nothing a visitor types is sent anywhere** — every generator is a small
+dependency-free prompt parser running in the visitor's browser, labeled
+**"AllCraft AI generator (built-in)"** in the UI with that exact honest
+subtext. Do not market it as cloud AI.
+
+- **Sites (`vpn/sites.html`)** — one-screen workspace on desktop (100dvh):
+  left panel with Agent chat (prompt box "Type or use / for commands",
+  history, status; commands `/help`, `/template <id>`, `/mobile`,
+  `/desktop`, `/export`, `/share`, `/blocks`, `/templates`) plus
+  Templates/Blocks tabs; right side is the big live preview with
+  Desktop/Mobile width toggle and Share + Download HTML top-right. Mobile
+  stacks. **Share honestly copies the exported HTML code** to the
+  clipboard — there is no hosted link yet; Download HTML saves the file.
+  Template gallery (CSS previews): Portfolio, Restaurant, Shop, Gym,
+  Agency, Landing — one click loads a full themed block set + colors +
+  title, editable after. Block types now: heading, text, button, image,
+  divider, **hero, features grid (3 cols), pricing (3 tiers), gallery
+  (image URLs, one per line), contact form (visual; `mailto:` action to
+  the owner's email, no server), footer**. Font choices are system font
+  stacks only (modern/classic/elegant/rounded/mono — exports stay
+  offline), spacing compact/normal/roomy, mobile preview toggle narrows
+  the preview iframe. Deep links: `sites.html?template=restaurant`,
+  `sites.html?ai=<url-encoded prompt>`.
+  `parsePromptSites(prompt)` is a pure, dependency-free function delimited
+  in the file (`BEGIN/END parsePromptSites`) for Node tests: detects
+  business type (pizza/restaurant/cafe, gym/fitness, shop/store,
+  portfolio/photographer, agency, salon, bakery, plumber/local-service,
+  landing fallback), extracts the name ("for Bella Pizza" / "called X" /
+  quoted), reads color words + light/dark, and returns
+  `{title, accent, bg, font, spacing, businessType, blocks}`.
+  Export escaping/sanitization covers ALL block types: every text field
+  is HTML-escaped, every URL goes through `safeUrl()` (http/https,
+  relative, `#anchor`, image `data:image/...`; `javascript:` and other
+  schemes are dropped, including per-line gallery URLs), the contact
+  email is validated before it can become a `mailto:` action, and
+  font/spacing/accent are whitelisted values, never raw user input.
+  Sample gallery photos are picsum.photos seed URLs — users replace them
+  with their own image links; the sample contact email is
+  `hello@example.com` and must be replaced by the owner.
+- **Dashboard (`vpn/dashboard.html`)** — template shortcut cards
+  (`3d.html?template=car`, `edit.html?template=neon`,
+  `sites.html?template=restaurant|portfolio|gym|shop`) and a Build with
+  AI launcher: prompt input + tool select (3D/Edit/Sites) routing to
+  `<tool>.html?ai=<encodeURIComponent(prompt)>`. Account panel and recent
+  projects unchanged.
+- **Guide (`vpn/guide.html`)** — Templates + Build with AI sections for
+  the Dashboard and each tool, with the same honest built-in labeling.
+- **Robot (`support-robot.js`)** — tools answer mentions templates + the
+  built-in AI generator. Service worker cache bumped to
+  `allcraft-v4.2.0` so updated pages replace the old cache.
+
+Honest limits of the built-in parsers: keyword matching only (unknown
+businesses get the generic landing page), English prompts, fixed copy
+templates with the extracted name/colors swapped in, no image generation,
+no layout invention beyond the block sets. It is a smart template picker,
+not a model — the UI and guide say so.
+
+### Plugging in a real AI API later
+
+When a real model is wanted, add it **server-side only**:
+
+1. Put the key in env/config **above the web root**, never in browser
+   code, never committed: `ALLCRAFT_AI_API_KEY` (plus optional
+   `ALLCRAFT_AI_MODEL`). A key in page JS is public the moment it ships.
+2. Add an authenticated endpoint, e.g. `POST /api/ai/generate` in
+   `api.php` with body `{tool: "sites"|"3d"|"edit", prompt: "..."}`.
+   Require sign-in, rate-limit per user/IP, cap prompt length, and log
+   usage (not prompt content) for cost control.
+3. The server calls the provider with the key, asks for **strict JSON**
+   matching the existing shapes (Sites: the same
+   `{title, accent, bg, font, spacing, blocks[]}` object
+   `parsePromptSites` returns; 3D/Edit: their scene/settings shapes),
+   then validates it server-side: whitelist block types, fonts, spacing,
+   hex colors; length-cap every string; drop unsafe URLs. Return the
+   validated JSON; the browser applies it through the same
+   `applySiteData()` path, so export escaping still protects the output
+   even if the model returns hostile text.
+4. Keep the built-in parser as the offline/no-key fallback, and only
+   change the UI label from "built-in" once the endpoint is actually
+   live. Budget guardrails: per-user daily generation cap tied to plan
+   (e.g. Free = built-in only, Premium/AllCraft One = real AI), so API
+   cost cannot run away.

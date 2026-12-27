@@ -166,12 +166,16 @@
     },
     {
       id: "tools",
-      keywords: ["3d", "modeling", "modelling", "blender", "sharp3d", "video edit", "edit video", "editor", "website maker", "make a website", "sites", "dashboard", "guide", "how do i use", "allcraft one", "one subscription", "tools"],
+      keywords: ["3d", "modeling", "modelling", "blender", "sharp3d", "video edit", "edit video", "editor", "website maker", "make a website", "sites", "dashboard", "guide", "how do i use", "allcraft one", "one subscription", "tools", "template", "templates", "build with ai", "ai generator", " ai "],
       answer:
         "AllCraft Studio has four tools: VPN (plans on this page), AllCraft 3D for " +
         "modeling shapes, AllCraft Edit for trimming videos and adding captions, " +
         "and AllCraft Sites for making a simple website. Open them from the " +
         "dashboard (dashboard.html). The step-by-step user guide is guide.html. " +
+        "Each tool has one-click templates (like a restaurant website or a 3D car) " +
+        "and a Build with AI box: the AllCraft AI generator (built-in) turns a short " +
+        "description into a starting point right in your browser — it is a built-in " +
+        "parser, not a cloud AI model, and nothing you type is sent anywhere. " +
         "Projects in 3D, Edit and Sites are saved only in your browser. " +
         "AllCraft One — one subscription for everything — comes at launch; " +
         "VPN-only plans stay available too."
