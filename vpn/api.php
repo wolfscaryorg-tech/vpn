@@ -5,12 +5,9 @@ declare(strict_types=1);
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0');
 
-$configPath = dirname(__DIR__) . '/allcraft-config.php';
+$configPath = dirname(__DIR__) . '/zalovpn-config.php';
 if (!is_file($configPath)) {
-    $configPath = dirname(__DIR__) . '/zalovpn-config.php'; // legacy pre-rebrand name
-}
-if (!is_file($configPath)) {
-    $configPath = dirname(__DIR__) . '/vpnpro-config.php'; // oldest legacy name
+    $configPath = dirname(__DIR__) . '/vpnpro-config.php'; // legacy name
 }
 $config = is_file($configPath) ? require $configPath : [];
 if (!is_array($config)) { $config = []; }
@@ -53,7 +50,7 @@ if ($healthPath === '/api/health') {
     http_response_code(200);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
-    echo json_encode(['ok' => true, 'service' => 'AllCraft VPN', 'configured' => !empty($config['database'])]);
+    echo json_encode(['ok' => true, 'service' => 'Zalo VPN', 'configured' => !empty($config['database'])]);
     exit;
 }
 if (empty($config['database'])) {
@@ -97,7 +94,7 @@ function database(): PDO
         ]);
         $connection->exec("SET time_zone = '+00:00'");
     } catch (Throwable $error) {
-        error_log('AllCraft VPN database connection failed: ' . $error->getMessage());
+        error_log('Zalo VPN database connection failed: ' . $error->getMessage());
         respond(503, ['error' => 'The account database is unavailable. Check the hosting configuration.']);
     }
     return $connection;
@@ -205,7 +202,7 @@ function public_user(array $row): array
 
 function current_user(): ?array
 {
-    $token = ($_COOKIE['allcraft_session'] ?? $_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? ''; // legacy cookie names still read
+    $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
     if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) {
         return null;
     }
@@ -305,7 +302,7 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     $rawResponse = curl_exec($handle);
     $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
     if ($rawResponse === false) {
-        error_log('AllCraft VPN Stripe sandbox request failed: ' . curl_error($handle));
+        error_log('Zalo VPN Stripe sandbox request failed: ' . curl_error($handle));
         curl_close($handle);
         respond(502, ['error' => 'Stripe sandbox could not be reached. Try again later.']);
     }
@@ -314,11 +311,11 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     try {
         $response = json_decode($rawResponse, true, 32, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
-        error_log('AllCraft VPN Stripe sandbox returned invalid JSON.');
+        error_log('Zalo VPN Stripe sandbox returned invalid JSON.');
         respond(502, ['error' => 'Stripe sandbox returned an invalid response.']);
     }
     if ($status < 200 || $status >= 300 || !is_array($response)) {
-        error_log('AllCraft VPN Stripe sandbox request returned HTTP ' . $status . '.');
+        error_log('Zalo VPN Stripe sandbox request returned HTTP ' . $status . '.');
         respond(502, ['error' => 'Stripe sandbox could not complete the request. Check its test-mode setup.']);
     }
     return $response;
@@ -327,7 +324,7 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
 function plan_catalog(): array
 {
     global $config;
-    // Stripe TEST-mode price IDs (renamed AllCraft VPN test account). Override in
+    // Stripe TEST-mode price IDs (renamed Zalo VPN test account). Override in
     // config['stripe']['prices'] after live onboarding recreates live prices.
     $defaults = [
         'singular' => ['seats' => 1,  'monthly' => ['price_id' => 'price_1UmzFdJCXyGBVCJtgr9xJGAF', 'amount' => 499,  'interval' => 'month'],
@@ -384,7 +381,7 @@ function handle_checkout_session(array $payload): void
         $customer = stripe_api_request('POST', 'customers', [
             'email' => $user['email'],
             'name' => $user['name'],
-            'metadata[allcraft_user_id]' => (string)$user['id'],
+            'metadata[zalovpn_user_id]' => (string)$user['id'],
         ], $settings['secret_key']);
         $customerId = is_string($customer['id'] ?? null) ? $customer['id'] : '';
         if ($customerId === '') {
@@ -394,12 +391,12 @@ function handle_checkout_session(array $payload): void
         $save->execute([$customerId, $user['id']]);
     }
     $metadata = [
-        'allcraft_user_id' => (string)$user['id'],
-        'allcraft_plan' => $plan,
-        'allcraft_interval' => $interval,
-        'allcraft_environment' => 'test',
+        'zalovpn_user_id' => (string)$user['id'],
+        'zalovpn_plan' => $plan,
+        'zalovpn_interval' => $interval,
+        'zalovpn_environment' => 'test',
     ];
-    // Embedded Checkout: card is entered on allcraftstudio.com (Stripe-hosted iframe),
+    // Embedded Checkout: card is entered on zalovpn.com (Stripe-hosted iframe),
     // never redirected to checkout.stripe.com and never touches our server.
     $parameters = [
         'ui_mode' => 'embedded',
@@ -588,10 +585,7 @@ function points_balance(PDO $db, int $userId): int
 
 function user_id_for_customer(PDO $db, $customerId, $metadata): ?int
 {
-    if (is_array($metadata) && isset($metadata['allcraft_user_id']) && ctype_digit((string)$metadata['allcraft_user_id'])) {
-        return (int)$metadata['allcraft_user_id'];
-    }
-    if (is_array($metadata) && isset($metadata['zalovpn_user_id']) && ctype_digit((string)$metadata['zalovpn_user_id'])) { // legacy metadata key
+    if (is_array($metadata) && isset($metadata['zalovpn_user_id']) && ctype_digit((string)$metadata['zalovpn_user_id'])) {
         return (int)$metadata['zalovpn_user_id'];
     }
     if (is_string($customerId) && $customerId !== '') {
@@ -631,7 +625,7 @@ function mail_from_address(): string
         $from = trim(str_replace(["\r", "\n"], '', $from));
         if (filter_var($from, FILTER_VALIDATE_EMAIL)) { return $from; }
     }
-    return 'support@allcraftstudio.com';
+    return 'support@zalovpn.com';
 }
 
 function plan_display_name(?string $plan): string
@@ -640,7 +634,7 @@ function plan_display_name(?string $plan): string
         'singular' => 'Singular',
         'family' => 'Family Pack',
         'business' => 'Business Pack',
-    ][$plan] ?? 'AllCraft VPN plan';
+    ][$plan] ?? 'Zalo VPN plan';
 }
 
 // Branded purchase thank-you email (HTML + plain text). Returns
@@ -649,28 +643,28 @@ function plan_display_name(?string $plan): string
 function build_thank_you_email(array $details): array
 {
     $name = trim((string)($details['name'] ?? ''));
-    $planName = (string)($details['plan_name'] ?? 'AllCraft VPN plan');
+    $planName = (string)($details['plan_name'] ?? 'Zalo VPN plan');
     $interval = (string)($details['interval'] ?? '');
     $amountPaid = (string)($details['amount_paid'] ?? '');
     $renewalDate = (string)($details['renewal_date'] ?? '');
     $points = (int)($details['points_earned'] ?? 0);
     $isRenewal = !empty($details['is_renewal']);
-    $origin = rtrim((string)($details['origin'] ?? 'https://allcraftstudio.com'), '/');
-    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://allcraftstudio.com'; }
-    $support = (string)($details['support_email'] ?? 'support@allcraftstudio.com');
+    $origin = rtrim((string)($details['origin'] ?? 'https://zalovpn.com'), '/');
+    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://zalovpn.com'; }
+    $support = (string)($details['support_email'] ?? 'support@zalovpn.com');
     $logoUrl = $origin . '/logo.png';
     $accountUrl = $origin . '/account.html';
     $socials = [
-        'Instagram' => 'https://instagram.com/allcraftstudio',
-        'X' => 'https://x.com/allcraftstudio',
+        'Instagram' => 'https://instagram.com/zalovpn',
+        'X' => 'https://x.com/zalovpn',
         'Facebook' => 'https://facebook.com/profile.php?id=61597507685344',
-        'YouTube' => 'https://youtube.com/@allcraftstudio',
+        'YouTube' => 'https://youtube.com/@zalovpn',
     ];
 
-    $headline = $isRenewal ? 'Thank you for renewing AllCraft VPN' : 'Thank you for purchasing AllCraft VPN';
+    $headline = $isRenewal ? 'Thank you for renewing Zalo VPN' : 'Thank you for purchasing Zalo VPN';
     $subject = $isRenewal
-        ? 'Thank you for renewing your ' . $planName . ' plan — AllCraft VPN'
-        : 'Thank you for purchasing the ' . $planName . ' plan — AllCraft VPN';
+        ? 'Thank you for renewing your ' . $planName . ' plan — Zalo VPN'
+        : 'Thank you for purchasing the ' . $planName . ' plan — Zalo VPN';
     $greeting = $name !== '' ? 'Hi ' . $name . ',' : 'Hi there,';
     $intervalLabel = $interval === 'annual' ? 'Yearly' : ($interval === 'monthly' ? 'Monthly' : '');
 
@@ -696,14 +690,14 @@ function build_thank_you_email(array $details): array
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c0f;padding:32px 16px;"><tr><td align="center">'
         . '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#141519;border:1px solid #292a30;border-radius:20px;overflow:hidden;">'
         . '<tr><td style="padding:28px 32px 8px;text-align:center;">'
-        . '<img src="' . $esc($logoUrl) . '" alt="AllCraft VPN" width="72" height="72" style="display:block;margin:0 auto 10px;border:0;">'
-        . '<div style="color:#f5f5f6;font-size:22px;font-weight:800;letter-spacing:-0.5px;">AllCraft VPN</div>'
+        . '<img src="' . $esc($logoUrl) . '" alt="Zalo VPN" width="72" height="72" style="display:block;margin:0 auto 10px;border:0;">'
+        . '<div style="color:#f5f5f6;font-size:22px;font-weight:800;letter-spacing:-0.5px;">Zalo VPN</div>'
         . '<div style="color:#ffb25c;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-top:4px;">Fast &middot; Private &middot; Automatic</div>'
         . '</td></tr>'
         . '<tr><td style="padding:16px 32px 0;text-align:center;">'
         . '<h1 style="margin:0;color:#f5f5f6;font-size:26px;line-height:1.25;">' . $esc($headline) . '</h1>'
         . '<p style="margin:12px 0 0;color:#a4a6ad;font-size:15px;line-height:1.6;">' . $esc($greeting) . ' your <strong style="color:#ffb25c;">' . $esc($planName) . '</strong> plan is active. '
-        . 'AllCraft VPN automatically connects you to the best available server near you.</p>'
+        . 'Zalo VPN automatically connects you to the best available server near you.</p>'
         . '</td></tr>'
         . '<tr><td style="padding:22px 32px 0;">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#101114;border:1px solid #292a30;border-radius:14px;">' . $rowsHtml . '</table>'
@@ -713,18 +707,18 @@ function build_thank_you_email(array $details): array
         . '<p style="margin:14px 0 0;color:#a4a6ad;font-size:13px;line-height:1.6;">Questions? Email us at <a href="mailto:' . $esc($support) . '" style="color:#ffb25c;">' . $esc($support) . '</a></p>'
         . '</td></tr>'
         . '<tr><td style="padding:24px 32px 30px;text-align:center;border-top:1px solid #292a30;margin-top:24px;">'
-        . '<p style="margin:0 0 8px;color:#f5f5f6;font-size:13px;font-weight:800;">Follow AllCraft Studio</p>'
+        . '<p style="margin:0 0 8px;color:#f5f5f6;font-size:13px;font-weight:800;">Follow Zalo VPN</p>'
         . $socialHtml
-        . '<p style="margin:16px 0 0;color:#6f7178;font-size:11px;line-height:1.6;">You are receiving this because you purchased an AllCraft VPN plan.<br>&copy; AllCraft VPN</p>'
+        . '<p style="margin:16px 0 0;color:#6f7178;font-size:11px;line-height:1.6;">You are receiving this because you purchased a Zalo VPN plan.<br>&copy; Zalo VPN</p>'
         . '</td></tr>'
         . '</table></td></tr></table></body></html>';
 
     $textLines = [
-        'ALLCRAFT VPN',
+        'ZALO VPN',
         $headline,
         '',
         $greeting . ' your ' . $planName . ' plan is active.',
-        'AllCraft VPN automatically connects you to the best available server near you.',
+        'Zalo VPN automatically connects you to the best available server near you.',
         '',
     ];
     foreach ($rows as [$label, $value]) { $textLines[] = $label . ': ' . $value; }
@@ -732,10 +726,10 @@ function build_thank_you_email(array $details): array
     $textLines[] = 'Open my account: ' . $accountUrl;
     $textLines[] = 'Questions? Email us at ' . $support;
     $textLines[] = '';
-    $textLines[] = 'Follow AllCraft Studio:';
+    $textLines[] = 'Follow Zalo VPN:';
     foreach ($socials as $label => $url) { $textLines[] = '- ' . $label . ': ' . $url; }
     $textLines[] = '';
-    $textLines[] = 'You are receiving this because you purchased an AllCraft VPN plan.';
+    $textLines[] = 'You are receiving this because you purchased a Zalo VPN plan.';
     $text = implode("\n", $textLines) . "\n";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
@@ -763,12 +757,12 @@ function send_purchase_thank_you_email(PDO $db, ?int $userId, array $invoice, $m
         $recipient = $invoice['customer_email'];
     }
     if (!is_string($recipient) || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
-        error_log('AllCraft VPN thank-you email skipped: no valid recipient for invoice ' . $invoiceId);
+        error_log('Zalo VPN thank-you email skipped: no valid recipient for invoice ' . $invoiceId);
         return;
     }
 
-    $plan = is_array($metadata) ? ($metadata['allcraft_plan'] ?? $metadata['zalovpn_plan'] ?? null /* legacy key */) : null;
-    $interval = is_array($metadata) ? ($metadata['allcraft_interval'] ?? $metadata['zalovpn_interval'] ?? null /* legacy key */) : null;
+    $plan = is_array($metadata) ? ($metadata['zalovpn_plan'] ?? null) : null;
+    $interval = is_array($metadata) ? ($metadata['zalovpn_interval'] ?? null) : null;
     $amountPaidCents = is_int($invoice['amount_paid'] ?? null) ? $invoice['amount_paid'] : 0;
     $currency = strtoupper(is_string($invoice['currency'] ?? null) ? $invoice['currency'] : 'usd');
     $periodEnd = $invoice['lines']['data'][0]['period']['end'] ?? null;
@@ -780,7 +774,7 @@ function send_purchase_thank_you_email(PDO $db, ?int $userId, array $invoice, $m
         'renewal_date' => is_int($periodEnd) ? gmdate('F j, Y', $periodEnd) : '',
         'points_earned' => $amountPaidCents > 0 ? intdiv($amountPaidCents + 5, 10) : 0,
         'is_renewal' => ($invoice['billing_reason'] ?? '') === 'subscription_cycle',
-        'origin' => is_string($config['app_origin'] ?? null) ? $config['app_origin'] : 'https://allcraftstudio.com',
+        'origin' => is_string($config['app_origin'] ?? null) ? $config['app_origin'] : 'https://zalovpn.com',
         'support_email' => mail_from_address(),
     ]);
 
@@ -790,13 +784,13 @@ function send_purchase_thank_you_email(PDO $db, ?int $userId, array $invoice, $m
     if ($claim->rowCount() === 0) { return; } // already sent/claimed for this invoice
 
     $from = mail_from_address();
-    $boundary = 'allcraft_' . bin2hex(random_bytes(16));
+    $boundary = 'zalovpn_' . bin2hex(random_bytes(16));
     $headers = [
-        'From: AllCraft VPN <' . $from . '>',
+        'From: Zalo VPN <' . $from . '>',
         'Reply-To: ' . $from,
         'MIME-Version: 1.0',
         'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
-        'X-Mailer: AllCraft VPN',
+        'X-Mailer: Zalo VPN',
     ];
     $body = '--' . $boundary . "\r\n"
         . "Content-Type: text/plain; charset=UTF-8\r\n"
@@ -864,8 +858,8 @@ function reserve_points_for_invoice(PDO $db, array $invoice, array $settings): v
         'currency' => 'usd',
         'duration' => 'once',
         'max_redemptions' => '1',
-        'name' => 'AllCraft VPN points',
-        'metadata[allcraft_invoice_id]' => $invoiceId,
+        'name' => 'Zalo VPN points',
+        'metadata[zalovpn_invoice_id]' => $invoiceId,
     ], $settings['secret_key']);
     $couponId = is_string($coupon['id'] ?? null) ? $coupon['id'] : null;
     if ($couponId !== null) {
@@ -934,8 +928,8 @@ function reverse_points_for_refund(PDO $db, array $charge): void
 function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, string $status, $periodEnd, $cancelAtPeriodEnd = null, $canceledAt = null): void
 {
     if ($userId === null) { return; }
-    $plan = is_array($metadata) ? ($metadata['allcraft_plan'] ?? $metadata['zalovpn_plan'] ?? null /* legacy key */) : null;
-    $interval = is_array($metadata) ? ($metadata['allcraft_interval'] ?? $metadata['zalovpn_interval'] ?? null /* legacy key */) : null;
+    $plan = is_array($metadata) ? ($metadata['zalovpn_plan'] ?? null) : null;
+    $interval = is_array($metadata) ? ($metadata['zalovpn_interval'] ?? null) : null;
     // A subscription set to cancel at period end is still active (premium)
     // until Stripe deletes it at the end of the paid period.
     $active = in_array($status, ['active', 'trialing'], true);
@@ -1053,7 +1047,7 @@ function handle_subscription_cancellation(bool $cancel): void
     respond(200, [
         'message' => $cancelAtPeriodEnd
             ? 'Your plan will cancel at the end of the paid period. You keep access and your points until then.'
-            : 'Your plan will renew as normal. Thanks for staying with AllCraft VPN.',
+            : 'Your plan will renew as normal. Thanks for staying with Zalo VPN.',
         'subscription' => subscription_state_payload($fresh),
         'user' => current_user(),
     ]);
@@ -1165,7 +1159,7 @@ function handle_stripe_webhook(): void
                 break;
         }
     } catch (Throwable $error) {
-        error_log('AllCraft VPN Stripe webhook processing failed: ' . $error->getMessage());
+        error_log('Zalo VPN Stripe webhook processing failed: ' . $error->getMessage());
         // Delete the dedupe row so Stripe's retry can reprocess.
         $del = $db->prepare('DELETE FROM stripe_webhook_events WHERE stripe_event_id = ?');
         $del->execute([$eventId]);
@@ -1185,7 +1179,7 @@ function issue_session(int $userId): void
     );
     $statement->execute([$hash, $userId]);
     $db->exec('DELETE FROM account_sessions WHERE expires_at <= UTC_TIMESTAMP()');
-    setcookie('allcraft_session', $token, [
+    setcookie('zalovpn_session', $token, [
         'expires' => time() + 43200,
         'path' => '/',
         'secure' => true,
@@ -1291,7 +1285,7 @@ function handle_login(array $payload): void
         if ($db->inTransaction()) {
             $db->rollBack();
         }
-        error_log('AllCraft VPN login request failed: ' . $error->getMessage());
+        error_log('Zalo VPN login request failed: ' . $error->getMessage());
         respond(500, ['error' => 'Sign-in could not be completed.']);
     }
 }
@@ -1335,7 +1329,7 @@ function app_origin_url(): string
     if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)) {
         return $origin;
     }
-    return 'https://allcraftstudio.com';
+    return 'https://zalovpn.com';
 }
 
 function handle_password_reset_request(array $payload): void
@@ -1371,16 +1365,16 @@ function handle_password_reset_request(array $payload): void
     $insert->execute([$user['id'], hash('sha256', $token)]);
     $link = app_origin_url() . '/account.html?reset=' . $token;
     $from = mail_from_address();
-    $subject = 'Reset your AllCraft VPN password';
+    $subject = 'Reset your Zalo VPN password';
     $text = "Hi {$user['name']},\n\n"
-        . "Someone asked to reset the password for your AllCraft VPN account.\n"
+        . "Someone asked to reset the password for your Zalo VPN account.\n"
         . "Open this link within one hour to choose a new password:\n\n$link\n\n"
         . "If this was not you, ignore this email — your password stays the same.\n\n"
-        . "AllCraft VPN · support@allcraftstudio.com\n";
-    $headers = "From: AllCraft VPN <$from>\r\nReply-To: $from\r\n"
+        . "Zalo VPN · support@zalovpn.com\n";
+    $headers = "From: Zalo VPN <$from>\r\nReply-To: $from\r\n"
         . "Content-Type: text/plain; charset=utf-8\r\n";
     if (!mail($user['email'], $subject, $text, $headers)) {
-        error_log('AllCraft VPN password reset email could not be sent.');
+        error_log('Zalo VPN password reset email could not be sent.');
     }
     respond(200, $generic);
 }
@@ -1450,7 +1444,7 @@ function handle_change_password(array $payload): void
     $update = $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
     $update->execute([password_hash($new, PASSWORD_DEFAULT), $user['id']]);
     // Keep this session, sign out other devices.
-    $token = ($_COOKIE['allcraft_session'] ?? $_COOKIE['zalovpn_session'] ?? '') ?? ''; // legacy cookie name
+    $token = ($_COOKIE['zalovpn_session'] ?? '') ?? '';
     if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
         $sessions = $db->prepare('DELETE FROM account_sessions WHERE user_id = ? AND token_hash <> ?');
         $sessions->execute([$user['id'], hash('sha256', $token)]);
@@ -1818,7 +1812,7 @@ function social_sign_in(string $provider, string $providerId, string $email, str
     }
     $email = strtolower(trim($email));
     $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
-    if ($name === '') { $name = strstr($email, '@', true) ?: 'AllCraft VPN member'; }
+    if ($name === '') { $name = strstr($email, '@', true) ?: 'Zalo VPN member'; }
     $column = $provider === 'google' ? 'google_sub' : 'facebook_id';
     $find = $db->prepare("SELECT * FROM users WHERE $column = ? OR email = ? ORDER BY ($column = ?) DESC LIMIT 1");
     $find->execute([$providerId, $email, $providerId]);
@@ -1914,7 +1908,7 @@ function handle_facebook_start(): void
         respond(503, ['error' => 'Facebook sign-in is not configured yet (FACEBOOK_APP_ID).']);
     }
     $state = bin2hex(random_bytes(16));
-    setcookie('allcraft_fb_state', $state, [
+    setcookie('zalovpn_fb_state', $state, [
         'expires' => time() + 600, 'path' => '/', 'secure' => true,
         'httponly' => true, 'samesite' => 'Lax',
     ]);
@@ -1939,7 +1933,7 @@ function handle_facebook_callback(): void
         exit;
     };
     $state = $_GET['state'] ?? '';
-    $cookieState = $_COOKIE['allcraft_fb_state'] ?? '';
+    $cookieState = $_COOKIE['zalovpn_fb_state'] ?? '';
     $code = $_GET['code'] ?? '';
     if (!is_string($state) || !is_string($cookieState) || $state === ''
         || !hash_equals($cookieState, $state) || !is_string($code) || $code === ''
@@ -1978,7 +1972,7 @@ function handle_facebook_callback(): void
         }
         $userId = (int)$user['id'];
     } else {
-        $name = trim((string)($me['name'] ?? '')) ?: 'AllCraft VPN member';
+        $name = trim((string)($me['name'] ?? '')) ?: 'Zalo VPN member';
         $insert = $db->prepare("INSERT INTO users (name, email, password_hash, role, facebook_id, created_at, last_login_at) VALUES (?, ?, ?, 'user', ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $insert->execute([$name, $email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $me['id']]);
         $userId = (int)$db->lastInsertId();
@@ -2674,14 +2668,14 @@ function handle_seats_list(): void
 function build_seat_invite_email(array $details): array
 {
     $ownerName = trim((string)($details['owner_name'] ?? ''));
-    $planName = (string)($details['plan_name'] ?? 'AllCraft VPN plan');
-    $acceptUrl = (string)($details['accept_url'] ?? 'https://allcraftstudio.com/account.html');
+    $planName = (string)($details['plan_name'] ?? 'Zalo VPN plan');
+    $acceptUrl = (string)($details['accept_url'] ?? 'https://zalovpn.com/account.html');
     $expires = (string)($details['expires'] ?? '7 days');
-    $support = (string)($details['support_email'] ?? 'support@allcraftstudio.com');
-    $origin = rtrim((string)($details['origin'] ?? 'https://allcraftstudio.com'), '/');
-    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://allcraftstudio.com'; }
-    $who = $ownerName !== '' ? $ownerName : 'A AllCraft VPN member';
-    $subject = "You've been invited to an AllCraft VPN " . $planName;
+    $support = (string)($details['support_email'] ?? 'support@zalovpn.com');
+    $origin = rtrim((string)($details['origin'] ?? 'https://zalovpn.com'), '/');
+    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://zalovpn.com'; }
+    $who = $ownerName !== '' ? $ownerName : 'A Zalo VPN member';
+    $subject = "You've been invited to a Zalo VPN " . $planName;
     $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     $html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $esc($subject) . '</title></head>'
@@ -2689,43 +2683,43 @@ function build_seat_invite_email(array $details): array
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c0f;padding:32px 16px;"><tr><td align="center">'
         . '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#141519;border:1px solid #292a30;border-radius:20px;overflow:hidden;">'
         . '<tr><td style="padding:28px 32px 8px;text-align:center;">'
-        . '<img src="' . $esc($origin . '/logo.png') . '" alt="AllCraft VPN" width="72" height="72" style="display:block;margin:0 auto 10px;border:0;">'
-        . '<div style="color:#f5f5f6;font-size:22px;font-weight:800;">AllCraft VPN</div>'
+        . '<img src="' . $esc($origin . '/logo.png') . '" alt="Zalo VPN" width="72" height="72" style="display:block;margin:0 auto 10px;border:0;">'
+        . '<div style="color:#f5f5f6;font-size:22px;font-weight:800;">Zalo VPN</div>'
         . '<div style="color:#ffb25c;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-top:4px;">Fast &middot; Private &middot; Automatic</div>'
         . '</td></tr>'
         . '<tr><td style="padding:16px 32px 0;text-align:center;">'
-        . '<h1 style="margin:0;color:#f5f5f6;font-size:26px;line-height:1.25;">You\'ve been invited to an AllCraft VPN ' . $esc($planName) . '</h1>'
+        . '<h1 style="margin:0;color:#f5f5f6;font-size:26px;line-height:1.25;">You\'ve been invited to a Zalo VPN ' . $esc($planName) . '</h1>'
         . '<p style="margin:12px 0 0;color:#a4a6ad;font-size:15px;line-height:1.6;">' . $esc($who)
-        . ' invited you to join their <strong style="color:#ffb25c;">AllCraft VPN ' . $esc($planName) . '</strong>. '
+        . ' invited you to join their <strong style="color:#ffb25c;">Zalo VPN ' . $esc($planName) . '</strong>. '
         . 'Create your own account (or sign in) with this email address and accept — no payment needed. '
         . 'Your seat covers 1 device. This invite expires in ' . $esc($expires) . '.</p>'
         . '</td></tr>'
         . '<tr><td style="padding:24px 32px 30px;text-align:center;">'
         . '<a href="' . $esc($acceptUrl) . '" style="display:inline-block;padding:13px 28px;background:#ff922b;color:#241306;font-size:15px;font-weight:800;border-radius:999px;text-decoration:none;">Accept my seat</a>'
         . '<p style="margin:14px 0 0;color:#a4a6ad;font-size:13px;line-height:1.6;">Questions? Email <a href="mailto:' . $esc($support) . '" style="color:#ffb25c;">' . $esc($support) . '</a></p>'
-        . '<p style="margin:22px 0 8px;color:#f5f5f6;font-size:13px;font-weight:800;">Follow AllCraft Studio</p>'
-        . '<a href="https://instagram.com/allcraftstudio" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">Instagram</a>'
-        . '<a href="https://x.com/allcraftstudio" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">X</a>'
+        . '<p style="margin:22px 0 8px;color:#f5f5f6;font-size:13px;font-weight:800;">Follow Zalo VPN</p>'
+        . '<a href="https://instagram.com/zalovpn" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">Instagram</a>'
+        . '<a href="https://x.com/zalovpn" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">X</a>'
         . '<a href="https://facebook.com/profile.php?id=61597507685344" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">Facebook</a>'
-        . '<a href="https://youtube.com/@allcraftstudio" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">YouTube</a>'
-        . '<p style="margin:16px 0 0;color:#6f7178;font-size:11px;line-height:1.6;">You are receiving this because someone added this email to their AllCraft VPN plan.<br>Made by AllCraft Studio</p>'
+        . '<a href="https://youtube.com/@zalovpn" style="display:inline-block;margin:4px;padding:9px 16px;border:1px solid #3a3b42;border-radius:999px;color:#ffb25c;font-size:13px;font-weight:700;text-decoration:none;">YouTube</a>'
+        . '<p style="margin:16px 0 0;color:#6f7178;font-size:11px;line-height:1.6;">You are receiving this because someone added this email to their Zalo VPN plan.<br>Made by Zalo</p>'
         . '</td></tr></table></td></tr></table></body></html>';
-    $text = "ALLCRAFT VPN\nYou've been invited to an AllCraft VPN " . $planName . "\n\n"
-        . $who . ' invited you to join their AllCraft VPN ' . $planName . ".\n"
+    $text = "ZALO VPN\nYou've been invited to a Zalo VPN " . $planName . "\n\n"
+        . $who . ' invited you to join their Zalo VPN ' . $planName . ".\n"
         . "Create your own account (or sign in) with this email address and accept — no payment needed.\n"
         . 'Your seat covers 1 device. This invite expires in ' . $expires . ".\n\n"
         . 'Accept my seat: ' . $acceptUrl . "\n\n"
         . 'Questions? Email ' . $support . "\n\n"
-        . "Follow AllCraft Studio:\n- Instagram: https://instagram.com/allcraftstudio\n- X: https://x.com/allcraftstudio\n"
-        . "- Facebook: https://facebook.com/profile.php?id=61597507685344\n- YouTube: https://youtube.com/@allcraftstudio\n\nMade by AllCraft Studio\n";
+        . "Follow Zalo VPN:\n- Instagram: https://instagram.com/zalovpn\n- X: https://x.com/zalovpn\n"
+        . "- Facebook: https://facebook.com/profile.php?id=61597507685344\n- YouTube: https://youtube.com/@zalovpn\n\nMade by Zalo\n";
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 function send_seat_invite_email(array $owner, string $inviteEmail, string $token): bool
 {
     global $config;
-    $origin = is_string($config['app_origin'] ?? null) ? rtrim($config['app_origin'], '/') : 'https://allcraftstudio.com';
-    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://allcraftstudio.com'; }
+    $origin = is_string($config['app_origin'] ?? null) ? rtrim($config['app_origin'], '/') : 'https://zalovpn.com';
+    if (!preg_match('~^https://[^/]+$~D', $origin)) { $origin = 'https://zalovpn.com'; }
     $email = build_seat_invite_email([
         'owner_name' => (string)($owner['name'] ?? ''),
         'plan_name' => plan_display_name(is_string($owner['plan'] ?? null) ? $owner['plan'] : null),
@@ -2735,13 +2729,13 @@ function send_seat_invite_email(array $owner, string $inviteEmail, string $token
         'support_email' => mail_from_address(),
     ]);
     $from = mail_from_address();
-    $boundary = 'allcraft_' . bin2hex(random_bytes(16));
+    $boundary = 'zalovpn_' . bin2hex(random_bytes(16));
     $headers = [
-        'From: AllCraft VPN <' . $from . '>',
+        'From: Zalo VPN <' . $from . '>',
         'Reply-To: ' . $from,
         'MIME-Version: 1.0',
         'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
-        'X-Mailer: AllCraft VPN',
+        'X-Mailer: Zalo VPN',
     ];
     $body = '--' . $boundary . "\r\nContent-Type: text/plain; charset=UTF-8\r\n"
         . "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($email['text']))
@@ -2956,7 +2950,7 @@ function handle_seat_accept(array $payload): void
     if ($already->fetch()) {
         // Idempotent: double-clicks / re-opening the link after accepting.
         respond(200, [
-            'message' => 'Your seat is already active. Welcome to AllCraft VPN!',
+            'message' => 'Your seat is already active. Welcome to Zalo VPN!',
             'seats' => seat_state_payload($db, $user),
             'user' => current_user(),
         ]);
@@ -3281,7 +3275,7 @@ function shamcash_verify_with_provider(array $order, string $transactionId, stri
     }
     $recipient = is_string($data['recipient_account'] ?? null) ? trim($data['recipient_account']) : '';
     if ($recipient !== '' && $recipient !== (string)$order['merchant_account']) {
-        return ['outcome' => 'mismatch', 'reason' => 'That payment went to a different Sham Cash account, not AllCraft VPN.'];
+        return ['outcome' => 'mismatch', 'reason' => 'That payment went to a different Sham Cash account, not Zalo VPN.'];
     }
     $timestamp = isset($data['timestamp']) && is_numeric($data['timestamp']) ? (int)$data['timestamp'] : null;
     if ($timestamp !== null) {
@@ -3366,7 +3360,7 @@ function shamcash_activate_order(PDO $db, array $order, string $actor): bool
             'renewal_date' => gmdate('F j, Y', $periodEnd),
             'points_earned' => intdiv((int)$order['amount_due_usd_cents'] + 5, 10),
             'is_renewal' => !empty($order['is_renewal']),
-            'origin' => is_string($config['app_origin'] ?? null) ? $config['app_origin'] : 'https://allcraftstudio.com',
+            'origin' => is_string($config['app_origin'] ?? null) ? $config['app_origin'] : 'https://zalovpn.com',
             'support_email' => mail_from_address(),
         ]);
         $sourceKey = 'thankyou:shamcash:' . $order['id'];
@@ -3377,9 +3371,9 @@ function shamcash_activate_order(PDO $db, array $order, string $actor): bool
         $claimMail->execute([$userId, $sourceKey, $recipient, $email['subject'], 'pending']);
         if ($claimMail->rowCount() > 0) {
             $from = mail_from_address();
-            $boundary = 'allcraft_' . bin2hex(random_bytes(16));
+            $boundary = 'zalovpn_' . bin2hex(random_bytes(16));
             $headers = [
-                'From: AllCraft VPN <' . $from . '>',
+                'From: Zalo VPN <' . $from . '>',
                 'Reply-To: ' . $from,
                 'MIME-Version: 1.0',
                 'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
@@ -3395,7 +3389,7 @@ function shamcash_activate_order(PDO $db, array $order, string $actor): bool
             } else {
                 $del = $db->prepare('DELETE FROM sent_emails WHERE source_key = ?');
                 $del->execute([$sourceKey]);
-                error_log('AllCraft VPN Sham Cash thank-you email failed for order ' . $order['id']);
+                error_log('Zalo VPN Sham Cash thank-you email failed for order ' . $order['id']);
             }
         }
     }
@@ -3703,13 +3697,13 @@ function handle_request(): void
             handle_google_sign_in($payload);
         }
         if ($path === '/api/auth/logout') {
-            $token = ($_COOKIE['allcraft_session'] ?? $_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? ''; // legacy cookie names still read
+            $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
             if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
                 $statement = database()->prepare('DELETE FROM account_sessions WHERE token_hash = ?');
                 $statement->execute([hash('sha256', $token)]);
             }
             setcookie('vpnpro_session', '', ['expires' => time() - 3600, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-            setcookie('allcraft_session', '', [
+            setcookie('zalovpn_session', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
                 'secure' => true,
@@ -3779,7 +3773,7 @@ function handle_request(): void
         handle_vpn_agent_peers();
     }
     if ($path === '/api/health') {
-        respond(200, ['ok' => true, 'service' => 'AllCraft VPN']);
+        respond(200, ['ok' => true, 'service' => 'Zalo VPN']);
     }
     if ($path === '/api/setup-status') {
         respond(200, ['setupComplete' => setup_is_complete(database())]);
@@ -3790,6 +3784,6 @@ function handle_request(): void
 try {
     handle_request();
 } catch (Throwable $error) {
-    error_log('AllCraft VPN account request failed: ' . $error->getMessage());
+    error_log('Zalo VPN account request failed: ' . $error->getMessage());
     respond(500, ['error' => 'The account request could not be completed.']);
 }

@@ -1,7 +1,7 @@
 package com.zalovpn.app
 import android.content.Context
 object Prefs {
-    private fun p(c: Context) = c.getSharedPreferences("allcraft", Context.MODE_PRIVATE)
+    private fun p(c: Context) = c.getSharedPreferences("zalo", Context.MODE_PRIVATE)
     fun getBool(c: Context, k: String, d: Boolean = false) = p(c).getBoolean(k, d)
     fun putBool(c: Context, k: String, v: Boolean) = p(c).edit().putBoolean(k, v).apply()
     fun getString(c: Context, k: String, d: String) = p(c).getString(k, d) ?: d

@@ -1,4 +1,4 @@
--- AllCraft VPN billing + points schema (MySQL). api.php/admin.php also create
+-- Zalo VPN billing + points schema (MySQL). api.php/admin.php also create
 -- these automatically; this file is for manual setup/review. Run once.
 -- Existing tables (users, account_sessions, membership_audit, login_attempts,
 -- app_meta) are created by admin.php initialize_tables().

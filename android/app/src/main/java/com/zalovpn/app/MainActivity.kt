@@ -13,7 +13,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         selected = Prefs.getString(this, "server", "auto")
         val col = Ui.column(this)
-        col.addView(Ui.title(this, "AllCraft VPN"))
+        col.addView(Ui.title(this, "Zalo VPN"))
         col.addView(Ui.body(this, "Press Play and we pick your best server automatically."))
         col.addView(Ui.playButton(this) { connect() })
         status = Ui.body(this, "Not connected — servers launching soon", Ui.TEXT).apply { gravity = 1 }
@@ -30,7 +30,7 @@ class MainActivity : Activity() {
             group.addView(rb)
         }
         card.addView(group); col.addView(card)
-        col.addView(Ui.button(this, "Account & plan") { openUrl("https://allcraftstudio.com/account.html") })
+        col.addView(Ui.button(this, "Account & plan") { openUrl("https://zalovpn.com/account.html") })
         col.addView(Ui.button(this, "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) })
         setContentView(Ui.scroll(this, col))
         if (Prefs.getBool(this, "auto_connect")) status.text = "Auto-connect is on — servers launching soon"
@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         if (!Servers.anyLive) {
             status.text = "Servers launching soon — not connected yet"
             AlertDialog.Builder(this).setTitle("Servers launching soon")
-                .setMessage("AllCraft VPN servers are not live yet, so there is no tunnel to connect to. We will not fake a connection. Your selected location is saved for launch.")
+                .setMessage("Zalo VPN servers are not live yet, so there is no tunnel to connect to. We will not fake a connection. Your selected location is saved for launch.")
                 .setPositiveButton("Got it", null).show()
             return
         }
@@ -50,6 +50,6 @@ class MainActivity : Activity() {
         super.onActivityResult(req, res, data)
         if (req == 1 && res == RESULT_OK) startVpn()
     }
-    private fun startVpn() { startService(Intent(this, AllCraftVpnService::class.java).putExtra("server", selected)) }
+    private fun startVpn() { startService(Intent(this, ZaloVpnService::class.java).putExtra("server", selected)) }
     fun openUrl(url: String) { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
 }

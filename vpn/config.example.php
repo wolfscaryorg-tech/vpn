@@ -1,5 +1,5 @@
 <?php
-// Copy this file OUTSIDE the web root as allcraft-config.php (one folder above
+// Copy this file OUTSIDE the web root as zalovpn-config.php (one folder above
 // the vpn/ folder) and fill in real values there. NEVER commit real secrets.
 // Environment variables with the same names override this file:
 // STRIPE_PUBLISHABLE_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
@@ -9,9 +9,9 @@
 // SHAMCASH_MERCHANT_NAME, SHAMCASH_SYP_PER_USD, SHAMCASH_API_BASE,
 // SHAMCASH_API_TOKEN, SHAMCASH_ORDER_EXPIRY_MINUTES.
 return [
-    'app_origin' => 'https://allcraftstudio.com',
+    'app_origin' => 'https://zalovpn.com',
     // From/support address for purchase thank-you emails (MAIL_FROM env).
-    'mail' => ['from' => 'support@allcraftstudio.com'],
+    'mail' => ['from' => 'support@zalovpn.com'],
     'database' => [
         'host' => 'localhost',
         'name' => 'REPLACE_DB_NAME',
@@ -32,7 +32,7 @@ return [
     'google' => [
         'client_id' => 'REPLACE_GOOGLE_CLIENT_ID.apps.googleusercontent.com',
         'client_secret' => 'REPLACE_GOOGLE_CLIENT_SECRET',
-        'redirect_uri' => 'https://allcraftstudio.com/account.html',
+        'redirect_uri' => 'https://zalovpn.com/account.html',
     ],
     'wireguard' => [
         // Shared secret between this site and each VPN server's agent
@@ -45,7 +45,7 @@ return [
         // Jude: put YOUR OWN Sham Cash account number here. Until then the
         // Sham Cash button honestly says checkout is launching soon.
         'merchant_account' => 'REPLACE_YOUR_SHAMCASH_ACCOUNT',
-        'merchant_name' => 'AllCraft VPN',
+        'merchant_name' => 'Zalo VPN',
         // PLACEHOLDER exchange rate (SYP per 1 USD) — set the real rate you
         // want to charge at and keep it updated; orders lock the rate in.
         'syp_per_usd' => 15000,
@@ -73,6 +73,6 @@ return [
     'facebook' => [
         'app_id' => 'REPLACE_FACEBOOK_APP_ID',
         'app_secret' => 'REPLACE_FACEBOOK_APP_SECRET',
-        'redirect_uri' => 'https://allcraftstudio.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback',
+        'redirect_uri' => 'https://zalovpn.com/api.php?path=%2Fapi%2Fauth%2Ffacebook%2Fcallback',
     ],
 ];

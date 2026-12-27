@@ -9,12 +9,12 @@ import android.os.ParcelFileDescriptor
  * from the backend, then run the WireGuard tunnel over the TUN interface below
  * (e.g. wireguard-android Tunnel library) and keep this service in foreground.
  */
-class AllCraftVpnService : VpnService() {
+class ZaloVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val config: WireGuardConfig? = null // TODO: load from backend once servers are live
         if (config == null) { stopSelf(); return START_NOT_STICKY }
-        tun = Builder().setSession("AllCraft VPN").addAddress(config.clientAddress, 32)
+        tun = Builder().setSession("Zalo VPN").addAddress(config.clientAddress, 32)
             .addRoute("0.0.0.0", 0).addDnsServer(config.dns).establish()
         // TODO: start WireGuard with config.endpoint / keys over tun.
         return START_STICKY

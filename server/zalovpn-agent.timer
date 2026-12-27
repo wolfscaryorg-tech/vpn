@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the AllCraft VPN WireGuard agent every minute
+Description=Run the Zalo VPN WireGuard agent every minute
 
 [Timer]
 OnBootSec=1min

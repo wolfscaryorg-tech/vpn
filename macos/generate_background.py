@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the AllCraft VPN macOS DMG installer background.
+"""Generate the Zalo VPN macOS DMG installer background.
 
 Window design: 660 x 400 points. The app icon sits at (165, 205) and the
 Applications drop-link at (495, 205) in create-dmg coordinates (see
@@ -129,9 +129,9 @@ def render(scale=2, preview=False):
 
     # logo + title
     draw_logo(d, 196 * s, 62 * s, 54 * s, s)
-    d.text((234 * s, 62 * s), "AllCraft VPN", font=font(34 * s, bold=True),
+    d.text((234 * s, 62 * s), "Zalo VPN", font=font(34 * s, bold=True),
            fill=WHITE, anchor="lm")
-    d.text((W / 2 * s, 112 * s), "Drag AllCraft VPN to Applications",
+    d.text((W / 2 * s, 112 * s), "Drag Zalo VPN to Applications",
            font=font(19 * s, bold=True), fill=ORANGE_LIGHT, anchor="mm")
 
     # dashed guide circles where Finder will draw the icons
@@ -155,13 +155,13 @@ def render(scale=2, preview=False):
     # No labels in the real background: Finder draws the icon names itself.
     # The preview draws them to show where they will appear.
     if preview:
-        d.text((APP_X * s, (ICON_Y + 72) * s), "AllCraft VPN",
+        d.text((APP_X * s, (ICON_Y + 72) * s), "Zalo VPN",
                font=font(14 * s, bold=True), fill=WHITE, anchor="mm")
         d.text((APPS_X * s, (ICON_Y + 72) * s), "Applications",
                font=font(14 * s, bold=True), fill=WHITE, anchor="mm")
 
     # footer
-    d.text((W / 2 * s, 362 * s), "Fast, private internet  •  allcraftstudio.com",
+    d.text((W / 2 * s, 362 * s), "Fast, private internet  •  zalovpn.com",
            font=font(13 * s), fill=GREY, anchor="mm")
 
     if preview:
