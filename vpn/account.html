@@ -174,6 +174,8 @@
           <p id="google-message" role="status">Checking Google sign-in configuration…</p>
           <button class="secondary" id="facebook-button" type="button" hidden style="width:100%;margin-top:10px">Continue with Facebook</button>
           <p id="facebook-message" role="status"></p>
+          <button class="secondary" id="auth0-button" type="button" disabled style="width:100%;margin-top:10px">Continue with Auth0 — coming soon</button>
+          <p id="auth0-message" role="status"></p>
           <p id="status" role="status" aria-live="polite"></p>
           <p class="security-copy">Checkout is in Stripe test mode until live payments are enabled. Free earns 5 points/day (cap 300); paid plans earn 10 points per $1 paid. 100 points = $1 off your first upgrade or renewal.</p>
         </section>
@@ -721,6 +723,18 @@
             loadGoogleButton();
           } else {
             googleMessage.textContent = "Google sign-in is not configured yet. Email and password sign-in are ready.";
+          }
+          if (config.auth0Enabled) {
+            const auth0Button = document.querySelector("#auth0-button");
+            auth0Button.disabled = false;
+            auth0Button.textContent = "Continue with Auth0";
+            auth0Button.addEventListener("click", () => {
+              location.href = location.hostname === "127.0.0.1" || location.hostname === "localhost"
+                ? "/auth/login" : `api.php?path=${encodeURIComponent("/api/auth/auth0/start")}`;
+            });
+            document.querySelector("#auth0-message").textContent = "Auth0 verifies your account; passwords are never shared with Zalo VPN.";
+          } else {
+            document.querySelector("#auth0-message").textContent = "Auth0 sign-in is coming soon — it is not configured yet.";
           }
           if (!config.facebookEnabled) {
             document.querySelector("#facebook-message").textContent = "Facebook sign-in is not configured yet.";

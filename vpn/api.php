@@ -23,6 +23,10 @@ $envMap = [
     'FACEBOOK_APP_SECRET' => ['facebook', 'app_secret'],
     'FACEBOOK_REDIRECT_URI' => ['facebook', 'redirect_uri'],
     'GOOGLE_REDIRECT_URI' => ['google', 'redirect_uri'],
+    'AUTH0_DOMAIN' => ['auth0', 'domain'],
+    'AUTH0_CLIENT_ID' => ['auth0', 'client_id'],
+    'AUTH0_CLIENT_SECRET' => ['auth0', 'client_secret'],
+    'AUTH0_CALLBACK_URL' => ['auth0', 'callback_url'],
     'APP_ORIGIN' => ['app_origin', null],
     'MAIL_FROM' => ['mail', 'from'],
     'WG_AGENT_TOKEN' => ['wireguard', 'agent_token'],
@@ -458,6 +462,7 @@ function ensure_billing_schema(PDO $db): void
         'stripe_customer_id' => "VARCHAR(64) NULL",
         'google_sub' => "VARCHAR(64) NULL",
         'facebook_id' => "VARCHAR(64) NULL",
+        'auth0_sub' => "VARCHAR(255) NULL",
         'plan' => "VARCHAR(32) NULL",
         'plan_interval' => "VARCHAR(16) NULL",
         'subscription_status' => "VARCHAR(32) NULL",
@@ -1813,7 +1818,7 @@ function social_sign_in(string $provider, string $providerId, string $email, str
     $email = strtolower(trim($email));
     $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
     if ($name === '') { $name = strstr($email, '@', true) ?: 'Zalo VPN member'; }
-    $column = $provider === 'google' ? 'google_sub' : 'facebook_id';
+    $column = ['google' => 'google_sub', 'facebook' => 'facebook_id', 'auth0' => 'auth0_sub'][$provider] ?? 'auth0_sub';
     $find = $db->prepare("SELECT * FROM users WHERE $column = ? OR email = ? ORDER BY ($column = ?) DESC LIMIT 1");
     $find->execute([$providerId, $email, $providerId]);
     $user = $find->fetch();
@@ -1979,6 +1984,254 @@ function handle_facebook_callback(): void
     }
     issue_session($userId);
     header('Location: ' . $origin . '/account.html', true, 302);
+    exit;
+}
+
+
+// ---------------------------------------------------------------------------
+// Auth0 sign-in (authorization code flow + PKCE, server-side).
+// Config/env only: AUTH0_DOMAIN, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET,
+// AUTH0_CALLBACK_URL. Secret never goes in chat or Git. Until all four are
+// set with real values the button honestly says "coming soon".
+// Routes: /auth/login, /auth/callback, /auth/logout (router.php locally;
+// production hosting must rewrite /auth/* to api.php?path=/api/auth/auth0/*
+// or set AUTH0_CALLBACK_URL to the api.php form — see SETUP.md).
+// ---------------------------------------------------------------------------
+
+function auth0_settings(): array
+{
+    global $config;
+    $domain = strtolower(trim((string)($config['auth0']['domain'] ?? '')));
+    $domain = preg_replace('~^https?://~', '', $domain) ?? '';
+    $domain = rtrim($domain, '/');
+    $clientId = trim((string)($config['auth0']['client_id'] ?? ''));
+    $secret = (string)($config['auth0']['client_secret'] ?? '');
+    $callback = trim((string)($config['auth0']['callback_url'] ?? ''));
+    if ($callback === '') {
+        $origin = is_string($config['app_origin'] ?? null) ? rtrim($config['app_origin'], '/') : '';
+        $callback = $origin !== '' ? $origin . '/auth/callback' : '';
+    }
+    $configured = preg_match('/^[a-z0-9.-]+\.auth0\.com$/D', $domain) === 1
+        && $clientId !== '' && strpos($clientId, 'REPLACE_') !== 0
+        && $secret !== '' && strpos($secret, 'REPLACE_') !== 0
+        && preg_match('~^(https://[^/]+|http://localhost(:\d+)?)/~D', $callback) === 1;
+    return ['domain' => $domain, 'client_id' => $clientId,
+        'client_secret' => $secret, 'callback_url' => $callback,
+        'configured' => $configured];
+}
+
+function auth0_cookie(string $name, string $value, int $expires): void
+{
+    setcookie($name, $value, ['expires' => $expires, 'path' => '/',
+        'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+}
+
+function handle_auth0_start(): void
+{
+    $a = auth0_settings();
+    if (!$a['configured']) {
+        respond(503, ['error' => 'Auth0 sign-in is coming soon — it is not configured yet.']);
+    }
+    $state = bin2hex(random_bytes(16));
+    $nonce = bin2hex(random_bytes(16));
+    $verifier = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+    auth0_cookie('zalovpn_auth0_state', $state, time() + 600);
+    auth0_cookie('zalovpn_auth0_nonce', $nonce, time() + 600);
+    auth0_cookie('zalovpn_auth0_verifier', $verifier, time() + 600);
+    $url = 'https://' . $a['domain'] . '/authorize?' . http_build_query([
+        'response_type' => 'code',
+        'client_id' => $a['client_id'],
+        'redirect_uri' => $a['callback_url'],
+        'scope' => 'openid profile email',
+        'state' => $state,
+        'nonce' => $nonce,
+        'code_challenge' => $challenge,
+        'code_challenge_method' => 'S256',
+    ]);
+    header('Location: ' . $url, true, 302);
+    exit;
+}
+
+function auth0_b64url_decode(string $value): ?string
+{
+    $value = strtr($value, '-_', '+/');
+    $pad = strlen($value) % 4;
+    if ($pad) { $value .= str_repeat('=', 4 - $pad); }
+    $decoded = base64_decode($value, true);
+    return is_string($decoded) ? $decoded : null;
+}
+
+// Minimal ASN.1 DER helpers to build an RSA public key PEM from JWKS n/e,
+// so ID-token signatures verify with openssl and no new dependency.
+function auth0_der_length(int $length): string
+{
+    if ($length < 128) { return chr($length); }
+    $bytes = '';
+    while ($length > 0) { $bytes = chr($length & 0xff) . $bytes; $length >>= 8; }
+    return chr(0x80 | strlen($bytes)) . $bytes;
+}
+function auth0_der_tlv(int $tag, string $content): string
+{
+    return chr($tag) . auth0_der_length(strlen($content)) . $content;
+}
+function auth0_rsa_pem(string $modulus, string $exponent): ?string
+{
+    $int = static function (string $bytes): string {
+        $bytes = ltrim($bytes, "\x00");
+        if ($bytes === '') { $bytes = "\x00"; }
+        if ((ord($bytes[0]) & 0x80) !== 0) { $bytes = "\x00" . $bytes; }
+        return auth0_der_tlv(0x02, $bytes);
+    };
+    $rsaKey = auth0_der_tlv(0x30, $int($modulus) . $int($exponent));
+    // SubjectPublicKeyInfo: SEQUENCE { SEQUENCE { OID rsaEncryption, NULL },
+    // BIT STRING { RSAPublicKey } }
+    $oid = auth0_der_tlv(0x06, "\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01");
+    $spki = auth0_der_tlv(0x30,
+        auth0_der_tlv(0x30, $oid . auth0_der_tlv(0x05, ''))
+        . auth0_der_tlv(0x03, "\x00" . $rsaKey));
+    return "-----BEGIN PUBLIC KEY-----\n"
+        . chunk_split(base64_encode($spki), 64, "\n")
+        . "-----END PUBLIC KEY-----\n";
+}
+
+/** Verify an Auth0 ID token: RS256 signature via tenant JWKS, issuer,
+ *  audience, expiry and nonce. Returns claims or null. */
+function auth0_verify_id_token(string $jwt, array $a, string $expectedNonce): ?array
+{
+    $parts = explode('.', $jwt);
+    if (count($parts) !== 3) { return null; }
+    $header = json_decode(auth0_b64url_decode($parts[0]) ?? '', true);
+    $claims = json_decode(auth0_b64url_decode($parts[1]) ?? '', true);
+    $signature = auth0_b64url_decode($parts[2]);
+    if (!is_array($header) || !is_array($claims) || !is_string($signature)
+        || ($header['alg'] ?? '') !== 'RS256'
+        || !is_string($header['kid'] ?? null)) {
+        return null;
+    }
+    $jwks = http_get_json('https://' . $a['domain'] . '/.well-known/jwks.json');
+    $pem = null;
+    foreach (($jwks['keys'] ?? []) as $key) {
+        if (is_array($key) && ($key['kid'] ?? '') === $header['kid']
+            && ($key['kty'] ?? '') === 'RSA') {
+            $n = auth0_b64url_decode((string)($key['n'] ?? ''));
+            $e = auth0_b64url_decode((string)($key['e'] ?? ''));
+            if (is_string($n) && is_string($e)) { $pem = auth0_rsa_pem($n, $e); }
+            break;
+        }
+    }
+    if ($pem === null || !function_exists('openssl_verify')) { return null; }
+    $verified = openssl_verify($parts[0] . '.' . $parts[1], $signature, $pem, OPENSSL_ALGO_SHA256);
+    if ($verified !== 1) { return null; }
+    if (($claims['iss'] ?? '') !== 'https://' . $a['domain'] . '/'
+        || ($claims['aud'] ?? '') !== $a['client_id']
+        || (int)($claims['exp'] ?? 0) < time()
+        || !is_string($claims['nonce'] ?? null)
+        || !hash_equals($expectedNonce, $claims['nonce'])) {
+        return null;
+    }
+    return $claims;
+}
+
+function handle_auth0_callback(): void
+{
+    global $config;
+    $a = auth0_settings();
+    $origin = is_string($config['app_origin'] ?? null) ? rtrim($config['app_origin'], '/') : '';
+    $fail = static function () use ($origin): void {
+        header('Location: ' . $origin . '/account.html?auth0=failed', true, 302);
+        exit;
+    };
+    $state = $_GET['state'] ?? '';
+    $cookieState = $_COOKIE['zalovpn_auth0_state'] ?? '';
+    $nonce = $_COOKIE['zalovpn_auth0_nonce'] ?? '';
+    $verifier = $_COOKIE['zalovpn_auth0_verifier'] ?? '';
+    $code = $_GET['code'] ?? '';
+    foreach (['zalovpn_auth0_state', 'zalovpn_auth0_nonce', 'zalovpn_auth0_verifier'] as $name) {
+        auth0_cookie($name, '', time() - 3600);
+    }
+    if (!$a['configured'] || !is_string($state) || !is_string($cookieState)
+        || $state === '' || !hash_equals($cookieState, $state)
+        || !is_string($nonce) || $nonce === ''
+        || !is_string($verifier) || $verifier === ''
+        || !is_string($code) || $code === '' || strlen($code) > 2048) {
+        $fail();
+    }
+    $tokens = http_post_form_json('https://' . $a['domain'] . '/oauth/token', [
+        'grant_type' => 'authorization_code',
+        'client_id' => $a['client_id'],
+        'client_secret' => $a['client_secret'],
+        'code' => $code,
+        'redirect_uri' => $a['callback_url'],
+        'code_verifier' => $verifier,
+    ]);
+    $idToken = is_array($tokens) ? ($tokens['id_token'] ?? null) : null;
+    if (!is_string($idToken) || $idToken === '') { $fail(); }
+    $claims = auth0_verify_id_token($idToken, $a, $nonce);
+    $emailVerified = $claims['email_verified'] ?? null;
+    if (!is_array($claims)
+        || !is_string($claims['sub'] ?? null) || $claims['sub'] === ''
+        || strlen($claims['sub']) > 255
+        || !is_string($claims['email'] ?? null)
+        || !filter_var($claims['email'], FILTER_VALIDATE_EMAIL)
+        || !($emailVerified === true || $emailVerified === 'true')) {
+        // Only verified emails may create/link an account, same as Google.
+        $fail();
+    }
+    // social_sign_in() responds JSON; do the redirect-flow equivalent here.
+    $db = database();
+    ensure_billing_schema($db);
+    if (!setup_is_complete($db)) { $fail(); }
+    $email = strtolower(trim($claims['email']));
+    $find = $db->prepare('SELECT * FROM users WHERE auth0_sub = ? OR email = ? ORDER BY (auth0_sub = ?) DESC LIMIT 1');
+    $find->execute([$claims['sub'], $email, $claims['sub']]);
+    $user = $find->fetch();
+    if ($user && (int)$user['disabled'] === 1) { $fail(); }
+    if ($user) {
+        if (empty($user['auth0_sub'])) {
+            $link = $db->prepare('UPDATE users SET auth0_sub = ? WHERE id = ?');
+            $link->execute([$claims['sub'], $user['id']]);
+        }
+        $touch = $db->prepare('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?');
+        $touch->execute([$user['id']]);
+        $userId = (int)$user['id'];
+    } else {
+        $name = trim(preg_replace('/\s+/u', ' ', (string)($claims['name'] ?? '')) ?? '');
+        if ($name === '') { $name = strstr($email, '@', true) ?: 'Zalo VPN member'; }
+        $insert = $db->prepare("INSERT INTO users (name, email, password_hash, role, auth0_sub, created_at, last_login_at) VALUES (?, ?, ?, 'user', ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $insert->execute([substr($name, 0, 80), $email,
+            password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $claims['sub']]);
+        $userId = (int)$db->lastInsertId();
+    }
+    issue_session($userId);
+    header('Location: ' . $origin . '/account.html', true, 302);
+    exit;
+}
+
+function handle_auth0_logout(): void
+{
+    global $config;
+    $token = ($_COOKIE['zalovpn_session'] ?? $_COOKIE['vpnpro_session'] ?? '') ?? '';
+    if (is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)) {
+        $statement = database()->prepare('DELETE FROM account_sessions WHERE token_hash = ?');
+        $statement->execute([hash('sha256', $token)]);
+    }
+    foreach (['zalovpn_session', 'vpnpro_session'] as $name) {
+        setcookie($name, '', ['expires' => time() - 3600, 'path' => '/',
+            'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+    }
+    $a = auth0_settings();
+    $origin = is_string($config['app_origin'] ?? null) ? rtrim($config['app_origin'], '/') : '';
+    if ($a['configured']) {
+        // returnTo must be in the app's Allowed Logout URLs.
+        $url = 'https://' . $a['domain'] . '/v2/logout?' . http_build_query([
+            'client_id' => $a['client_id'],
+            'returnTo' => $origin !== '' ? $origin : 'https://zalovpn.com',
+        ]);
+        header('Location: ' . $url, true, 302);
+    } else {
+        header('Location: ' . $origin . '/account.html', true, 302);
+    }
     exit;
 }
 
@@ -3725,6 +3978,15 @@ function handle_request(): void
         header('Allow: GET, POST');
         respond(405, ['error' => 'Method not allowed.']);
     }
+    if ($path === '/api/auth/auth0/start' || $path === '/auth/login') {
+        handle_auth0_start();
+    }
+    if ($path === '/api/auth/auth0/callback' || $path === '/auth/callback') {
+        handle_auth0_callback();
+    }
+    if ($path === '/api/auth/auth0/logout' || $path === '/auth/logout') {
+        handle_auth0_logout();
+    }
     if ($path === '/api/auth/facebook/start') {
         handle_facebook_start();
     }
@@ -3738,6 +4000,7 @@ function handle_request(): void
             'googleEnabled' => is_string($googleId) && $googleId !== '' && strpos($googleId, 'REPLACE_') !== 0,
             'googleClientId' => is_string($googleId) && $googleId !== '' ? $googleId : null,
             'facebookEnabled' => $fb['app_id'] !== '' && strpos($fb['app_id'], 'REPLACE_') !== 0,
+            'auth0Enabled' => auth0_settings()['configured'],
             'freeSpeedMbps' => free_settings()['speed_mbps'],
             'freeLocations' => free_settings()['server_slugs'],
             'adsConfigured' => free_settings()['ads_configured'],

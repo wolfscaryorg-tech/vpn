@@ -265,6 +265,34 @@ server. No servers are bought yet, so nothing here is live.
    server-side → profile email verified by Facebook → account created/linked
    by email, same as Google.
 
+## Auth0 sign-in (application "Zalo VPN", Regular Web App, PHP)
+Tenant in use for testing: `dev-c02ghft76urb6fd7` (DEVELOPMENT — fine for
+testing, create/use a production tenant before real launch). In
+manage.auth0.com → Applications → Zalo VPN → Settings:
+- Allowed Callback URLs:
+  `https://zalovpn.com/auth/callback, http://localhost:3000/auth/callback`
+- Allowed Logout URLs: `https://zalovpn.com, http://localhost:3000`
+- Allowed Web Origins: `https://zalovpn.com, http://localhost:3000`
+Fill config/env (outside web root / hosting env only, never chat or Git):
+`AUTH0_DOMAIN` (tenant domain, e.g. `dev-c02ghft76urb6fd7.us.auth0.com` —
+copy the exact domain shown in the dashboard), `AUTH0_CLIENT_ID`,
+`AUTH0_CLIENT_SECRET`, `AUTH0_CALLBACK_URL`
+(`https://zalovpn.com/auth/callback`; locally
+`http://localhost:3000/auth/callback`). Until all four hold real values the
+account page button honestly says "coming soon".
+Flow: `/auth/login` → Auth0 (state + nonce + PKCE S256) → `/auth/callback`
+exchanges the code server-side, verifies the ID token's RS256 signature
+against the tenant JWKS plus issuer/audience/expiry/nonce, requires a
+verified email, creates/links the user by `auth0_sub`/email, starts the
+normal Zalo VPN session. `/auth/logout` clears the local session and
+redirects through Auth0 logout. Locally `router.php` maps `/auth/*`;
+production hosting must rewrite `/auth/login|callback|logout` to
+`api.php?path=/api/auth/auth0/start|callback|logout` (or point
+`AUTH0_CALLBACK_URL` and the dashboard at the api.php form).
+Google through Auth0: the dashboard Google connection with Auth0 developer
+keys is testing-only; production needs Jude's own Google OAuth client keys
+in that connection (no Google Cloud billing/trial needed for OAuth).
+
 GitHub sign-in was intentionally **not** added for customers (most VPN
 customers don't have GitHub). Apple sign-in can be added later in the same
 `social_sign_in()` pattern.
@@ -278,7 +306,7 @@ the setup key, then member signup/Google/Facebook open up.
 ## Still needed before real launch
 - Buy/connect zalovpn.com + hosting with HTTPS + PHP cURL + MySQL.
 - Stripe live onboarding (above) — test mode cannot take real money.
-- Google + Facebook app credentials (above).
+- Google + Facebook app credentials (above), Auth0 config values (above).
 - VPN servers (none bought yet): backend + agent are built (`server/`),
   but locations stay "launching soon" until servers exist and agents report
   in; app tunnel wiring (wireguard-android etc.) still to do, Play button
