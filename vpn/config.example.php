@@ -7,7 +7,8 @@
 // FACEBOOK_APP_SECRET, FACEBOOK_REDIRECT_URI, GOOGLE_REDIRECT_URI, APP_ORIGIN,
 // MAIL_FROM, WG_AGENT_TOKEN, SHAMCASH_MERCHANT_ACCOUNT,
 // SHAMCASH_MERCHANT_NAME, SHAMCASH_SYP_PER_USD, SHAMCASH_API_BASE,
-// SHAMCASH_API_TOKEN, SHAMCASH_ORDER_EXPIRY_MINUTES.
+// SHAMCASH_API_TOKEN, SHAMCASH_ACCOUNT_ID, SHAMCASH_WEBHOOK_SECRET,
+// SHAMCASH_ORDER_EXPIRY_MINUTES.
 return [
     'app_origin' => 'https://zalovpn.com',
     // From/support address for purchase thank-you emails (MAIL_FROM env).
@@ -49,12 +50,18 @@ return [
         // PLACEHOLDER exchange rate (SYP per 1 USD) — set the real rate you
         // want to charge at and keep it updated; orders lock the rate in.
         'syp_per_usd' => 15000,
-        // Automatic verification is OFF until these are set. Official Sham
-        // Cash API is by request via shamcash.sy (not self-serve). A
-        // third-party gateway Jude chooses can also fill these in — the
-        // expected contract is documented in SETUP.md. Never commit tokens.
-        'api_base' => 'REPLACE_SHAMCASH_API_BASE',
+        // Automatic verification via shamcash-api.com (INDEPENDENT platform,
+        // not official ShamCash) is OFF until api_token + account_id are set
+        // here or in env. Jude: link your ShamCash account by QR in their
+        // dashboard, activate its plan, ROTATE the API key, and put the fresh
+        // token ONLY in this server config/env — never in chat or Git.
+        // account_id is the linked account's id from their dashboard/API.
+        // webhook_secret is the signing_secret returned when registering
+        // https://zalovpn.com/api/shamcash/webhook (see SETUP.md).
+        'api_base' => 'https://api.shamcash-api.com/v1',
         'api_token' => 'REPLACE_SHAMCASH_API_TOKEN',
+        'account_id' => 'REPLACE_SHAMCASH_ACCOUNT_ID',
+        'webhook_secret' => 'REPLACE_SHAMCASH_WEBHOOK_SECRET',
         'order_expiry_minutes' => 60,
     ],
     'free' => [

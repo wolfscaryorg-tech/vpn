@@ -172,35 +172,52 @@ amount (USD price × configured exchange rate, points discount on renewals),
 shows Jude's merchant Sham Cash account, and asks for the transaction ID +
 sender number.
 
-**Automatic verification — honest status:** Sham Cash's official API is by
-request via shamcash.sy (not self-serve, no public docs found 2026-12-26).
-Third-party gateways exist that verify a transaction ID against the
-merchant's own Sham Cash account, but none is official and none is signed up
-or recommended here. So the code has two modes:
+**Automatic verification — honest status:** shamcash-api.com is an
+independent platform (not official ShamCash) that Jude signed up for on
+2026-12-30. The code has two modes:
 - **No API configured (default):** submitted payments go to the admin manual
   queue in `admin.html` ("Sham Cash payments"). Confirm only after seeing the
   exact SYP amount arrive with that transaction ID; confirming activates the
   plan + points + thank-you email. Reject wrong/partial amounts.
-- **API configured:** set `SHAMCASH_API_BASE` + `SHAMCASH_API_TOKEN` and the
-  provider is called as `POST {base}/verify` with Bearer token and
-  `{transaction_id, amount_syp, recipient_account, sender_number}`, expecting
-  `{verified, amount_syp, recipient_account, timestamp, reason?}`. Amount,
-  recipient and timestamp window are re-checked server-side; only an exact
-  match auto-activates. Provider down = order parks in the manual queue.
-  To get the official API: contact Sham Cash via shamcash.sy, ask for
-  merchant/API access for Zalo VPN, and adapt the field names in
-  `shamcash_verify_with_provider()` if their contract differs.
+- **API configured (shamcash-api.com):** this is an **independent** API
+  platform, not official ShamCash (docs: shamcash-api.com/en/docs,
+  /en/integration, read 2026-12-30). Jude links his own ShamCash account by
+  QR in their dashboard and activates its plan ($2/month per linked account
+  after a 24-hour trial; invoices/webhooks need the paid plan). With
+  `SHAMCASH_API_TOKEN` + `SHAMCASH_ACCOUNT_ID` in server config/env, each
+  order creates `POST /v1/invoices` (amount SYP, `payment_note` = order
+  code, hosted payment URL) and auto-activates on a completed exact/overpaid
+  invoice — via submit (`POST /v1/invoices/{id}/verify` + `GET
+  /v1/invoices/{id}`), owner status polling (`GET /api/shamcash/order/{id}`),
+  or the signed webhook. Partial amounts never activate; provider down =
+  order parks in the manual queue. **Rotate the API key first** if it was
+  ever shown anywhere; the fresh token goes only in server config/env,
+  never chat, Git, or browser code.
+- **Webhook (optional but recommended):** once the PHP backend is live on
+  HTTPS, register from the server:
+  `PUT https://api.shamcash-api.com/v1/webhook` with Bearer token and
+  `{"url": "https://zalovpn.com/api/shamcash/webhook"}`, then store the
+  returned `signing_secret` as `SHAMCASH_WEBHOOK_SECRET`. Deliveries to
+  `.../shamcash/invoice` and `.../shamcash/transactions` are HMAC-verified
+  (`X-ShamCash-Signature`) and deduped by `X-ShamCash-Event-ID`.
+- **Hosting requirement:** GitHub Pages serves only the static preview and
+  cannot run PHP/MySQL, hold the token, or receive webhooks. This needs the
+  real PHP + MySQL backend host (config outside web root) before any of it
+  is live.
 
 Config (env or `config['shamcash']`): `SHAMCASH_MERCHANT_ACCOUNT` (Jude's own
-account — placeholder until set, button says launching soon),
-`SHAMCASH_MERCHANT_NAME`, `SHAMCASH_SYP_PER_USD` (**placeholder rate in
-config.example.php — set the real rate and keep it updated**; each order
-locks its rate), `SHAMCASH_API_BASE`, `SHAMCASH_API_TOKEN`,
-`SHAMCASH_ORDER_EXPIRY_MINUTES` (default 60).
+account — placeholder until set, button says launching soon unless the API
+is configured), `SHAMCASH_MERCHANT_NAME`, `SHAMCASH_SYP_PER_USD`
+(**placeholder rate in config.example.php — set the real rate and keep it
+updated**; each order locks its rate), `SHAMCASH_API_BASE` (default
+`https://api.shamcash-api.com/v1`), `SHAMCASH_API_TOKEN` (fresh, rotated),
+`SHAMCASH_ACCOUNT_ID` (linked account id), `SHAMCASH_WEBHOOK_SECRET`
+(signing_secret from webhook registration), `SHAMCASH_ORDER_EXPIRY_MINUTES`
+(default 60; provider invoices cap at 60).
 
-Rules enforced: exact amount only (paying $1 toward a $4.99 plan stays
-pending, no activation, clear message), duplicate/reused transaction IDs
-rejected, expired orders cannot be paid, every step audit-logged in
+Rules enforced: exact-or-more amount only (partial payments stay pending,
+no activation, clear message), duplicate/reused transaction IDs rejected,
+expired orders cannot be paid, every step audit-logged in
 `shamcash_audit`. **No auto-recurring:** Sham Cash cannot charge again by
 itself, so the plan ends at period end and the customer pays again to renew
 (points discount applies then). Send renewal reminders by email a few days

@@ -134,6 +134,9 @@ CREATE TABLE IF NOT EXISTS shamcash_orders (
     syp_per_usd DECIMAL(14,4) NOT NULL,
     amount_syp BIGINT NOT NULL,
     merchant_account VARCHAR(64) NOT NULL,
+    provider_invoice_id VARCHAR(128) NULL,
+    provider_payment_url VARCHAR(512) NULL,
+    payment_note VARCHAR(64) NULL,
     transaction_id VARCHAR(128) NULL,
     sender_number VARCHAR(32) NULL,
     status ENUM('pending','awaiting_review','paid','rejected','expired') NOT NULL DEFAULT 'pending',
@@ -146,8 +149,15 @@ CREATE TABLE IF NOT EXISTS shamcash_orders (
     decided_by VARCHAR(64) NULL,
     UNIQUE KEY shamcash_orders_code (order_code),
     UNIQUE KEY shamcash_orders_transaction (transaction_id),
+    UNIQUE KEY shamcash_orders_invoice (provider_invoice_id),
     KEY shamcash_orders_user (user_id, status),
     KEY shamcash_orders_status (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Webhook delivery dedupe (provider retries reuse X-ShamCash-Event-ID).
+CREATE TABLE IF NOT EXISTS shamcash_webhook_events (
+    event_id VARCHAR(128) NOT NULL PRIMARY KEY,
+    received_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS shamcash_audit (
