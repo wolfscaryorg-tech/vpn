@@ -236,7 +236,7 @@
         <img class="brand-logo" src="logo.png" alt="">
         Zalo VPN
       </a>
-      <span class="demo-badge">INTERFACE PREVIEW</span>
+      <span class="demo-badge">SERVERS LAUNCHING SOON</span>
       <nav class="header-actions" id="main-nav" aria-label="Zalo VPN navigation">
         <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
         <a class="header-link" href="#features">Features</a>
@@ -669,6 +669,17 @@
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <script>
+      // Backend API base: zalovpn.com is static (GitHub Pages), so account,
+      // checkout, Sham Cash and admin calls go to the PHP backend origin.
+      // On the backend origin itself (and localhost dev) calls stay local.
+      window.ZALO_API_BASE = (location.hostname === "zalovpn.com" || location.hostname === "www.zalovpn.com")
+        ? "https://zalovpn.freedev.app/app" : "";
+      window.zaloApiUrl = (path) =>
+        location.hostname === "localhost" || location.hostname === "127.0.0.1"
+          ? path
+          : `${window.ZALO_API_BASE ? window.ZALO_API_BASE + "/" : ""}api.php?path=${encodeURIComponent(path)}`;
+    </script>
+    <script>
       const connectButton = document.querySelector("#connect");
       const connectLabel = document.querySelector("#connect-label");
       const statusText = document.querySelector("#status");
@@ -723,11 +734,9 @@
       }
 
       async function initializeMemberAd() {
-        const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
-          ? "/api/auth/me"
-          : `api.php?path=${encodeURIComponent("/api/auth/me")}`;
+        const apiUrl = window.zaloApiUrl("/api/auth/me");
         try {
-          const response = await fetch(apiUrl, { credentials: "same-origin", cache: "no-store" });
+          const response = await fetch(apiUrl, { credentials: "include", cache: "no-store" });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error || `Account check failed (${response.status}).`);
 
@@ -862,10 +871,9 @@
       let embeddedCheckout = null;
       async function startCheckout(plan, interval, status) {
         status.textContent = "Opening secure checkout…";
-        const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
-          ? "/api/checkout/session" : `api.php?path=${encodeURIComponent("/api/checkout/session")}`;
+        const apiUrl = window.zaloApiUrl("/api/checkout/session");
         const response = await fetch(apiUrl, {
-          method: "POST", credentials: "same-origin",
+          method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ plan, interval })
         });
@@ -958,13 +966,12 @@
 
       let shamcashOrder = null;
       function shamcashApiUrl(path) {
-        return location.hostname === "127.0.0.1" || location.hostname === "localhost"
-          ? path : `api.php?path=${encodeURIComponent(path)}`;
+        return window.zaloApiUrl(path);
       }
       async function startShamCash(plan, interval, status) {
         status.textContent = "Creating Sham Cash order…";
         const response = await fetch(shamcashApiUrl("/api/shamcash/order"), {
-          method: "POST", credentials: "same-origin",
+          method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ plan, interval })
         });
@@ -990,7 +997,7 @@
         status.textContent = "Submitting payment…";
         try {
           const response = await fetch(shamcashApiUrl("/api/shamcash/submit"), {
-            method: "POST", credentials: "same-origin",
+            method: "POST", credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               orderId: shamcashOrder.orderId,
@@ -1097,9 +1104,8 @@
       async function refreshServerStatus() {
         const countEl = document.querySelector("#live-server-count");
         try {
-          const url = location.hostname === "127.0.0.1" || location.hostname === "localhost"
-            ? "/api/vpn/servers" : `api.php?path=${encodeURIComponent("/api/vpn/servers")}`;
-          const response = await fetch(url, { cache: "no-store" });
+          const url = window.zaloApiUrl("/api/vpn/servers");
+          const response = await fetch(url, { credentials: "include", cache: "no-store" });
           const result = await response.json().catch(() => ({}));
           if (!response.ok || !Array.isArray(result.servers)) throw new Error("unavailable");
           const online = result.servers.filter((s) => s.status === "online");
@@ -1144,7 +1150,7 @@
       document.querySelector("#upgrade-close").addEventListener("click", () => upgradeDialog.close());
       document.querySelector("#upgrade-cta").addEventListener("click", () => upgradeDialog.close());
       // Ads only for signed-in Free users; Premium never sees the slot.
-      fetch(location.hostname === "localhost" || location.hostname === "127.0.0.1" ? "/api/auth/me" : "api.php?path=" + encodeURIComponent("/api/auth/me"), { credentials: "same-origin" })
+      fetch(window.zaloApiUrl("/api/auth/me"), { credentials: "include" })
         .then((r) => r.json()).then(({ user }) => {
           if (user && user.membership !== "premium") document.querySelector("#free-ad-slot").hidden = false;
         }).catch(() => {});
@@ -1161,11 +1167,10 @@
               (b) => b.toString(16).padStart(2, "0")).join("");
             sessionStorage.setItem("zalovpn_presence", id);
           }
-          const url = location.hostname === "localhost" || location.hostname === "127.0.0.1"
-            ? "/api/presence" : "api.php?path=" + encodeURIComponent("/api/presence");
+          const url = window.zaloApiUrl("/api/presence");
           const beat = () => {
             if (document.visibilityState === "hidden") return;
-            fetch(url, { method: "POST", credentials: "same-origin", keepalive: true,
+            fetch(url, { method: "POST", credentials: "include", keepalive: true,
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ visitorId: id, page: location.pathname }) }).catch(() => {});
           };

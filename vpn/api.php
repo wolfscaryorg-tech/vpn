@@ -44,9 +44,67 @@ foreach ($envMap as $envName => $target) {
         else { $config[$target[0]][$target[1]] = $value; }
     }
 }
+function allowed_cors_origins(): array
+{
+    global $config;
+    // Exact origins only (never "*"): the static site on zalovpn.com calls
+    // this backend cross-site with credentials, so each origin is named.
+    $origins = ['https://zalovpn.com', 'https://www.zalovpn.com', 'https://app.zalovpn.com'];
+    $appOrigin = $config['app_origin'] ?? '';
+    if (is_string($appOrigin) && preg_match('~^(https://[^/]+)~D', $appOrigin, $m)) {
+        $origins[] = $m[1];
+    }
+    return array_values(array_unique($origins));
+}
+
+function cors_origin_allowed(string $requestOrigin): bool
+{
+    foreach (allowed_cors_origins() as $allowed) {
+        if (hash_equals($allowed, $requestOrigin)) {
+            return true;
+        }
+    }
+    // Local development only, mirroring verify_origin().
+    global $config;
+    $origin = $config['app_origin'] ?? '';
+    $productionConfigured = is_string($origin) && preg_match('~^https://[^/]+~D', $origin)
+        && !str_contains($origin, 'localhost') && !str_contains($origin, '127.0.0.1');
+    return !$productionConfigured
+        && (bool)preg_match('~^http://(localhost|127\.0\.0\.1)(:\d+)?$~D', $requestOrigin);
+}
+
+function send_cors_headers(): void
+{
+    $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (!is_string($requestOrigin) || $requestOrigin === '' || !cors_origin_allowed($requestOrigin)) {
+        return;
+    }
+    header('Access-Control-Allow-Origin: ' . $requestOrigin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type');
+    header('Access-Control-Max-Age: 600');
+    header('Vary: Origin');
+}
+
+// CORS preflight: answered before auth/DB so browsers can send the real
+// cross-site request from zalovpn.com. Only exact allowed origins pass.
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    $preflightOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (is_string($preflightOrigin) && cors_origin_allowed($preflightOrigin)) {
+        send_cors_headers();
+        http_response_code(204);
+        header('Content-Length: 0');
+        exit;
+    }
+    http_response_code(403);
+    exit;
+}
+
 // Health check answers even before the database is configured.
 $healthPath = $_GET['path'] ?? parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 if ($healthPath === '/api/health') {
+    send_cors_headers();
     http_response_code(200);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -54,6 +112,7 @@ if ($healthPath === '/api/health') {
     exit;
 }
 if (empty($config['database'])) {
+    send_cors_headers();
     http_response_code(503);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'The account service has not been configured.']);
@@ -62,6 +121,7 @@ if (empty($config['database'])) {
 
 function respond(int $status, array $payload): void
 {
+    send_cors_headers();
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
@@ -129,31 +189,11 @@ function read_payload(): array
     return $payload;
 }
 
+
 function verify_origin(): void
 {
-    global $config;
-    $origin = $config['app_origin'] ?? '';
     $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    // The homepage (zalovpn.com) and the account/admin subdomain
-    // (app.zalovpn.com) may both call this API; APP_ORIGIN can add one more.
-    $allowedOrigins = ['https://zalovpn.com', 'https://app.zalovpn.com'];
-    if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)) {
-        $allowedOrigins[] = $origin;
-    }
-    if (is_string($requestOrigin)) {
-        foreach ($allowedOrigins as $allowedOrigin) {
-            if (hash_equals($allowedOrigin, $requestOrigin)) {
-                return;
-            }
-        }
-    }
-    // Local development only: when no production https origin is configured,
-    // accept a localhost origin so php -S testing works. Production config
-    // (https APP_ORIGIN) never takes this branch.
-    $productionConfigured = is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)
-        && !str_contains($origin, 'localhost') && !str_contains($origin, '127.0.0.1');
-    if (!$productionConfigured && is_string($requestOrigin)
-        && preg_match('~^http://(localhost|127\.0\.0\.1)(:\d+)?$~D', $requestOrigin)) {
+    if (is_string($requestOrigin) && $requestOrigin !== '' && cors_origin_allowed($requestOrigin)) {
         return;
     }
     respond(403, ['error' => 'Request origin is not allowed.']);
@@ -189,6 +229,11 @@ function admin_ip_allowed(): bool
         }
     }
     return false;
+}
+
+function session_cookie_samesite(): string
+{
+    return session_cookie_secure() ? 'None' : 'Lax';
 }
 
 function session_cookie_secure(): bool
@@ -1218,7 +1263,7 @@ function issue_session(int $userId, int $lifetimeHours = 12): void
         'path' => '/',
         'secure' => session_cookie_secure(),
         'httponly' => true,
-        'samesite' => 'Strict',
+        'samesite' => session_cookie_samesite(),
     ]);
 }
 
@@ -3840,13 +3885,13 @@ function handle_request(): void
                 $statement = database()->prepare('DELETE FROM account_sessions WHERE token_hash = ?');
                 $statement->execute([hash('sha256', $token)]);
             }
-            setcookie('vpnpro_session', '', ['expires' => time() - 3600, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+            setcookie('vpnpro_session', '', ['expires' => time() - 3600, 'path' => '/', 'secure' => session_cookie_secure(), 'httponly' => true, 'samesite' => session_cookie_samesite()]);
             setcookie('zalovpn_session', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
                 'secure' => session_cookie_secure(),
                 'httponly' => true,
-                'samesite' => 'Strict',
+                'samesite' => session_cookie_samesite(),
             ]);
             respond(200, ['message' => 'Signed out.']);
         }
