@@ -128,6 +128,9 @@
       .checkout-download h4 { margin:0 0 6px; font-size:18px; }
       .checkout-download p { margin:0 0 14px; color:var(--muted); font-size:12px; line-height:1.65; }
       .checkout-download .primary-button { display:block; text-decoration:none; }
+      .plan-prompt { margin:0 0 16px; padding:16px 18px; border:1px solid var(--orange); border-radius:16px; background:#2a1c0d; font-weight:800; }
+      .plan-prompt small { display:block; margin-top:4px; color:var(--muted); font-weight:600; line-height:1.6; }
+      .plan-grid.asking { outline:2px solid var(--orange); outline-offset:8px; border-radius:20px; }
       .checkout-status { min-height:18px; margin:10px 0 0; color:var(--green); font-size:11px; line-height:1.55; }
       @media (max-width:600px) { .checkout-panel { padding:16px; } .pay-tab { font-size:12px; } }
       section[id] { scroll-margin-top:90px; }
@@ -263,7 +266,8 @@
           <p class="section-copy">All plans include every server location and automatic best-server switching. Earn 10 points per $1 paid; 100 points = $1 off your renewal, applied automatically. Card checkout below is Stripe <strong>test mode</strong> until live payments are enabled — no real card is charged yet. One checkout for every plan: tap Choose, then pay by <strong>card</strong> or <strong>Sham Cash (شام كاش)</strong> in Syria.</p>
           <p class="section-copy"><a class="primary-button" href="account.html?mode=signup" style="display:inline-flex;align-items:center;text-decoration:none">Get started — create account</a></p>
         </div>
-        <div class="plan-grid">
+        <div class="plan-prompt" id="plan-prompt" hidden aria-live="polite"></div>
+        <div class="plan-grid" id="plan-grid">
           <article class="plan-card">
             <div class="plan-top"><h3 class="plan-name">Free</h3><span class="plan-tag">START FREE</span></div>
             <p class="plan-price">$0 <span>/ forever</span></p>
@@ -413,18 +417,18 @@
             <p class="section-kicker">Download</p>
             <h2 class="section-heading">Get Zalo VPN on your device</h2>
           </div>
-          <p class="section-copy">Free downloads from this site. Servers are launching soon, so the apps do not route traffic yet.</p>
+          <p class="section-copy">Tap your device, choose a plan, pay, and your download appears automatically. Servers are launching soon, so the apps do not route traffic yet. Already paid? Sign in — direct downloads are in your account.</p>
         </div>
         <div class="download-grid">
           <article class="download-card">
             <h3>Android</h3>
             <ol class="download-steps">
-              <li>Tap <strong>Download APK</strong> below.</li>
+              <li>Tap <strong>Get for Android</strong> below, choose a plan and pay — the APK download appears automatically.</li>
               <li>When Android asks, allow <strong>install from your browser</strong> (one time only).</li>
               <li>Open the downloaded file and tap <strong>Install</strong>.</li>
               <li>Open Zalo VPN and sign in with your account.</li>
             </ol>
-            <a class="primary-button download-button" href="downloads/zalo-vpn.apk" download data-download-check="Android app">Download APK</a>
+            <button class="primary-button download-button" type="button" data-device-start="android">Get for Android</button>
             <p class="download-note">Early build — servers launching soon, does not route traffic yet. Direct download, no Play Store needed. Google Play version coming later.</p>
           </article>
           <article class="download-card">
@@ -435,29 +439,29 @@
               <li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
               <li>Open Zalo VPN from your home screen and sign in.</li>
             </ol>
-            <a class="secondary-button download-button" href="./">Open Zalo VPN</a>
+            <button class="secondary-button download-button" type="button" data-device-start="iphone">Get for iPhone &amp; iPad — Coming soon</button>
             <p class="download-note">Coming soon: App Store version later — Apple requires a paid developer account for VPN apps. Until then, Add to Home Screen above works as an interim.</p>
           </article>
           <article class="download-card">
             <h3>macOS</h3>
             <ol class="download-steps">
-              <li>Tap <strong>Download for macOS</strong> below.</li>
+              <li>Tap <strong>Get for macOS</strong> below, choose a plan and pay — the download appears automatically.</li>
               <li>Open the downloaded file and drag <strong>Zalo VPN</strong> into <strong>Applications</strong>.</li>
               <li>Open Zalo VPN from Applications. If macOS asks, right-click the app and choose <strong>Open</strong>.</li>
               <li>Sign in with your account.</li>
             </ol>
-            <a class="secondary-button download-button" href="VPN-Pro-macOS-arm64.dmg" download data-download-check="macOS app">Download for macOS</a>
+            <button class="secondary-button download-button" type="button" data-device-start="macos">Get for macOS</button>
             <p class="download-note">Early build for Apple Silicon (M1 and newer) — servers launching soon, does not route traffic yet. File is still named VPN-Pro while we rename it to Zalo VPN.</p>
           </article>
           <article class="download-card">
             <h3>Windows</h3>
             <ol class="download-steps">
-              <li>Tap <strong>Download for Windows</strong> below.</li>
+              <li>Tap <strong>Get for Windows</strong> below and choose a plan — the installer is coming soon.</li>
               <li>Open the downloaded setup file and follow the installer.</li>
               <li>If Windows SmartScreen appears, tap <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
               <li>Open Zalo VPN and sign in with your account.</li>
             </ol>
-            <button class="secondary-button download-button" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">Windows — Coming soon</button>
+            <button class="secondary-button download-button" type="button" data-device-start="windows">Get for Windows — Coming soon</button>
             <p class="download-note">Windows installer coming soon — the first build still has to be packaged on Windows, then the download will work here.</p>
           </article>
         </div>
@@ -919,6 +923,8 @@
           document.querySelector("#shamcash-order-details").textContent = "Creating your Sham Cash order…";
           document.querySelector("#shamcash-status").textContent = "";
         }
+        document.querySelector("#plan-prompt").hidden = true;
+        document.querySelector("#plan-grid").classList.remove("asking");
         lastCheckoutButton = button;
         document.querySelector("#checkout-title").textContent = `Checkout — ${planNames[plan]}`;
         document.querySelector("#checkout-summary").textContent = checkoutSummaryText(plan, interval);
@@ -938,6 +944,21 @@
       }
       document.querySelectorAll("[data-checkout-plan]").forEach((button) => {
         button.addEventListener("click", () => openCheckout(button.dataset.checkoutPlan, button));
+      });
+      // Path B: device first -> asks which plan -> same checkout -> auto download.
+      function startFromDevice(device) {
+        if (!deviceDownloads[device]) return;
+        selectedDevice = device;
+        try { localStorage.setItem(DEVICE_KEY, device); } catch {}
+        renderDeviceChoice();
+        const prompt = document.querySelector("#plan-prompt");
+        prompt.innerHTML = `${deviceDownloads[device].label} selected — which plan?<small>Choose Singular, Family Pack, or Business Pack below. After payment, your ${deviceDownloads[device].label} download appears automatically.</small>`;
+        prompt.hidden = false;
+        document.querySelector("#plan-grid").classList.add("asking");
+        document.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      document.querySelectorAll("[data-device-start]").forEach((button) => {
+        button.addEventListener("click", () => startFromDevice(button.dataset.deviceStart));
       });
       document.querySelectorAll("[data-pay-tab]").forEach((tab, index, tabs) => {
         tab.addEventListener("click", () => selectPayTab(tab.dataset.payTab));
