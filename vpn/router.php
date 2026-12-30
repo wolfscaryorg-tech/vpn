@@ -5,6 +5,12 @@
 // api.php?path=/api/... directly (see vpn/.htaccess for Apache hosts).
 declare(strict_types=1);
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+if (in_array($path, ['/auth/login', '/auth/callback', '/auth/logout'], true)) {
+    $_GET['path'] = '/api/auth/auth0/' . substr($path, strlen('/auth/'));
+    if ($path === '/auth/login') { $_GET['path'] = '/api/auth/auth0/start'; }
+    require __DIR__ . '/api.php';
+    return true;
+}
 if (str_starts_with($path, '/api/')) {
     $_GET['path'] = $path;
     require __DIR__ . '/api.php';
