@@ -15,7 +15,7 @@ if ($path === '/admin' || $path === '/admin/') {
     return true;
 }
 if ($path === '/') {
-    header('Location: /preview.html');
+    header('Location: /');
     return true;
 }
 return false; // let the built-in server serve the static file
