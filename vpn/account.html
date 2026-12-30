@@ -109,6 +109,7 @@
       .download-card { padding: 14px; border: 1px solid #303137; border-radius: 12px; background: #111114; }
       .download-card h3 { margin: 0 0 4px; font-size: 14px; }
       .download-card p { margin: 0 0 10px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+      .download-steps { margin: 0 0 12px; padding-left: 18px; color: var(--muted); font-size: 11px; line-height: 1.7; }
       .download-card .primary, .download-card .secondary { display: block; box-sizing: border-box; margin-top: 0; padding-top: 13px; text-align: center; }
       .download-card button.secondary { padding-top: 0; }
       @media (max-width: 560px) { .download-grid { grid-template-columns: 1fr; } }
@@ -200,22 +201,22 @@
           <div class="download-grid">
             <article class="download-card">
               <h3>Android</h3>
-              <p>Direct download, no Play Store needed. When Android asks, allow install from your browser (one time only), then open the file and tap Install.</p>
+              <ol class="download-steps"><li>Tap <strong>Download for Android</strong> below.</li><li>When Android asks, allow <strong>install from your browser</strong> (one time only).</li><li>Open the downloaded file and tap <strong>Install</strong>.</li><li>Open Zalo VPN and sign in with your account.</li></ol><p>Early build — servers launching soon, does not route traffic yet. Direct download, no Play Store needed. Google Play version coming later.</p>
               <a class="primary" href="downloads/zalo-vpn.apk" download>Download for Android</a>
             </article>
             <article class="download-card">
               <h3>macOS</h3>
-              <p>Early build for Apple Silicon (M1 and newer). Open the downloaded file and drag Zalo VPN into Applications.</p>
+              <ol class="download-steps"><li>Tap <strong>Download for macOS</strong> below.</li><li>Open the downloaded file and drag <strong>Zalo VPN</strong> into <strong>Applications</strong>.</li><li>Open Zalo VPN from Applications. If macOS asks, right-click the app and choose <strong>Open</strong>.</li><li>Sign in with your account.</li></ol><p>Early build for Apple Silicon (M1 and newer) — servers launching soon, does not route traffic yet. File is still named VPN-Pro while we rename it to Zalo VPN.</p>
               <a class="primary" href="VPN-Pro-macOS-arm64.dmg" download>Download for macOS</a>
             </article>
             <article class="download-card">
               <h3>Windows</h3>
-              <p>Windows installer coming soon — the first build still has to be packaged on Windows.</p>
+              <ol class="download-steps"><li>Tap <strong>Download for Windows</strong> below.</li><li>Open the downloaded setup file and follow the installer.</li><li>If Windows SmartScreen appears, tap <strong>More info</strong>, then <strong>Run anyway</strong>.</li><li>Open Zalo VPN and sign in with your account.</li></ol><p>Windows installer coming soon — the first build still has to be packaged on Windows, then the download will work here.</p>
               <button class="secondary" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">Windows — Coming soon</button>
             </article>
             <article class="download-card">
               <h3>iPhone &amp; iPad</h3>
-              <p>Coming soon in the App Store. Until then, open zalovpn.com in Safari, tap Share, then Add to Home Screen.</p>
+              <ol class="download-steps"><li>Open <strong>zalovpn.com</strong> in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button.</li><li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li><li>Open Zalo VPN from your home screen and sign in.</li></ol><p>Coming soon: App Store version later — Apple requires a paid developer account for VPN apps. Until then, Add to Home Screen above works as an interim.</p>
               <button class="secondary" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">iPhone &amp; iPad — Coming soon</button>
             </article>
           </div>
