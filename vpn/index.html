@@ -4,15 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101114">
-    <meta name="description" content="Zalo VPN automatically selects the best available nearby server. Singular, Family Pack and Business Pack plans with automatic points.">
-    <meta property="og:title" content="Zalo VPN — Fast, private, automatic">
-    <meta property="og:description" content="One tap, best nearby server. Family and business packs, automatic points, Sham Cash in Syria.">
+    <meta name="description" content="Zalo VPN plans, app downloads for Android, macOS, Windows, iPhone and iPad, and official social accounts. Servers launching soon.">
+    <meta property="og:title" content="Zalo VPN — Plans, Download and Social">
+    <meta property="og:description" content="Zalo VPN plans, app downloads for Android, macOS, Windows, iPhone and iPad, and official social accounts. Servers launching soon.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://zalovpn.com/vpn/">
     <link rel="canonical" href="https://zalovpn.com/vpn/">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="logo.png" type="image/png">
-    <title>Zalo VPN — Fast, private, automatic</title>
+    <title>Zalo VPN — Plans, Download and Social</title>
     <style>
       :root {
         color-scheme: dark;
@@ -231,14 +231,26 @@
         <button class="menu-button" id="menu-button" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
         <a class="header-link" href="#plans">Plans</a>
         <a class="header-link" href="#download">Download</a>
-        <a class="header-link" href="#features">Features</a>
-        <a class="header-link" href="#locations">Locations</a>
-        <a class="header-link" href="#faq">FAQ</a>
+        <a class="header-link" href="#social">Social</a>
+        <a class="header-link" href="features.html">Features</a>
+        <a class="header-link" href="features.html#faq">FAQ</a>
         <a class="header-link" href="account.html">Account</a>
         <button class="install-button" id="install" type="button" disabled>Install app</button>
       </nav>
     </header>
-
+    <script>
+      // Backwards-compatible links: old one-page anchors/returns move to
+      // their separate pages. Plans/Download/Social stay on this page.
+      (function () {
+        const p = new URLSearchParams(location.search);
+        if (p.get("checkout") === "success" || p.get("checkout") === "cancelled") {
+          location.replace("checkout.html" + location.search + location.hash); return;
+        }
+        if (["#features","#locations","#faq"].includes(location.hash)) {
+          location.replace("features.html" + location.hash);
+        }
+      })();
+    </script>
     <main id="main">
 
       <aside class="member-ad" id="member-ad" aria-label="Advertisement" hidden>
@@ -246,7 +258,6 @@
         <p class="ad-message" id="ad-message" role="status" aria-live="polite">Checking account membership…</p>
         <div class="ad-unit" id="ad-unit" hidden></div>
       </aside>
-
       <section class="plans-section" aria-label="Get Zalo VPN">
         <div class="section-head">
           <div>
@@ -263,7 +274,7 @@
             <p class="section-kicker">Membership packages · USD</p>
             <h2 class="section-heading">Choose your Zalo VPN plan</h2>
           </div>
-          <p class="section-copy">All plans include every server location and automatic best-server switching. Earn 10 points per $1 paid; 100 points = $1 off your renewal, applied automatically. Card checkout below is Stripe <strong>test mode</strong> until live payments are enabled — no real card is charged yet. One checkout for every plan: tap Choose, then pay by <strong>card</strong> or <strong>Sham Cash (شام كاش)</strong> in Syria.</p>
+          <p class="section-copy">All plans include every server location and automatic best-server switching. Earn 10 points per $1 paid; 100 points = $1 off your renewal, applied automatically. Card checkout is Stripe <strong>test mode</strong> until live payments are enabled — no real card is charged yet. One checkout for every plan: tap Choose to open the checkout page, then pay by <strong>card</strong> or <strong>Sham Cash (شام كاش)</strong> in Syria.</p>
           <p class="section-copy"><a class="primary-button" href="account.html?mode=signup" style="display:inline-flex;align-items:center;text-decoration:none">Get started — create account</a></p>
         </div>
         <div class="plan-prompt" id="plan-prompt" hidden aria-live="polite"></div>
@@ -297,7 +308,7 @@
               <option value="monthly">Monthly · $4.99</option>
               <option value="annual">Yearly · $35.88</option>
             </select>
-            <button class="primary-button plan-button" data-checkout-plan="singular" type="button" aria-haspopup="true" aria-controls="checkout-panel">Choose Singular</button>
+            <button class="primary-button plan-button" data-checkout-plan="singular" type="button">Choose Singular</button>
             <p class="plan-status" id="singular-plan-status" aria-live="polite"></p>
           </article>
           <article class="plan-card">
@@ -315,7 +326,7 @@
               <option value="monthly">Monthly · $9.99</option>
               <option value="annual">Yearly · $71.88</option>
             </select>
-            <button class="primary-button plan-button" data-checkout-plan="family" type="button" aria-haspopup="true" aria-controls="checkout-panel">Choose Family Pack</button>
+            <button class="primary-button plan-button" data-checkout-plan="family" type="button">Choose Family Pack</button>
             <p class="plan-status" id="family-plan-status" aria-live="polite"></p>
           </article>
           <article class="plan-card">
@@ -333,61 +344,11 @@
               <option value="monthly">Monthly · $24.99</option>
               <option value="annual">Yearly · $179.88</option>
             </select>
-            <button class="primary-button plan-button" data-checkout-plan="business" type="button" aria-haspopup="true" aria-controls="checkout-panel">Choose Business Pack</button>
+            <button class="primary-button plan-button" data-checkout-plan="business" type="button">Choose Business Pack</button>
             <p class="plan-status" id="business-plan-status" aria-live="polite"></p>
           </article>
         </div>
-        <div class="checkout-panel" id="checkout-panel" hidden role="region" aria-labelledby="checkout-title">
-          <div class="checkout-head">
-            <div>
-              <h3 class="checkout-title" id="checkout-title">Checkout</h3>
-              <p class="checkout-summary" id="checkout-summary"></p>
-            </div>
-            <button class="checkout-x" id="checkout-x" type="button" aria-label="Close checkout">&times;</button>
-          </div>
-          <fieldset class="device-choice" id="device-choice">
-            <legend>Which device?</legend>
-            <p>Pick the device you will use Zalo VPN on. After payment we give you that download right away.</p>
-            <div class="device-grid" role="radiogroup" aria-label="Which device?">
-              <label class="device-option"><input type="radio" name="checkout-device" value="android">Android</label>
-              <label class="device-option"><input type="radio" name="checkout-device" value="iphone">iPhone &amp; iPad</label>
-              <label class="device-option"><input type="radio" name="checkout-device" value="macos">macOS</label>
-              <label class="device-option"><input type="radio" name="checkout-device" value="windows">Windows</label>
-            </div>
-          </fieldset>
-          <div class="pay-tabs" role="tablist" aria-label="Payment method">
-            <button class="pay-tab" id="tab-card" type="button" role="tab" aria-selected="true" aria-controls="panel-card" data-pay-tab="card">Card<small>Stripe · test mode</small></button>
-            <button class="pay-tab" id="tab-shamcash" type="button" role="tab" aria-selected="false" aria-controls="panel-shamcash" data-pay-tab="shamcash" tabindex="-1">Sham Cash شام كاش<small>Syria · manual confirm</small></button>
-          </div>
-          <div id="panel-card" role="tabpanel" aria-labelledby="tab-card">
-            <p class="section-copy" id="checkout-note">Card payment is on Stripe's secure checkout page (test mode). Tap Pay with card, pay on Stripe, and you come straight back here for your automatic download. Your card details go to Stripe, never to Zalo VPN.</p>
-            <button class="primary-button plan-button" id="card-pay" type="button">Pay with card on Stripe</button>
-          </div>
-          <div id="panel-shamcash" role="tabpanel" aria-labelledby="tab-shamcash" hidden>
-            <p class="section-copy"><strong>Sham Cash (شام كاش) — for Syria, no credit card needed.</strong>
-            Send the exact SYP amount to our Sham Cash account, then enter your transaction ID.
-            Confirmation is manual: Zalo VPN checks the payment and activates your plan. Sham Cash does not auto-renew:
-            when your period ends, pay again to renew (points discount applies).</p>
-            <p class="section-copy" id="shamcash-order-details" aria-live="polite">Creating your Sham Cash order…</p>
-            <label class="plan-period-label" for="shamcash-transaction-id">Transaction ID</label>
-            <input class="plan-period" id="shamcash-transaction-id" type="text" autocomplete="off" placeholder="Transaction ID from Sham Cash">
-            <label class="plan-period-label" for="shamcash-sender-number">Sender number (the number you paid from)</label>
-            <input class="plan-period" id="shamcash-sender-number" type="tel" autocomplete="tel" placeholder="09xxxxxxxx">
-            <button class="secondary-button plan-button" id="shamcash-copy" type="button">Copy payment details</button>
-            <button class="primary-button plan-button" id="shamcash-submit" type="button" style="margin-top:8px">Submit payment</button>
-            <p class="plan-status" id="shamcash-status" aria-live="polite"></p>
-          </div>
-          <div class="checkout-download" id="checkout-download" hidden aria-live="polite">
-            <h4 id="checkout-download-title">Your download is ready</h4>
-            <p id="checkout-download-note"></p>
-            <a class="primary-button plan-button" id="checkout-download-button" href="#" download>Download Zalo VPN</a>
-          </div>
-          <p class="checkout-status" id="checkout-status" aria-live="polite"></p>
-          <button class="secondary-button checkout-close" id="checkout-close" type="button">Close checkout</button>
-        </div>
       </section>
-
-
       <section id="free-ad-slot" hidden aria-label="Advertisement" style="margin:20px 0;padding:18px;border:1px dashed #3a3b42;border-radius:16px;text-align:center;color:#a4a6ad;font-size:12px">
         <strong style="color:#ffb25c">Ad</strong> — free plan ad space. Premium has no ads.
         <button class="primary-button" data-upgrade-chart type="button" style="display:block;margin:12px auto 0;padding:10px 22px;border:0;border-radius:999px;background:#ff922b;color:#241306;font-weight:850;cursor:pointer">Upgrade — no ads</button>
@@ -410,14 +371,13 @@
         <a class="primary-button" href="#plans" id="upgrade-cta" style="display:block;text-align:center;text-decoration:none;margin-top:16px;padding:13px;border-radius:999px;background:#ff922b;color:#241306;font-weight:850">See Premium plans</a>
         <button class="secondary-button" id="upgrade-close" type="button" style="width:100%;margin-top:8px;padding:12px;border:1px solid #414248;border-radius:999px;background:#202126;color:#f1f1f3;font-weight:750;cursor:pointer">Keep Free for now</button>
       </dialog>
-
       <section class="download-section" id="download">
         <div class="section-head">
           <div>
             <p class="section-kicker">Download</p>
             <h2 class="section-heading">Get Zalo VPN on your device</h2>
           </div>
-          <p class="section-copy">Tap your device, choose a plan, pay, and your download appears automatically. Servers are launching soon, so the apps do not route traffic yet. Already paid? Sign in — direct downloads are in your account.</p>
+          <p class="section-copy">Tap your device to open checkout, choose a plan there, pay, and your download appears automatically. Servers are launching soon, so the apps do not route traffic yet. Already paid? Sign in — direct downloads are in your account.</p>
         </div>
         <div class="download-grid">
           <article class="download-card">
@@ -466,141 +426,21 @@
           </article>
         </div>
       </section>
-
-      <section class="plans-section" id="features">
-        <div class="section-head"><div><p class="section-kicker">Why Zalo VPN</p><h2 class="section-heading">Simple like it should be</h2></div>
-        <p class="section-copy">No server list to study, no settings maze. Automatic connection in the app, honest pricing, and points back on every payment.</p></div>
-        <div class="feature-grid">
-          <article class="content-card"><h3 class="permission-title">Automatic best server</h3><p class="permission-copy">Open the app and Zalo VPN picks the best nearby server by distance and load, then switches you if a better one opens up.</p></article>
-          <article class="content-card"><h3 class="permission-title">WireGuard protocol</h3><p class="permission-copy">Built on WireGuard, the modern fast VPN protocol. Your device key is generated on your device and never stored on our site.</p></article>
-          <article class="content-card"><h3 class="permission-title">No-logs intention</h3><p class="permission-copy">We do not want your browsing history and we never sell data. Read the plain-language <a href="privacy.html" style="color:#ffb25c;font-weight:700">Privacy Policy</a>.</p></article>
-          <article class="content-card"><h3 class="permission-title">Points on every payment</h3><p class="permission-copy">Earn 10 points per $1 paid. 100 points = $1 off your renewal, applied automatically before you are charged.</p></article>
-          <article class="content-card"><h3 class="permission-title">Pay your way</h3><p class="permission-copy">Card checkout worldwide through Stripe, or Sham Cash (شام كاش) in Syria where credit cards are rare.</p></article>
-          <article class="content-card"><h3 class="permission-title">Cancel anytime</h3><p class="permission-copy">Cancel in Settings in two taps. You keep access and your points until the end of the period you paid for.</p></article>
-        </div>
-        <div class="section-head" style="margin-top:30px"><div><p class="section-kicker">How it works</p><h2 class="section-heading">Three steps</h2></div></div>
-        <div class="feature-grid">
-          <article class="content-card"><h3 class="permission-title">1. Create your account</h3><p class="permission-copy">Email, Google, or Facebook sign-in on the <a href="account.html" style="color:#ffb25c;font-weight:700">account page</a>.</p></article>
-          <article class="content-card"><h3 class="permission-title">2. Pick a plan</h3><p class="permission-copy">Singular, Family Pack, or Business Pack — monthly or yearly, every location included.</p></article>
-          <article class="content-card"><h3 class="permission-title">3. Connect in the app</h3><p class="permission-copy">Download the app for your device and connect there. Servers are launching soon; the app will connect automatically at launch.</p></article>
-        </div>
-        <div class="section-head" style="margin-top:30px"><div><p class="section-kicker">Compare plans</p><h2 class="section-heading">Which plan fits you?</h2></div></div>
-        <div class="compare-wrap"><table class="compare">
-          <thead><tr><th scope="col">Plan</th><th scope="col">People</th><th scope="col">Devices</th><th scope="col">Monthly</th><th scope="col">Yearly</th><th scope="col">Locations &amp; points</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Free</th><td>1</td><td>1</td><td>$0</td><td>$0</td><td>2 basic locations · slower · ads · 5 pts/day</td></tr>
-            <tr><th scope="row">Singular</th><td>1</td><td>1</td><td>$4.99</td><td>$35.88</td><td>All locations · 10 pts/$1</td></tr>
-            <tr><th scope="row">Family Pack</th><td>Up to 6</td><td>1 each</td><td>$9.99</td><td>$71.88</td><td>All locations · 10 pts/$1</td></tr>
-            <tr><th scope="row">Business Pack</th><td>Up to 20</td><td>1 each</td><td>$24.99</td><td>$179.88</td><td>All locations · 10 pts/$1</td></tr>
-          </tbody></table></div>
-      </section>
-
-      <section class="lower-grid" aria-label="Automatic server selection and location privacy">
-        <div class="content-card">
-          <p class="section-kicker">Automatic connection</p>
-          <h2 class="section-heading">The App Chooses The Server</h2>
-          <p class="section-copy">Zalo VPN will check which servers are reachable, compare connection quality, and automatically choose the best available server near you.</p>
-          <ul class="selection-steps">
-            <li><strong>1.</strong><span>Check available servers.</span></li>
-            <li><strong>2.</strong><span>Choose the best nearby connection automatically.</span></li>
-            <li><strong>3.</strong><span>Show the exit country and notify you if the server changes.</span></li>
-          </ul>
-        </div>
-
-        <div class="content-card">
-          <p class="section-kicker">Location privacy</p>
-          <h2 class="section-heading">No GPS needed</h2>
-          <p class="section-copy">Automatic server selection is designed to use server availability and connection quality, not your precise device location.</p>
-          <p class="small-print">This version does not connect to VPN servers or request location access.</p>
-        </div>
-      </section>
-
-      <section class="locations-section" id="locations">
+      <section class="plans-section" id="social">
         <div class="section-head">
           <div>
-            <p class="section-kicker">Server locations</p>
-            <h2 class="section-heading">Six launch locations</h2>
+            <p class="section-kicker">Social</p>
+            <h2 class="section-heading">Follow Zalo VPN</h2>
           </div>
-          <p class="section-copy">You don't pick a server. In the app, Zalo VPN automatically chooses the best nearby server for you, based on distance and how full each server is — and switches you if a better one opens up.</p>
+          <p class="section-copy">Official Zalo VPN accounts — launch news, tips and updates. Instagram @zalovpn, X @zalovpn, Facebook Page and YouTube @zalovpn.</p>
         </div>
-        <div class="location-grid">
-          <article class="location-item" data-location="frankfurt"><h3>Frankfurt</h3><p>Germany</p><span class="soon-badge">Launching soon</span></article>
-          <article class="location-item" data-location="london"><h3>London</h3><p>United Kingdom</p><span class="soon-badge">Launching soon</span></article>
-          <article class="location-item" data-location="tel-aviv"><h3>Tel Aviv</h3><p>Israel</p><span class="soon-badge">Launching soon</span></article>
-          <article class="location-item" data-location="new-jersey"><h3>New Jersey</h3><p>United States</p><span class="soon-badge">Launching soon</span></article>
-          <article class="location-item" data-location="los-angeles"><h3>Los Angeles</h3><p>United States</p><span class="soon-badge">Launching soon</span></article>
-          <article class="location-item" data-location="singapore"><h3>Singapore</h3><p>Singapore</p><span class="soon-badge">Launching soon</span></article>
-        </div>
-        <p class="small-print">Servers are not live yet — locations will switch on at launch. Every plan includes every location.</p>
+                <nav class="social-links" aria-label="Zalo VPN on social media">
+          <a href="https://instagram.com/zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none"/></svg>Instagram</a>
+          <a href="https://x.com/zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.8 2h6.4l4.4 5.9L18.9 2zm-1.1 18h1.7L7.1 3.9H5.3L17.8 20z"/></svg>X</a>
+          <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener" aria-label="Zalo VPN on Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.7c0-.9.3-1.6 1.6-1.6h1.7V4.2c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.4V14h2.7v8h3.4z"/></svg>Facebook</a>
+          <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on YouTube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.2 9.3v5.4l4.8-2.7z" fill="currentColor" stroke="none"/></svg>YouTube</a>
+        </nav>
       </section>
-
-      <section class="settings-section">
-        <div class="section-head">
-          <div>
-            <p class="section-kicker">Settings</p>
-            <h2 class="section-heading">Settings</h2>
-          </div>
-          <p class="section-copy">Nothing is requested until you press a button.</p>
-        </div>
-        <div class="settings-grid">
-          <article class="permission-card">
-            <h3 class="permission-title">Server location</h3>
-            <p class="permission-copy">The real client will show the VPN exit country. Automatic server selection does not require access to your device’s location.</p>
-            <p class="permission-status">No live exit country is available yet — servers launching soon.</p>
-          </article>
-          <article class="permission-card">
-            <h3 class="permission-title">Notifications</h3>
-            <p class="permission-copy">Allow browser notifications for deal alerts. There is no push-notification service.</p>
-            <button class="secondary-button" id="settings-notifications" type="button">Enable notifications</button>
-            <p class="permission-status" id="notification-status" aria-live="polite">Notifications are off.</p>
-          </article>
-          <article class="permission-card">
-            <h3 class="permission-title">Account &amp; plan</h3>
-            <p class="permission-copy">See your plan and points, or cancel your plan. Cancelling keeps Premium access and your points until the end of your paid period.</p>
-            <a class="secondary-button" href="account.html#cancel" style="display:inline-flex;align-items:center">Cancel your plan</a>
-            <p class="permission-status">Opens your account page; sign-in required.</p>
-          </article>
-          <article class="permission-card">
-            <h3 class="permission-title">Wi-Fi safety alert</h3>
-            <p class="permission-copy">See the kind of alert a VPN app might show. Zalo VPN cannot inspect or rate your Wi-Fi network yet.</p>
-            <button class="secondary-button" id="wifi-alert" type="button">Show Wi-Fi alert</button>
-            <p class="permission-status">No network scan or threat detection is active.</p>
-          </article>
-        </div>
-      </section>
-
-
-
-      <section class="faq-section" id="faq">
-        <div class="section-head">
-          <div>
-            <p class="section-kicker">FAQ</p>
-            <h2 class="section-heading">Questions, answered</h2>
-          </div>
-        </div>
-        <div class="faq-list">
-          <details class="faq-item" name="faq"><summary>Is there a free plan?</summary><p>Yes — Free really connects on 1 device to 2 basic locations (Frankfurt, London) at limited speed (10 Mbps) with ads and no seats. Free also earns 5 points/day for the daily check-in on your account page, capped at 300 free points ($3 off your first upgrade; 100 points = $1). Premium (Singular/Family/Business) gets all 6 locations at full speed, no ads, auto best-server and 10 points per $1 paid. Press Upgrade on the Free card to compare.</p></details>
-          <details class="faq-item" name="faq"><summary>How many devices can I use?</summary><p>Each person gets 1 device. Singular is for 1 person, Family Pack covers up to 6 people, and Business Pack up to 20 people — every person signs in on their own device. The buyer adds people by email invite from their account page (Your people); each person accepts with their own account, no extra payment.</p></details>
-          <details class="faq-item" name="faq"><summary>Do I choose my server?</summary><p>No — Zalo VPN chooses for you. In the app it automatically connects you to the best nearby server based on distance and how full each server is, and switches you if a better one opens up.</p></details>
-          <details class="faq-item" name="faq"><summary>What are the plans and prices?</summary><p>Singular: $4.99/month or $35.88/year. Family Pack (up to 6 people): $9.99/month or $71.88/year. Business Pack (up to 20 people): $24.99/month or $179.88/year. Every plan includes every server location.</p></details>
-          <details class="faq-item" name="faq"><summary>How do points work?</summary><p>Paid plans earn 10 points for every $1 you pay. Free earns 5 points/day for the daily check-in, capped at 300 free points. 100 points = $1 off your first upgrade or renewal, applied automatically — you only pay the rest. Points expire after 12 months.</p></details>
-          <details class="faq-item" name="faq"><summary>Can I cancel anytime?</summary><p>Yes. Cancel in Settings → Cancel your plan, on the website or in the app. You keep full access until the end of the time you already paid for, then it simply stops renewing. Your points stay on your account.</p></details>
-          <details class="faq-item" name="faq"><summary>How do I download Zalo VPN?</summary><p>Android: download the APK from this site and install it. iPhone: open this site in Safari, tap Share, then Add to Home Screen (App Store version coming later). macOS: download the app file and drag it into Applications. Windows: installer coming soon. Full steps are in the <a href="#download" style="color:#ffb25c;font-weight:700">Download section</a> above.</p></details>
-          <details class="faq-item" name="faq"><summary>Can I pay without a credit card?</summary><p>Yes — choose any plan, then pick the Sham Cash (شام كاش) tab in the same checkout. Send the exact amount shown, enter your transaction ID, and your plan activates after confirmation. Sham Cash plans do not auto-renew; you pay again when the period ends, with your points discount applied.</p></details>
-          <details class="faq-item" name="faq"><summary>What protocol does Zalo VPN use?</summary><p>WireGuard. Each device generates its own key on the device; our site only stores the public key needed to let your device connect.</p></details>
-          <details class="faq-item" name="faq"><summary>I forgot my password. What do I do?</summary><p>Go to the <a href="account.html" style="color:#ffb25c;font-weight:700">account page</a> and tap "Forgot password?" — we email you a reset link that works for one hour.</p></details>
-          <details class="faq-item" name="faq"><summary>How do I get support?</summary><p>Email us at <a href="mailto:support@zalovpn.com" style="color:#ffb25c;font-weight:700">support@zalovpn.com</a> and we'll help.</p></details>
-        </div>
-      </section>
-
-      <section class="install-card" aria-label="Install Zalo VPN">
-        <div>
-          <strong>Keep Zalo VPN on your device</strong>
-          <p id="install-note" aria-live="polite">Use your browser’s Install app or Add to Dock option when available.</p>
-        </div>
-        <a class="secondary-button" href="./">Back to Zalo VPN homepage</a>
-      </section>
-
       <footer class="page-footer">
         Zalo VPN servers are launching soon and do not route traffic yet. Checkout is in Stripe test mode until live payments are enabled.
         <p class="social-heading">Follow Zalo VPN</p>
@@ -610,12 +450,11 @@
           <a href="https://facebook.com/profile.php?id=61597507685344" target="_blank" rel="noopener" aria-label="Zalo VPN on Facebook"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.7c0-.9.3-1.6 1.6-1.6h1.7V4.2c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.4V14h2.7v8h3.4z"/></svg>Facebook</a>
           <a href="https://youtube.com/@zalovpn" target="_blank" rel="noopener" aria-label="Zalo VPN on YouTube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.2 9.3v5.4l4.8-2.7z" fill="currentColor" stroke="none"/></svg>YouTube</a>
         </nav>
-        <p class="legal-links"><a href="#plans">Plans</a> · <a href="#download">Download</a> · <a href="#features">Features</a> · <a href="#locations">Locations</a> · <a href="#faq">FAQ</a> · <a href="account.html">Account</a> · <a href="#main">Back to top</a></p>
+        <p class="legal-links"><a href="#plans">Plans</a> · <a href="#download">Download</a> · <a href="#social">Social</a> · <a href="features.html">Features</a> · <a href="features.html#locations">Locations</a> · <a href="features.html#faq">FAQ</a> · <a href="checkout.html">Checkout</a> · <a href="account.html">Account</a> · <a href="#main">Back to top</a></p>
         <p class="legal-links"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="mailto:support@zalovpn.com">support@zalovpn.com</a></p>
         <p class="maker-credit">Made by Zalo</p>
       </footer>
     </main>
-
     <dialog class="welcome-dialog" id="welcome-dialog" aria-labelledby="welcome-title">
       <div class="welcome-brand"><img src="logo.png" alt=""><strong>Zalo VPN</strong><span class="demo-badge">SERVERS LAUNCHING SOON</span></div>
       <h2 id="welcome-title">Welcome to Zalo VPN</h2>
@@ -643,7 +482,6 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-
     <script>
       // Backend API base: zalovpn.com is static (GitHub Pages), so account,
       // checkout, Sham Cash and admin calls go to the PHP backend origin.
@@ -656,7 +494,7 @@
           : `${window.ZALO_API_BASE ? window.ZALO_API_BASE + "/" : ""}api.php?path=${encodeURIComponent(path)}`;
     </script>
     <script>
-      const notificationStatus = document.querySelector("#notification-status");
+      const notificationStatus = document.querySelector("#notification-status") || document.createElement("p");
       const welcomeDialog = document.querySelector("#welcome-dialog");
       const welcomeNote = document.querySelector("#welcome-note");
       const demoPopup = document.querySelector("#demo-popup");
@@ -665,10 +503,10 @@
       const popupCopy = document.querySelector("#popup-copy");
       const toast = document.querySelector("#toast");
       const installButton = document.querySelector("#install");
-      const installNote = document.querySelector("#install-note");
-      const memberAd = document.querySelector("#member-ad");
-      const adMessage = document.querySelector("#ad-message");
-      const adUnit = document.querySelector("#ad-unit");
+      const installNote = document.querySelector("#install-note") || document.createElement("p");
+      const memberAd = document.querySelector("#member-ad") || document.createElement("aside");
+      const adMessage = document.querySelector("#ad-message") || document.createElement("p");
+      const adUnit = document.querySelector("#ad-unit") || document.createElement("div");
       const ADSENSE_PUBLISHER_ID = "";
       const ADSENSE_SLOT_ID = "";
       let installPrompt = null;
@@ -803,249 +641,37 @@
         return "Use your browser menu and choose Install app or Add to Dock, if available.";
       }
 
-      document.querySelector("#settings-notifications").addEventListener("click", enableNotifications);
+      document.querySelector("#settings-notifications")?.addEventListener("click", enableNotifications);
       document.querySelector("#welcome-notifications").addEventListener("click", enableNotifications);
       document.querySelector("#popup-close").addEventListener("click", () => demoPopup.close());
-      document.querySelector("#wifi-alert").addEventListener("click", () => {
+      document.querySelector("#wifi-alert")?.addEventListener("click", () => {
         showDemoPopup(
           "Wi-Fi alert",
           "Example security notice",
           "A real VPN app might warn about an untrusted network. This version has not scanned your Wi-Fi, detected a threat, or enabled protection."
         );
       });
-      const planNames = { singular: "Singular", family: "Family Pack", business: "Business Pack" };
-      async function startCheckout(plan, interval, status) {
-        // Hosted Stripe Checkout: pay on Stripe's page, return to this page
-        // (?checkout=success) for the automatic device download.
-        status.textContent = "Opening Stripe checkout…";
-        const apiUrl = window.zaloApiUrl("/api/checkout/session");
-        const response = await fetch(apiUrl, {
-          method: "POST", credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan, interval, device: selectedDevice })
-        });
-        const result = await response.json().catch(() => ({}));
-        if (response.status === 401) { location.href = "account.html"; return; }
-        if (!response.ok) throw new Error(result.error || `Checkout failed (${response.status}).`);
-        if (!result.url || !result.url.startsWith("https://checkout.stripe.com/")) throw new Error("Stripe did not return a checkout page. Try again.");
-        status.textContent = "Taking you to Stripe to pay (test mode — use test card 4242 4242 4242 4242). After payment you come back here for your download.";
-        location.href = result.url;
-      }
-      // One checkout for every plan: Card (Stripe) or Sham Cash tabs, same page.
-      const checkoutPanel = document.querySelector("#checkout-panel");
-      const checkoutStatus = document.querySelector("#checkout-status");
-      let selectedCheckout = null;
-      let checkoutStarted = { card: false, shamcash: false };
-      let lastCheckoutButton = null;
-      function checkoutSummaryText(plan, interval) {
-        const price = { singular: { monthly: "$4.99", annual: "$35.88" }, family: { monthly: "$9.99", annual: "$71.88" }, business: { monthly: "$24.99", annual: "$179.88" } }[plan][interval];
-        return `${planNames[plan]} · ${interval === "annual" ? "Yearly" : "Monthly"} · ${price} ${interval === "annual" ? "/ year" : "/ month"}`;
-      }
-      const DEVICE_KEY = "zalo-vpn-device";
-      const deviceDownloads = {
-        android: { label: "Android", href: "downloads/zalo-vpn.apk", button: "Download Zalo VPN for Android", note: "Your browser downloads the APK file. Open it, allow install from your browser once, tap Install, then sign in. Early build — servers launching soon." },
-        macos: { label: "macOS", href: "VPN-Pro-macOS-arm64.dmg", button: "Download Zalo VPN for macOS", note: "Your browser downloads the DMG file. Open it, drag Zalo VPN into Applications, then sign in. Early build for Apple Silicon — servers launching soon." },
-        windows: { label: "Windows", href: "", button: "Windows — Coming soon", note: "The Windows installer is coming soon. Your plan is saved on your account; the download will appear here and in your account." },
-        iphone: { label: "iPhone & iPad", href: "", button: "iPhone & iPad — Coming soon", note: "The App Store version is coming soon. Until then open zalovpn.com in Safari and Add to Home Screen. Your plan is saved on your account." }
-      };
-      let selectedDevice = null;
-      try { const saved = localStorage.getItem(DEVICE_KEY); if (deviceDownloads[saved]) selectedDevice = saved; } catch {}
-      let currentPayMethod = "card";
-      function renderDeviceChoice() {
-        document.querySelectorAll('input[name="checkout-device"]').forEach((input) => { input.checked = input.value === selectedDevice; });
-        document.querySelector("#shamcash-submit").disabled = !selectedDevice;
-        document.querySelector("#shamcash-submit").style.opacity = selectedDevice ? "" : ".55";
-      }
-      function showDeviceDownload(source) {
-        if (!selectedDevice) return;
-        const d = deviceDownloads[selectedDevice];
-        const box = document.querySelector("#checkout-download");
-        const btn = document.querySelector("#checkout-download-button");
-        document.querySelector("#checkout-download-title").textContent = source === "shamcash" ? "Payment submitted — get your app" : "Thank you — get your app";
-        document.querySelector("#checkout-download-note").textContent =
-          (source === "shamcash" ? "Your plan activates after we confirm your Sham Cash payment. " : "")
-          + d.note;
-        btn.textContent = d.button;
-        if (d.href) { btn.href = d.href; btn.setAttribute("download", ""); btn.removeAttribute("aria-disabled"); btn.style.opacity = ""; btn.style.pointerEvents = ""; }
-        else { btn.removeAttribute("href"); btn.setAttribute("aria-disabled", "true"); btn.style.opacity = ".55"; btn.style.pointerEvents = "none"; }
-        box.hidden = false;
-        box.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      document.querySelectorAll('input[name="checkout-device"]').forEach((input) => {
-        input.addEventListener("change", () => {
-          selectedDevice = input.value;
-          try { localStorage.setItem(DEVICE_KEY, selectedDevice); } catch {}
-          renderDeviceChoice();
-          checkoutStatus.textContent = `${deviceDownloads[selectedDevice].label} selected — after payment your download appears here.`;
-          if (selectedCheckout && !checkoutStarted[currentPayMethod]) selectPayTab(currentPayMethod);
-        });
-      });
-      renderDeviceChoice();
-      document.querySelector("#card-pay").addEventListener("click", async () => {
-        if (!selectedCheckout) { checkoutStatus.textContent = "Choose a plan first."; return; }
-        if (!selectedDevice) { checkoutStatus.textContent = "First pick your device above — Android, iPhone & iPad, macOS, or Windows — then pay."; return; }
-        const btn = document.querySelector("#card-pay");
-        btn.disabled = true;
-        try { await startCheckout(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus); }
-        catch (error) { btn.disabled = false; checkoutStatus.textContent = error.message; }
-      });
-      // Back from Stripe hosted checkout: success -> automatic download for
-      // the chosen device; cancelled -> back at the plans.
-      (function handleStripeReturn() {
-        const params = new URLSearchParams(location.search);
-        const state = params.get("checkout");
-        if (state !== "success" && state !== "cancelled") return;
-        const device = params.get("device");
-        if (deviceDownloads[device]) {
-          selectedDevice = device;
-          try { localStorage.setItem(DEVICE_KEY, device); } catch {}
-          renderDeviceChoice();
-        }
-        if (state === "success" && selectedDevice) {
-          checkoutPanel.hidden = false;
-          document.querySelector("#checkout-title").textContent = "Payment done — your download";
-          document.querySelector("#checkout-summary").textContent = `${deviceDownloads[selectedDevice].label} download, ready automatically.`;
-          showDeviceDownload("card");
-        } else if (state === "cancelled") {
-          const prompt = document.querySelector("#plan-prompt");
-          prompt.innerHTML = "Checkout cancelled — no payment was taken.<small>Pick a plan when you are ready, or pay with Sham Cash instead.</small>";
-          prompt.hidden = false;
-          document.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-        history.replaceState(null, "", location.pathname + location.hash);
-      })();
-      async function selectPayTab(method, focusTab = false) {
-        currentPayMethod = method;
-        document.querySelectorAll("[data-pay-tab]").forEach((tab) => {
-          const active = tab.dataset.payTab === method;
-          tab.setAttribute("aria-selected", String(active));
-          tab.tabIndex = active ? 0 : -1;
-          if (active && focusTab) tab.focus();
-        });
-        document.querySelector("#panel-card").hidden = method !== "card";
-        document.querySelector("#panel-shamcash").hidden = method !== "shamcash";
-        if (!selectedCheckout || checkoutStarted[method]) return;
-        if (!selectedDevice) { checkoutStatus.textContent = "First pick your device above — Android, iPhone & iPad, macOS, or Windows — then payment opens."; return; }
-        if (method === "card") { checkoutStatus.textContent = "Tap Pay with card on Stripe — you pay on Stripe's page, then come back here for your download."; return; }
-        checkoutStarted[method] = true;
-        try {
-          await startShamCash(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus);
-        } catch (error) {
-          checkoutStarted[method] = false;
-          checkoutStatus.textContent = error.message;
-          if (method === "shamcash") document.querySelector("#shamcash-order-details").textContent = "Could not create the Sham Cash order yet. Check you are signed in, then tap the Sham Cash tab again.";
-        }
-      }
-      function openCheckout(plan, button) {
-        const interval = document.querySelector(`#${plan}-period`).value;
-        if (!selectedCheckout || selectedCheckout.plan !== plan || selectedCheckout.interval !== interval) {
-          selectedCheckout = { plan, interval };
-          checkoutStarted = { card: false, shamcash: false };
-          shamcashOrder = null;
-          document.querySelector("#shamcash-order-details").textContent = "Creating your Sham Cash order…";
-          document.querySelector("#shamcash-status").textContent = "";
-        }
-        document.querySelector("#plan-prompt").hidden = true;
-        document.querySelector("#plan-grid").classList.remove("asking");
-        lastCheckoutButton = button;
-        document.querySelector("#checkout-title").textContent = `Checkout — ${planNames[plan]}`;
-        document.querySelector("#checkout-summary").textContent = checkoutSummaryText(plan, interval);
-        checkoutStatus.textContent = selectedDevice ? "" : "First pick your device — then payment opens.";
-        document.querySelector("#checkout-download").hidden = true;
-        renderDeviceChoice();
-        checkoutPanel.hidden = false;
-        checkoutPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-        selectPayTab("card");
-      }
-      function closeCheckout() {
-        checkoutStarted.card = false;
-        checkoutPanel.hidden = true;
-        document.querySelector("#plans").scrollIntoView({ behavior: "smooth" });
-        if (lastCheckoutButton) lastCheckoutButton.focus();
-      }
-      document.querySelectorAll("[data-checkout-plan]").forEach((button) => {
-        button.addEventListener("click", () => openCheckout(button.dataset.checkoutPlan, button));
-      });
-      // Path B: device first -> asks which plan -> same checkout -> auto download.
-      function startFromDevice(device) {
-        if (!deviceDownloads[device]) return;
-        selectedDevice = device;
-        try { localStorage.setItem(DEVICE_KEY, device); } catch {}
-        renderDeviceChoice();
-        const prompt = document.querySelector("#plan-prompt");
-        prompt.innerHTML = `${deviceDownloads[device].label} selected — which plan?<small>Choose Singular, Family Pack, or Business Pack below. After payment, your ${deviceDownloads[device].label} download appears automatically.</small>`;
-        prompt.hidden = false;
-        document.querySelector("#plan-grid").classList.add("asking");
-        document.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-      document.querySelectorAll("[data-device-start]").forEach((button) => {
-        button.addEventListener("click", () => startFromDevice(button.dataset.deviceStart));
-      });
-      document.querySelectorAll("[data-pay-tab]").forEach((tab, index, tabs) => {
-        tab.addEventListener("click", () => selectPayTab(tab.dataset.payTab));
-        tab.addEventListener("keydown", (event) => {
-          if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
-          event.preventDefault();
-          const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-            : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-          selectPayTab(tabs[next].dataset.payTab, true);
-        });
-      });
-      document.querySelector("#checkout-x").addEventListener("click", closeCheckout);
-      if (new URLSearchParams(location.search).get("checkout") === "success" && selectedDevice) {
-        checkoutPanel.hidden = false;
-        showDeviceDownload("card");
-      }
 
-      let shamcashOrder = null;
-      function shamcashApiUrl(path) {
-        return window.zaloApiUrl(path);
-      }
-      async function startShamCash(plan, interval, status) {
-        status.textContent = "Creating Sham Cash order…";
-        const response = await fetch(shamcashApiUrl("/api/shamcash/order"), {
-          method: "POST", credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan, interval })
+      // Separate checkout page: plan first or device first, both go to
+      // checkout.html which asks for whichever is missing.
+      document.querySelectorAll("[data-checkout-plan]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const plan = button.dataset.checkoutPlan;
+          const period = document.querySelector(`#${plan}-period`)?.value || "monthly";
+          const device = (() => { try { return localStorage.getItem("zalo-vpn-device") || ""; } catch { return ""; } })();
+          const q = new URLSearchParams({ plan, period });
+          if (["android","iphone","macos","windows"].includes(device)) q.set("device", device);
+          location.href = `checkout.html?${q.toString()}`;
         });
-        const result = await response.json().catch(() => ({}));
-        if (response.status === 401) { location.href = "account.html"; return; }
-        if (!response.ok) throw new Error(result.error || `Sham Cash order failed (${response.status}).`);
-        shamcashOrder = result.order;
-        document.querySelector("#shamcash-order-details").textContent =
-          `${result.order.planName} (${result.order.interval}): send exactly ${Number(result.order.amountSyp).toLocaleString()} SYP `
-          + `($${result.order.amountDueUsd}) to Sham Cash account ${result.order.merchantAccount}`
-          + `${result.order.merchantName ? " (" + result.order.merchantName + ")" : ""}. `
-          + `Order ${result.order.orderCode}, expires ${result.order.expiresAt} UTC. ${result.instructions}`;
-        status.textContent = "Sham Cash order created — send the exact amount, then submit your transaction ID.";
-      }
-      document.querySelector("#shamcash-submit").addEventListener("click", async (event) => {
-        const status = document.querySelector("#shamcash-status");
-        if (!selectedDevice) { status.textContent = "Pick your device above first."; document.querySelector("#device-choice").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-        if (!shamcashOrder) { status.textContent = "Wait for your Sham Cash order details above first."; return; }
-        const txId = document.querySelector("#shamcash-transaction-id").value.trim();
-        const sender = document.querySelector("#shamcash-sender-number").value.trim();
-        if (!txId) { status.textContent = "Enter the transaction ID from Sham Cash first."; document.querySelector("#shamcash-transaction-id").focus(); return; }
-        if (!/^[+0-9][0-9\s-]{5,}$/.test(sender)) { status.textContent = "Enter the sender number you paid from."; document.querySelector("#shamcash-sender-number").focus(); return; }
-        event.target.disabled = true;
-        status.textContent = "Submitting payment…";
-        try {
-          const response = await fetch(shamcashApiUrl("/api/shamcash/submit"), {
-            method: "POST", credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderId: shamcashOrder.orderId,
-              transactionId: document.querySelector("#shamcash-transaction-id").value.trim(),
-              senderNumber: document.querySelector("#shamcash-sender-number").value.trim()
-            })
-          });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.error || `Submit failed (${response.status}).`);
-          status.textContent = result.message;
-          showDeviceDownload("shamcash");
-        } catch (error) { status.textContent = error.message; }
-        finally { event.target.disabled = false; }
       });
+      document.querySelectorAll("[data-device-start]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const device = button.dataset.deviceStart;
+          try { localStorage.setItem("zalo-vpn-device", device); } catch {}
+          location.href = `checkout.html?device=${encodeURIComponent(device)}`;
+        });
+      });
+
       document.querySelector("#welcome-dismiss").addEventListener("click", () => {
         markWelcomeSeen();
         welcomeDialog.close();
@@ -1090,7 +716,6 @@
         mainNav.classList.remove("open");
         menuButton.setAttribute("aria-expanded", "false");
       }));
-
       // Plan price follows the billing-period select.
       const planPrices = {
         singular: { monthly: "$4.99", annual: "$35.88" },
@@ -1106,34 +731,6 @@
           priceEl.innerHTML = `${planPrices[plan][select.value]} <span>/ ${annual ? "year" : "month"}</span>`;
         });
       });
-
-      document.querySelector("#checkout-close").addEventListener("click", closeCheckout);
-      document.querySelector("#shamcash-copy").addEventListener("click", async () => {
-        const details = document.querySelector("#shamcash-order-details").textContent;
-        try {
-          await navigator.clipboard.writeText(details);
-          showToast("Payment details copied.");
-        } catch {
-          showToast("Copy failed — long-press the payment details to copy them.");
-        }
-      });
-
-      // Download buttons: if the file is not uploaded yet, say so instead
-      // of sending people to a 404 page.
-      document.querySelectorAll("[data-download-check]").forEach((link) => {
-        link.addEventListener("click", async (event) => {
-          event.preventDefault();
-          const label = link.dataset.downloadCheck;
-          try {
-            const head = await fetch(link.href, { method: "HEAD" });
-            if (head.ok) { window.location.href = link.href; return; }
-            showToast(`${label} is coming soon — the download will work here once the first build is uploaded.`);
-          } catch {
-            showToast(`${label} download could not be checked. Try again when you are online.`);
-          }
-        });
-      });
-
       // Live server status from the backend (honest: launching soon until
       // a server agent reports in).
       async function refreshServerStatus() {
@@ -1180,10 +777,9 @@
       // Ads only for signed-in Free users; Premium never sees the slot.
       fetch(window.zaloApiUrl("/api/auth/me"), { credentials: "include" })
         .then((r) => r.json()).then(({ user }) => {
-          if (user && user.membership !== "premium") document.querySelector("#free-ad-slot").hidden = false;
+          if (user && user.membership !== "premium") { const slot=document.querySelector("#free-ad-slot"); if (slot) slot.hidden = false; }
         }).catch(() => {});
-</script>
-
+    </script>
     <script>
       // Presence heartbeat for admin live stats (no IP/tracking data sent;
       // random per-tab id, hashed server-side, pruned after 1 day).

@@ -494,8 +494,8 @@ function handle_checkout_session(array $payload): void
         'line_items[0][quantity]' => '1',
         'client_reference_id' => (string)$user['id'],
         'customer' => $customerId,
-        'success_url' => $origin . '/vpn/?checkout=success&device=' . $device . '&session_id={CHECKOUT_SESSION_ID}#checkout-download',
-        'cancel_url' => $origin . '/vpn/?checkout=cancelled&device=' . $device . '#plans',
+        'success_url' => $origin . '/vpn/checkout.html?checkout=success&device=' . $device . '&session_id={CHECKOUT_SESSION_ID}#checkout-download',
+        'cancel_url' => $origin . '/vpn/checkout.html?checkout=cancelled&device=' . $device . '#checkout-panel',
     ];
     foreach ($metadata as $key => $value) {
         $parameters['metadata[' . $key . ']'] = $value;
