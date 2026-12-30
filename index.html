@@ -1,7 +1,379 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <meta http-equiv="refresh" content="0; url=/vpn/" />
+<!doctype html>
+<html lang="en">
+ <head><meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zalovpn — Private by default</title>
+<meta name="description" content="Zalo VPN is a fast, simple VPN with automatic best-server choice. Servers launching soon — see plans, locations, and how to get started at zalovpn.com.">
+<link rel="canonical" href="https://zalovpn.com/">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Zalo VPN">
+<meta property="og:title" content="Zalovpn — Private by default">
+<meta property="og:description" content="Fast, simple VPN with automatic best-server choice. Servers launching soon.">
+<meta property="og:url" content="https://zalovpn.com/">
+<meta property="og:image" content="https://zalovpn.com/logo.svg">
+<meta name="twitter:card" content="summary">
+
+  <meta name="description" content="Zalovpn encrypts your connection and hides your location on every device you own.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Sora:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <style>
+  :root{
+    --spruce:#0d2a2c;
+    --spruce-2:#15393b;
+    --mint:#7ef0c0;
+    --mint-soft:#d6f7e8;
+    --paper:#f3f6f3;
+    --white:#ffffff;
+    --ink:#0d2a2c;
+    --muted:#5d7173;
+    --line:#dbe4e0;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:"Inter",system-ui,sans-serif;font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+  h1,h2,h3{font-family:"Sora",sans-serif;margin:0}
+  p{margin:0}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+
+  /* header */
+  .site-header{background:var(--spruce);color:#fff}
+  .nav{min-height:80px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+  .brand{display:inline-flex;align-items:center;gap:11px;font-family:"Sora",sans-serif;font-weight:700;font-size:21px;letter-spacing:-.02em}
+  .brand-mark{width:34px;height:34px;flex:none}
+  .nav-links{display:flex;gap:34px;font-size:15px;font-weight:500;color:#b9cfcb}
+  .nav-links a:hover{color:var(--mint)}
+  .nav-actions{display:flex;align-items:center;gap:12px}
+  .menu-button{display:none;background:none;border:0;color:#fff;padding:8px;margin-right:-8px}
+  .menu-button svg{width:24px;height:24px;display:block}
+  .mobile-menu{display:none;border-top:1px solid rgba(255,255,255,.1);padding:14px 0 22px}
+  .mobile-menu.open{display:block}
+  .mobile-menu a{display:block;padding:12px 0;color:#d4e4e0;font-weight:500}
+
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 24px;border-radius:12px;font-weight:600;font-size:15px;border:1px solid transparent;transition:background .2s,color .2s,border-color .2s;white-space:nowrap}
+  .btn-primary{background:var(--mint);color:var(--spruce)}
+  .btn-primary:hover{background:#a6f5d3}
+  .btn-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.28)}
+  .btn-ghost:hover{background:rgba(255,255,255,.08)}
+  .btn-dark{background:var(--spruce);color:#fff}
+  .btn-dark:hover{background:var(--spruce-2)}
+  .btn-line{background:transparent;color:var(--ink);border-color:#b9c9c4}
+  .btn-line:hover{background:#fff}
+
+  /* hero */
+  .hero{background:var(--spruce);color:#fff;padding:72px 0 104px;position:relative;overflow:hidden}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mint)}
+  .eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mint)}
+  .hero h1{font-size:clamp(44px,5.6vw,72px);line-height:1.04;letter-spacing:-.035em;font-weight:700;margin:22px 0 24px}
+  .hero-lede{font-size:19px;line-height:1.6;color:#b9cfcb;max-width:31em}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:36px}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:40px;font-size:14px;color:#9fb8b3}
+  .hero-meta span{display:inline-flex;align-items:center;gap:8px}
+  .hero-meta svg{width:16px;height:16px;color:var(--mint)}
+
+  /* status card */
+  .status-card{background:var(--spruce-2);border:1px solid rgba(126,240,192,.22);border-radius:24px;padding:36px 34px;max-width:440px;margin-left:auto;width:100%}
+  .status-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#9fb8b3;font-weight:500}
+  .live{display:inline-flex;align-items:center;gap:8px;color:var(--mint);font-weight:600}
+  .live:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 4px rgba(126,240,192,.2)}
+  .ring{position:relative;width:190px;height:190px;margin:30px auto 26px}
+  .ring svg{width:100%;height:100%;display:block}
+  .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .ring-center strong{font-family:"Sora",sans-serif;font-size:28px;font-weight:700;letter-spacing:-.02em}
+  .ring-center span{font-size:13px;color:#9fb8b3}
+  .status-rows{border-top:1px solid rgba(255,255,255,.1)}
+  .status-row{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:15px}
+  .status-row span:first-child{color:#b9cfcb}
+  .status-row strong{font-weight:600;color:#fff}
+  .status-row strong.on{color:var(--mint)}
+
+  /* sections */
+  .section{padding:112px 0}
+  .section-head{max-width:640px;margin-bottom:56px}
+  .kicker{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#3f7a6a;margin-bottom:16px}
+  h2{font-size:clamp(34px,4vw,50px);line-height:1.1;letter-spacing:-.03em;font-weight:700}
+  .section-head p{margin-top:18px;font-size:18px;color:var(--muted);line-height:1.65}
+
+  .features{display:grid;grid-template-columns:1fr 1fr;column-gap:72px}
+  .feature{display:grid;grid-template-columns:44px 1fr;gap:20px;padding:36px 0;border-top:1px solid var(--line)}
+  .feature:nth-child(-n+2){border-top:0;padding-top:0}
+  .feature-icon{width:44px;height:44px;border-radius:12px;background:var(--mint-soft);color:var(--spruce);display:grid;place-items:center}
+  .feature-icon svg{width:22px;height:22px}
+  .feature h3{font-size:21px;letter-spacing:-.01em;margin-bottom:8px}
+  .feature p{color:var(--muted);font-size:16px;line-height:1.65}
+
+  .steps-section{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;position:relative;list-style:none;margin:0;padding:0}
+  .step{position:relative;padding-top:30px}
+  .step:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;border-radius:3px;background:var(--line)}
+  .step:first-child:before{background:var(--mint)}
+  .step-label{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#3f7a6a;margin-bottom:12px}
+  .step h3{font-size:24px;letter-spacing:-.02em;margin-bottom:12px}
+  .step p{color:var(--muted);font-size:16px;line-height:1.65}
+
+  .cta{background:var(--spruce);color:#fff;border-radius:28px;padding:72px 64px;display:flex;justify-content:space-between;align-items:center;gap:40px}
+  .cta h2{font-size:clamp(32px,3.6vw,46px);max-width:14em}
+  .cta p{color:#b9cfcb;font-size:18px;margin-top:16px;max-width:30em}
+  .cta .hero-actions{margin-top:0;flex:none}
+
+  /* footer */
+  .site-footer{padding:40px 0 48px;font-size:14px;color:var(--muted)}
+  .footer-inner{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:32px}
+  .footer-brand{font-family:"Sora",sans-serif;font-weight:700;color:var(--ink);font-size:17px}
+  .footer-links{display:flex;gap:28px;flex-wrap:wrap}
+  .footer-links a:hover{color:var(--ink)}
+
+  /* responsive */
+  @media (max-width:960px){
+    .nav-links,.nav-actions{display:none}
+    .menu-button{display:block}
+    .hero{padding:48px 0 72px}
+    .hero-grid{grid-template-columns:1fr;gap:48px}
+    .status-card{margin:0 auto}
+    .features{grid-template-columns:1fr;column-gap:0}
+    .feature:nth-child(2){border-top:1px solid var(--line);padding-top:36px}
+    .steps{grid-template-columns:1fr;gap:36px}
+    .cta{flex-direction:column;align-items:flex-start;padding:52px 36px}
+    .section{padding:84px 0}
+  }
+  @media (max-width:520px){
+    .wrap{padding:0 20px}
+    .hero h1{font-size:42px}
+    .hero-lede{font-size:17px}
+    .btn{width:100%}
+    .hero-actions{flex-direction:column}
+    .cta{padding:44px 26px}
+    .cta .hero-actions{width:100%}
+    .status-card{padding:28px 24px}
+  }
+</style>
   </head>
-  <body></body>
+ <body>
+  <header class="site-header">
+   <div class="wrap">
+    <div class="nav">
+     <a class="brand" href="#top" aria-label="Zalovpn home">
+      <svg class="brand-mark" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+       <path d="M17 3 L29 8 V16.5 C29 23.5 24 28.6 17 31 C10 28.6 5 23.5 5 16.5 V8 Z" stroke="#7ef0c0" stroke-width="2.2" stroke-linejoin="round" /> <path d="M12 17.2 L15.6 20.6 L22.2 13.6" stroke="#7ef0c0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg> Zalovpn
+     </a>
+     <nav class="nav-links" aria-label="Main">
+      <a href="#features">Features</a> <a href="#how-it-works">How it works</a> <a href="#help">Help</a>
+     </nav>
+     <div class="nav-actions">
+      <a class="btn btn-ghost" href="/vpn/account.html" data-link="signIn">Sign in</a> <a class="btn btn-primary" href="/vpn/preview.html#plans" data-link="getStarted">Get started</a>
+     </div>
+     <button class="menu-button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu" id="menu-toggle">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+       <path d="M4 7h16M4 12h16M4 17h16" />
+      </svg>
+     </button>
+    </div>
+    <div class="mobile-menu" id="mobile-menu">
+     <a href="#features">Features</a> <a href="#how-it-works">How it works</a> <a href="#help">Help</a> <a href="/vpn/account.html" data-link="signIn">Sign in</a> <a href="/vpn/account.html" data-link="signIn">Sign in</a>
+<a href="/vpn/preview.html#plans" data-link="getStarted">Get started</a>
+
+    </div>
+   </div>
+  </header>
+  <main id="top">
+   <section class="hero">
+    <div class="wrap hero-grid">
+     <div>
+      <p class="eyebrow">Private by default</p>
+      <h1>Your connection, out of sight.</h1>
+      <p class="hero-lede">Zalovpn encrypts what you send and receive and routes it through a private server, so your location and browsing stay yours on every device you own.</p>
+      <div class="hero-actions">
+       <a class="btn btn-primary" href="/vpn/preview.html#plans" data-link="getStarted">Get started</a>
+<a class="btn btn-ghost" href="/vpn/account.html" data-link="signIn">Sign in</a>
+
+      </div>
+      <div class="hero-meta">
+       <span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+         <path d="M20 6 9 17l-5-5" />
+        </svg>Phone, laptop and tablet
+       </span> <span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+         <path d="M20 6 9 17l-5-5" />
+        </svg>One tap to connect
+       </span> <span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+         <path d="M20 6 9 17l-5-5" />
+        </svg>Cancel any time
+       </span>
+      </div>
+     </div>
+     <div class="status-card" aria-label="Connection status example">
+      <div class="status-top">
+       <span>Your connection</span> <span class="live">Protected</span>
+      </div>
+      <div class="ring">
+       <svg viewBox="0 0 190 190" aria-hidden="true">
+        <circle cx="95" cy="95" r="82" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="10" /> <circle cx="95" cy="95" r="82" fill="none" stroke="#7ef0c0" stroke-width="10" stroke-linecap="round" stroke-dasharray="390 525" transform="rotate(-90 95 95)" />
+       </svg>
+       <div class="ring-center">
+        <strong>Secure</strong> <span>Fully covered</span>
+       </div>
+      </div>
+      <div class="status-rows">
+       <div class="status-row">
+        <span>Encryption</span><strong class="on">On</strong>
+       </div>
+       <div class="status-row">
+        <span>Location</span><strong>Hidden</strong>
+       </div>
+       <div class="status-row">
+        <span>Network</span><strong>Private</strong>
+       </div>
+      </div>
+     </div>
+    </div>
+   </section>
+   <section class="section" id="features">
+    <div class="wrap">
+     <div class="section-head">
+      <p class="kicker">What you get</p>
+      <h2>Everything runs quietly in the background.</h2>
+      <p>Turn it on once and forget about it. Zalovpn looks after the details, so you can get on with your day.</p>
+     </div>
+     <div class="features">
+      <article class="feature">
+       <div class="feature-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+         <rect x="4" y="10.5" width="16" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+        </svg>
+       </div>
+       <div>
+        <h3>Strong encryption</h3>
+        <p>Everything you send and receive is scrambled before it leaves your device, so anyone on the same network sees only noise.</p>
+       </div>
+      </article>
+      <article class="feature">
+       <div class="feature-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+         <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.6 2.6 15.4 0 18M12 3c-2.6 2.6-2.6 15.4 0 18" />
+        </svg>
+       </div>
+       <div>
+        <h3>Hidden location</h3>
+        <p>Websites and apps see the server you connect through, not the place you are actually in.</p>
+       </div>
+      </article>
+      <article class="feature">
+       <div class="feature-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+         <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+        </svg>
+       </div>
+       <div>
+        <h3>Fast connections</h3>
+        <p>Servers are chosen for speed, so streaming, calls and downloads keep their usual pace.</p>
+       </div>
+      </article>
+      <article class="feature">
+       <div class="feature-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+         <rect x="3" y="4" width="13" height="10" rx="2" /><path d="M7 20h5M9.5 14v6M17 9h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-3" />
+        </svg>
+       </div>
+       <div>
+        <h3>Every device</h3>
+        <p>Use one account across your phone, computer and tablet, and switch between them without setting anything up again.</p>
+       </div>
+      </article>
+     </div>
+    </div>
+   </section>
+   <section class="section steps-section" id="how-it-works">
+    <div class="wrap">
+     <div class="section-head">
+      <p class="kicker">How it works</p>
+      <h2>Three steps and you are covered.</h2>
+     </div>
+     <ol class="steps">
+      <li class="step">
+            <p class="step-label">Step one</p>
+       <h3>Create your account</h3>
+       <p>Sign up with your email. It takes a minute, and you can start with the plan that suits you.</p>
+      </li>
+      <li class="step">
+       <p class="step-label">Step two</p>
+       <h3>Auto-select your server</h3>
+       <p>Our smart auto-picker automatically selects the best server for you.</p>
+      </li>
+      <li class="step">
+       <p class="step-label">Step three</p>
+       <h3>Tap connect</h3>
+       <p>Your connection is protected from that moment on. Browse, stream, and work as usual.</p>
+      </li>
+
+      </li>
+     </ol>
+    </div>
+   </section>
+   <section class="section" id="help" style="padding-top:112px">
+    <div class="wrap">
+     <div class="cta">
+      <div>
+       <h2>Ready when you are.</h2>
+       <p>Start protecting your connection today, or sign in to pick up where you left off.</p>
+      </div>
+      <div class="hero-actions">
+       <a class="btn btn-primary" href="/vpn/preview.html#plans" data-link="getStarted">Get started</a> <a class="btn btn-ghost" href="/vpn/account.html" data-link="signIn">Sign in</a>
+      </div>
+     </div>
+    </div>
+   </section>
+  </main>
+  <footer class="site-footer">
+   <div class="wrap">
+    <div class="footer-inner">
+     <span class="footer-brand">Zalovpn</span>
+     <nav class="footer-links" aria-label="Footer">
+      <a href="/vpn/privacy.html" data-link="privacy">Privacy</a> <a href="/vpn/terms.html" data-link="terms">Terms</a> <a href="/vpn/preview.html#faq" data-link="support">Support</a>
+     </nav>
+     <span>© 2026 Zalovpn</span>
+    </div>
+   </div>
+  </footer>
+  <script>
+  // Connect the real pages here later: each button reads its address from this list.
+  const LINKS = {
+    signIn: "/vpn/account.html",
+    getStarted: "/vpn/preview.html#plans",
+    privacy: "/vpn/privacy.html",
+    terms: "/vpn/terms.html",
+    support: "/vpn/preview.html#faq"
+  };
+
+  document.querySelectorAll("[data-link]").forEach(function (el) {
+    const key = el.getAttribute("data-link");
+    if (LINKS[key] && LINKS[key] !== "#") {
+      el.setAttribute("href", LINKS[key]);
+    }
+  });
+
+  const toggle = document.getElementById("menu-toggle");
+  const menu = document.getElementById("mobile-menu");
+  toggle.addEventListener("click", function () {
+    const open = menu.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  });
+  menu.querySelectorAll("a").forEach(function (a) {
+    a.addEventListener("click", function () {
+      menu.classList.remove("open");
+      toggle.setAttribute("aria-expanded", "false");
+    });
+  });
+</script>
+ </body>
 </html>
