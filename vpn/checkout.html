@@ -131,6 +131,10 @@
       .plan-prompt { margin:0 0 16px; padding:16px 18px; border:1px solid var(--orange); border-radius:16px; background:#2a1c0d; font-weight:800; }
       .plan-prompt small { display:block; margin-top:4px; color:var(--muted); font-weight:600; line-height:1.6; }
       .plan-grid.asking { outline:2px solid var(--orange); outline-offset:8px; border-radius:20px; }
+      .checkout-qualities { margin:16px 0 4px; padding:16px 18px; border:1px solid var(--line); border-radius:16px; background:#141519; }
+      .checkout-qualities h4 { margin:0 0 10px; font-size:15px; }
+      .checkout-qualities ul { margin:0; padding-left:18px; color:var(--muted); font-size:12px; line-height:1.7; }
+      .checkout-qualities .qualities-note { margin:10px 0 0; color:var(--orange-light); font-size:12px; font-weight:700; line-height:1.6; }
       .checkout-status { min-height:18px; margin:10px 0 0; color:var(--green); font-size:11px; line-height:1.55; }
       @media (max-width:600px) { .checkout-panel { padding:16px; } .pay-tab { font-size:12px; } }
       section[id] { scroll-margin-top:90px; }
@@ -270,6 +274,11 @@
               <option value="annual">Yearly</option>
             </select>
           </fieldset>
+          <div class="checkout-qualities" id="checkout-qualities" aria-live="polite">
+            <h4 id="checkout-qualities-title">What you get</h4>
+            <ul id="checkout-qualities-list"></ul>
+            <p class="qualities-note">Servers launching soon — the app does not route VPN traffic yet.</p>
+          </div>
           <fieldset class="device-choice" id="device-choice">
             <legend>Which device?</legend>
             <p>Pick the device you will use Zalo VPN on. After payment we give you that download right away.</p>
