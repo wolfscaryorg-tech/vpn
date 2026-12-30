@@ -270,6 +270,8 @@ function public_user(array $row): array
         'planInterval' => $row['plan_interval'] ?? null,
         'subscriptionStatus' => $row['subscription_status'] ?? null,
         'currentPeriodEnd' => $row['current_period_end'] ?? null,
+        'quantity' => max(1, (int)($row['plan_quantity'] ?? 1)),
+        'cart' => $row['plan_cart'] ?? null,
         'cancelAtPeriodEnd' => !empty($row['cancel_at_period_end']),
         'canceledAt' => $row['canceled_at'] ?? null,
         'points' => isset($row['points_balance']) ? (int)$row['points_balance'] : 0,
@@ -368,7 +370,7 @@ function stripe_test_settings(): array
     $publishableKey = $settings['publishable_key'] ?? '';
     if (!is_string($secretKey) || !preg_match('/^sk_test_[A-Za-z0-9_]+$/D', $secretKey)
         || !is_string($webhookSecret) || !preg_match('/^whsec_[A-Za-z0-9_]+$/D', $webhookSecret)) {
-        respond(503, ['error' => 'Sandbox checkout is not configured. Live Stripe keys are not accepted.']);
+        respond(503, ['error' => 'Card checkout is not configured yet.']);
     }
     return ['secret_key' => $secretKey, 'webhook_secret' => $webhookSecret, 'publishable_key' => is_string($publishableKey) ? $publishableKey : ''];
 }
@@ -408,7 +410,7 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     if ($rawResponse === false) {
         error_log('Zalo VPN Stripe sandbox request failed: ' . curl_error($handle));
         curl_close($handle);
-        respond(502, ['error' => 'Stripe sandbox could not be reached. Try again later.']);
+        respond(502, ['error' => 'Card checkout could not be reached. Try again later.']);
     }
     curl_close($handle);
 
@@ -416,11 +418,11 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
         $response = json_decode($rawResponse, true, 32, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
         error_log('Zalo VPN Stripe sandbox returned invalid JSON.');
-        respond(502, ['error' => 'Stripe sandbox returned an invalid response.']);
+        respond(502, ['error' => 'Card checkout returned an invalid response.']);
     }
     if ($status < 200 || $status >= 300 || !is_array($response)) {
         error_log('Zalo VPN Stripe sandbox request returned HTTP ' . $status . '.');
-        respond(502, ['error' => 'Stripe sandbox could not complete the request. Check its test-mode setup.']);
+        respond(502, ['error' => 'Card checkout could not complete the request. Try again later.']);
     }
     return $response;
 }
@@ -452,19 +454,99 @@ function plan_catalog(): array
     return $defaults;
 }
 
+// Quantity: how many copies of the plan (e.g. 2 Singular = 2 people).
+// Server-validated 1-10; price always from plan_catalog, never the client.
+function checkout_quantity(array $payload): int
+{
+    $q = $payload['quantity'] ?? 1;
+    if (is_string($q) && ctype_digit($q)) { $q = (int)$q; }
+    if (!is_int($q) || $q < 1 || $q > 10) {
+        respond(400, ['error' => 'Choose a quantity between 1 and 10.']);
+    }
+    return $q;
+}
+
+// Cart: [{plan, quantity}] e.g. 2 Singular + 1 Family, one billing period.
+// Server-validated; prices/seats always from plan_catalog, never client.
+function parse_cart(array $payload, array $catalog): array
+{
+    $items = [];
+    $raw = $payload['cart'] ?? null;
+    if (is_array($raw) && $raw !== []) {
+        if (count($raw) > 3) { respond(400, ['error' => 'Cart can hold each plan once.']); }
+        foreach ($raw as $item) {
+            if (!is_array($item)) { respond(400, ['error' => 'Cart item is invalid.']); }
+            $plan = $item['plan'] ?? null;
+            if (!is_string($plan) || !isset($catalog[$plan])) {
+                respond(400, ['error' => 'Cart has an invalid plan.']);
+            }
+            $q = checkout_quantity(['quantity' => $item['quantity'] ?? null]);
+            $items[$plan] = min(10, ($items[$plan] ?? 0) + $q);
+        }
+    } else {
+        $plan = $payload['plan'] ?? null;
+        if (!is_string($plan) || !isset($catalog[$plan])) {
+            respond(400, ['error' => 'Choose a valid plan.']);
+        }
+        $items[$plan] = checkout_quantity($payload);
+    }
+    if ($items === []) { respond(400, ['error' => 'Your cart is empty.']); }
+    return $items;
+}
+function cart_total_cents(array $cart, string $interval, array $catalog): int
+{
+    $total = 0;
+    foreach ($cart as $plan => $q) { $total += (int)$catalog[$plan][$interval]['amount'] * $q; }
+    return $total;
+}
+function cart_seats(array $cart, array $catalog): int
+{
+    $seats = 0;
+    foreach ($cart as $plan => $q) { $seats += (int)$catalog[$plan]['seats'] * $q; }
+    return $seats;
+}
+function cart_primary_plan(array $cart, array $catalog): string
+{
+    $best = array_key_first($cart); $bestSeats = -1;
+    foreach ($cart as $plan => $q) {
+        $seats = (int)$catalog[$plan]['seats'] * $q;
+        if ($seats > $bestSeats) { $bestSeats = $seats; $best = $plan; }
+    }
+    return (string)$best;
+}
+function cart_encode(array $cart): string
+{
+    $parts = [];
+    foreach ($cart as $plan => $q) { $parts[] = $plan . ':' . $q; }
+    return implode(',', $parts);
+}
+function cart_decode($raw, array $catalog): array
+{
+    if (!is_string($raw) || $raw === '') { return []; }
+    $items = [];
+    foreach (explode(',', $raw) as $part) {
+        $bits = explode(':', trim($part), 2);
+        if (count($bits) === 2 && isset($catalog[$bits[0]]) && ctype_digit($bits[1])) {
+            $items[$bits[0]] = max(1, min(10, (int)$bits[1]));
+        }
+    }
+    return $items;
+}
+
 function handle_checkout_session(array $payload): void
 {
     global $config;
     $user = require_signed_in_member();
-    $plan = $payload['plan'] ?? null;
     $interval = $payload['interval'] ?? null;
     $catalog = plan_catalog();
-    if (!is_string($plan) || !is_string($interval) || !isset($catalog[$plan][$interval])) {
-        respond(400, ['error' => 'Choose a valid plan and billing interval.']);
+    if (!is_string($interval) || !in_array($interval, ['monthly', 'annual'], true)) {
+        respond(400, ['error' => 'Choose a valid billing interval. All cart plans use the same period.']);
     }
+    $cart = parse_cart($payload, $catalog);
+    $plan = cart_primary_plan($cart, $catalog);
     $settings = stripe_test_settings();
     if (!preg_match('/^pk_test_[A-Za-z0-9_]+$/D', $settings['publishable_key'])) {
-        respond(503, ['error' => 'Stripe test publishable key is not configured (STRIPE_PUBLISHABLE_KEY).']);
+        respond(503, ['error' => 'Card checkout is not configured yet.']);
     }
     // Public site origin for Stripe's return trips. The backend may live on
     // a different (app/free) domain, but customers always land back on
@@ -473,6 +555,7 @@ function handle_checkout_session(array $payload): void
     if (!is_string($origin) || !preg_match('~^https://[^/]+$~D', $origin)) {
         respond(503, ['error' => 'The website HTTPS origin is not configured.']);
     }
+    $quantity = array_sum($cart);
     $device = $payload['device'] ?? null;
     if (!in_array($device, ['android', 'iphone', 'macos', 'windows'], true)) {
         respond(400, ['error' => 'Choose which device you will use Zalo VPN on first.']);
@@ -496,7 +579,7 @@ function handle_checkout_session(array $payload): void
         ], $settings['secret_key']);
         $customerId = is_string($customer['id'] ?? null) ? $customer['id'] : '';
         if ($customerId === '') {
-            respond(502, ['error' => 'Stripe could not create the customer.']);
+            respond(502, ['error' => 'Card checkout could not start. Try again later.']);
         }
         $save = $db->prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ?');
         $save->execute([$customerId, $user['id']]);
@@ -507,6 +590,8 @@ function handle_checkout_session(array $payload): void
         'zalovpn_interval' => $interval,
         'zalovpn_environment' => 'test',
         'zalovpn_device' => $device,
+        'zalovpn_quantity' => (string)$quantity,
+        'zalovpn_cart' => cart_encode($cart),
     ];
     // Hosted Stripe Checkout (Jude's choice): card payment happens on
     // Stripe's own checkout page, then Stripe sends the customer back to
@@ -515,13 +600,18 @@ function handle_checkout_session(array $payload): void
     $parameters = [
         'ui_mode' => 'hosted',
         'mode' => 'subscription',
-        'line_items[0][price]' => $catalog[$plan][$interval]['price_id'],
-        'line_items[0][quantity]' => '1',
+        // line_items added per cart plan below
         'client_reference_id' => (string)$user['id'],
         'customer' => $customerId,
         'success_url' => $origin . '/vpn/checkout.html?checkout=success&device=' . $device . '&session_id={CHECKOUT_SESSION_ID}#checkout-download',
         'cancel_url' => $origin . '/vpn/checkout.html?checkout=cancelled&device=' . $device . '#checkout-panel',
     ];
+    $lineIndex = 0;
+    foreach ($cart as $cartPlan => $cartQty) {
+        $parameters['line_items[' . $lineIndex . '][price]'] = $catalog[$cartPlan][$interval]['price_id'];
+        $parameters['line_items[' . $lineIndex . '][quantity]'] = (string)$cartQty;
+        $lineIndex++;
+    }
     foreach ($metadata as $key => $value) {
         $parameters['metadata[' . $key . ']'] = $value;
         $parameters['subscription_data[metadata][' . $key . ']'] = $value;
@@ -529,9 +619,10 @@ function handle_checkout_session(array $payload): void
     $session = stripe_api_request('POST', 'checkout/sessions', $parameters, $settings['secret_key']);
     $checkoutUrl = $session['url'] ?? null;
     if (!is_string($checkoutUrl) || !str_starts_with($checkoutUrl, 'https://checkout.stripe.com/')) {
-        respond(502, ['error' => 'Stripe did not return a hosted checkout page.']);
+        respond(502, ['error' => 'Card checkout did not open. Try again.']);
     }
-    respond(200, ['url' => $checkoutUrl]);
+    respond(200, ['url' => $checkoutUrl, 'quantity' => $quantity,
+        'cart' => $cart, 'totalUsd' => number_format(cart_total_cents($cart, $interval, $catalog) / 100, 2)]);
 }
 
 function valid_stripe_signature(string $payload, string $signatureHeader, string $secret): bool
@@ -580,6 +671,8 @@ function ensure_billing_schema(PDO $db): void
         'current_period_end' => "DATETIME NULL",
         'cancel_at_period_end' => "TINYINT(1) NOT NULL DEFAULT 0",
         'canceled_at' => "DATETIME NULL",
+        'plan_quantity' => "INT NOT NULL DEFAULT 1",
+        'plan_cart' => "VARCHAR(255) NULL",
     ];
     $existing = [];
     foreach ($db->query("SHOW COLUMNS FROM users")->fetchAll() as $row) {
@@ -877,6 +970,12 @@ function send_purchase_thank_you_email(PDO $db, ?int $userId, array $invoice, $m
     }
 
     $plan = is_array($metadata) ? ($metadata['zalovpn_plan'] ?? null) : null;
+    $qtyRaw = is_array($metadata) ? ($metadata['zalovpn_quantity'] ?? null) : null;
+    $quantity = is_numeric($qtyRaw) ? max(1, min(30, (int)$qtyRaw)) : null;
+    $cartRaw = is_array($metadata) ? ($metadata['zalovpn_cart'] ?? null) : null;
+    $cart = cart_decode(is_string($cartRaw) ? $cartRaw : null, plan_catalog());
+    $cartEncoded = $cart !== [] ? cart_encode($cart) : null;
+    if ($cart !== []) { $quantity = array_sum($cart); }
     $interval = is_array($metadata) ? ($metadata['zalovpn_interval'] ?? null) : null;
     $amountPaidCents = is_int($invoice['amount_paid'] ?? null) ? $invoice['amount_paid'] : 0;
     $currency = strtoupper(is_string($invoice['currency'] ?? null) ? $invoice['currency'] : 'usd');
@@ -1050,6 +1149,7 @@ function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, 
     $active = in_array($status, ['active', 'trialing'], true);
     $stmt = $db->prepare(
         'UPDATE users SET membership = ?, plan = COALESCE(?, plan), plan_interval = COALESCE(?, plan_interval),
+         plan_quantity = COALESCE(?, plan_quantity), plan_cart = COALESCE(?, plan_cart),
          subscription_status = ?, stripe_subscription_id = COALESCE(?, stripe_subscription_id),
          current_period_end = COALESCE(?, current_period_end),
          cancel_at_period_end = COALESCE(?, cancel_at_period_end),
@@ -1060,6 +1160,8 @@ function activate_membership(PDO $db, ?int $userId, $metadata, $subscriptionId, 
         $active ? 'premium' : 'free',
         is_string($plan) ? $plan : null,
         is_string($interval) ? $interval : null,
+        $quantity,
+        $cartEncoded,
         $status,
         is_string($subscriptionId) ? $subscriptionId : null,
         is_int($periodEnd) ? gmdate('Y-m-d H:i:s', $periodEnd) : null,
@@ -1138,7 +1240,7 @@ function handle_subscription_cancellation(bool $cancel): void
         $settings['secret_key']
     );
     if (($subscription['id'] ?? null) !== $subscriptionId) {
-        respond(502, ['error' => 'Stripe sandbox returned an unexpected subscription. Try again later.']);
+        respond(502, ['error' => 'Card payment returned an unexpected result. Try again later.']);
     }
     $cancelAtPeriodEnd = !empty($subscription['cancel_at_period_end']);
     $periodEnd = $subscription['current_period_end'] ?? null;
@@ -1182,18 +1284,18 @@ function handle_stripe_webhook(): void
     $signature = $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '';
     if (!is_string($signature)
         || !valid_stripe_signature($rawBody, $signature, $settings['webhook_secret'])) {
-        respond(400, ['error' => 'Stripe webhook signature is invalid or expired.']);
+        respond(400, ['error' => 'Payment webhook signature is invalid or expired.']);
     }
     try {
         $event = json_decode($rawBody, true, 32, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
-        respond(400, ['error' => 'Stripe webhook body is not valid JSON.']);
+        respond(400, ['error' => 'Payment webhook body is not valid JSON.']);
     }
     $eventId = is_array($event) ? ($event['id'] ?? null) : null;
     $eventType = is_array($event) ? ($event['type'] ?? null) : null;
     if (!is_string($eventId) || !preg_match('/^evt_[A-Za-z0-9]+$/D', $eventId)
         || !is_string($eventType) || strlen($eventType) > 100) {
-        respond(400, ['error' => 'Stripe webhook event is malformed.']);
+        respond(400, ['error' => 'Payment webhook event is malformed.']);
     }
     $db = database();
     ensure_billing_schema($db);
@@ -2062,35 +2164,38 @@ function handle_admin_stats(): void
     $signedInOnline = $one("SELECT COUNT(DISTINCT user_id) FROM presence_sessions WHERE user_id IS NOT NULL AND last_seen_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)");
     $totalUsers = $one("SELECT COUNT(*) FROM users WHERE disabled = 0");
     $paidOwners = $db->query(
-        "SELECT plan, plan_interval, COUNT(*) AS n FROM users
-         WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing')
-         GROUP BY plan, plan_interval"
+        "SELECT plan, plan_interval, plan_quantity, plan_cart FROM users
+         WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing')"
     )->fetchAll();
     $catalog = plan_catalog();
     $byPlan = ['singular' => 0, 'family' => 0, 'business' => 0];
     $mrrCents = 0.0;
     $paidCount = 0;
     foreach ($paidOwners as $row) {
-        $plan = (string)($row['plan'] ?? '');
         $interval = ($row['plan_interval'] ?? '') === 'annual' ? 'annual' : 'monthly';
-        $n = (int)$row['n'];
-        if (isset($byPlan[$plan])) { $byPlan[$plan] += $n; }
-        $paidCount += $n;
-        $amount = (int)($catalog[$plan][$interval]['amount'] ?? 0);
-        $mrrCents += $n * ($interval === 'annual' ? $amount / 12 : $amount);
+        $cart = cart_decode(is_string($row['plan_cart'] ?? null) ? $row['plan_cart'] : null, $catalog);
+        if ($cart === [] && isset($catalog[(string)($row['plan'] ?? '')])) {
+            $cart = [(string)$row['plan'] => max(1, (int)($row['plan_quantity'] ?? 1))];
+        }
+        foreach ($cart as $plan => $n) {
+            if (isset($byPlan[$plan])) { $byPlan[$plan] += $n; }
+            $paidCount += $n;
+            $amount = (int)($catalog[$plan][$interval]['amount'] ?? 0);
+            $mrrCents += $n * ($interval === 'annual' ? $amount / 12 : $amount);
+        }
     }
     $seatMembers = $one("SELECT COUNT(*) FROM users WHERE disabled = 0 AND subscription_status = 'seat' AND membership = 'premium'");
     $premiumTotal = $paidCount + $seatMembers;
     $points = $one("SELECT COALESCE(SUM(remaining_points),0) FROM points_lots WHERE remaining_points > 0 AND expires_at > UTC_TIMESTAMP()");
     $seatsUsed = $one("SELECT COUNT(*) FROM plan_seats WHERE status IN ('invited','active')");
     $seatCapacity = 0;
-    foreach ($db->query("SELECT plan FROM users WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing') AND plan IN ('family','business')")->fetchAll() as $row) {
-        $seatCapacity += max(0, seat_capacity((string)$row['plan']) - 1);
+    foreach ($paidOwners as $row) {
+        $seatCapacity += max(0, seat_capacity_for_owner($row) - 1);
     }
     // People list: every account with name/email/plan + live presence.
     $peopleRows = $db->query(
         "SELECT users.id, users.name, users.email, users.membership, users.role, users.plan,
-                users.plan_interval, users.subscription_status, users.created_at, users.last_login_at,
+                users.plan_interval, users.plan_quantity, users.plan_cart, users.subscription_status, users.created_at, users.last_login_at,
                 (SELECT MAX(last_seen_at) FROM presence_sessions WHERE user_id = users.id) AS presence_at,
                 (SELECT page FROM presence_sessions WHERE user_id = users.id ORDER BY last_seen_at DESC LIMIT 1) AS presence_page,
                 (SELECT o.email FROM plan_seats s JOIN users o ON o.id = s.owner_user_id
@@ -2195,7 +2300,7 @@ function handle_admin_users(): void
         $users[] = array_merge(public_user($row), [
             'activeSessions' => (int)$row['active_sessions'],
             'seatsUsed' => 1 + (int)($row['seats_taken'] ?? 0),
-            'seatsTotal' => seat_capacity(is_string($row['plan'] ?? null) ? $row['plan'] : null),
+            'seatsTotal' => seat_capacity_for_owner($row),
             'seatOwnerEmail' => $row['seat_owner_email'] ?? null,
             'disabled' => (bool)$row['disabled'],
         ]);
@@ -2961,10 +3066,24 @@ function handle_vpn_agent_report(array $payload): void
 // owner's plan/period; points stay with the owner. Members cannot invite
 // others or cancel the owner's plan.
 
-function seat_capacity(?string $plan): int
+function seat_capacity(?string $plan, int $quantity = 1): int
 {
     $catalog = plan_catalog();
-    return isset($catalog[$plan]) ? (int)$catalog[$plan]['seats'] : 1;
+    $base = isset($catalog[$plan]) ? (int)$catalog[$plan]['seats'] : 1;
+    return $base * max(1, min(10, $quantity));
+}
+
+// Total people for an owner row: base seats x copies bought
+// (2 Singular = 2, 2 Family = 12, 2 Business = 40), owner included.
+function seat_capacity_for_owner(array $owner): int
+{
+    $catalog = plan_catalog();
+    $cart = cart_decode(is_string($owner['plan_cart'] ?? null) ? $owner['plan_cart'] : null, $catalog);
+    if ($cart !== []) { return cart_seats($cart, $catalog); }
+    return seat_capacity(
+        is_string($owner['plan'] ?? null) ? $owner['plan'] : null,
+        max(1, min(10, (int)($owner['plan_quantity'] ?? 1)))
+    );
 }
 
 function seat_owner_is_active(array $owner): bool
@@ -3039,7 +3158,7 @@ function sync_owner_seats(PDO $db, int $ownerId, string $actor = 'system'): void
     $owner = $stmt->fetch();
     if (!$owner) { return; }
     seat_expire_invites($db, $ownerId);
-    $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
+    $capacity = seat_capacity_for_owner($owner);
     $active = seat_owner_is_active($owner) && $capacity > 1;
 
     $seatsStmt = $db->prepare(
@@ -3145,7 +3264,7 @@ function seat_state_payload(PDO $db, array $user): array
     $stmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$user['id']]);
     $owner = $stmt->fetch() ?: [];
-    $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
+    $capacity = seat_capacity_for_owner($owner);
     $canInvite = seat_owner_is_active($owner) && $capacity > 1 && !$mySeat;
     $seatsStmt = $db->prepare(
         "SELECT s.*, m.name AS member_name, m.username AS member_username FROM plan_seats s
@@ -3161,9 +3280,9 @@ function seat_state_payload(PDO $db, array $user): array
         $message = 'You are on ' . ($mySeat['owner_name'] ?: $mySeat['owner_email']) . "'s "
             . plan_display_name($mySeat['owner_plan']) . ' plan. Points and billing stay with the plan owner.';
     } elseif (!seat_owner_is_active($owner)) {
-        $message = 'Family Pack (6 people) and Business Pack (20 people) owners can add people here.';
+        $message = 'Plan owners can add people here up to their seat limit.';
     } elseif ($capacity <= 1) {
-        $message = 'Singular is for 1 person. Upgrade to Family Pack or Business Pack to add people.';
+        $message = 'Your plan covers 1 person. Buy more copies or upgrade to Family/Business to add people.';
     }
     $pendingStmt = $db->prepare(
         "SELECT s.id, s.expires_at, o.name AS owner_name, o.username AS owner_username, o.plan AS owner_plan
@@ -3327,12 +3446,12 @@ function handle_seat_invite(array $payload): void
         $owner = $lock->fetch();
         if (!$owner || !seat_owner_is_active($owner)) {
             $db->rollBack();
-            respond(403, ['error' => 'Only an active Family Pack or Business Pack owner can add people.']);
+            respond(403, ['error' => 'Only an active plan owner can add people.']);
         }
-        $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
+        $capacity = seat_capacity_for_owner($owner);
         if ($capacity <= 1) {
             $db->rollBack();
-            respond(403, ['error' => 'Singular is for 1 person. Upgrade to Family Pack or Business Pack to add people.']);
+            respond(403, ['error' => 'Your plan covers 1 person. Buy more copies or upgrade to Family/Business to add people.']);
         }
         $mine = $db->prepare("SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
         $mine->execute([$user['id']]);
@@ -3416,7 +3535,7 @@ function handle_seat_action(array $payload, string $path): void
         $ownerStmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
         $ownerStmt->execute([$user['id']]);
         $owner = $ownerStmt->fetch();
-        if (!$owner || !seat_owner_is_active($owner) || seat_capacity($owner['plan'] ?? null) <= 1) {
+        if (!$owner || !seat_owner_is_active($owner) || seat_capacity_for_owner($owner) <= 1) {
             respond(403, ['error' => 'Your plan is not active, so invites cannot be resent.']);
         }
         $token = bin2hex(random_bytes(32));
@@ -3531,7 +3650,7 @@ function handle_seat_accept(array $payload): void
         $ownerStmt = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
         $ownerStmt->execute([$seat['owner_user_id']]);
         $owner = $ownerStmt->fetch();
-        if (!$owner || !seat_owner_is_active($owner) || seat_capacity($owner['plan'] ?? null) <= 1) {
+        if (!$owner || !seat_owner_is_active($owner) || seat_capacity_for_owner($owner) <= 1) {
             $db->rollBack();
             respond(409, ['error' => 'The plan owner\'s plan is not active right now, so this seat cannot be accepted yet.']);
         }
@@ -3589,7 +3708,7 @@ function handle_seat_accept_username(array $payload): void
         $ownerStmt = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
         $ownerStmt->execute([$seat['owner_user_id']]);
         $owner = $ownerStmt->fetch();
-        if (!$owner || !seat_owner_is_active($owner) || seat_capacity($owner['plan'] ?? null) <= 1) {
+        if (!$owner || !seat_owner_is_active($owner) || seat_capacity_for_owner($owner) <= 1) {
             $db->rollBack();
             respond(409, ['error' => 'The plan owner\'s plan is not active right now, so this seat cannot be accepted yet.']);
         }
@@ -3737,6 +3856,14 @@ function ensure_shamcash_schema(PDO $db): void
         KEY shamcash_orders_user (user_id, status),
         KEY shamcash_orders_status (status, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $scCols = [];
+    foreach ($db->query("SHOW COLUMNS FROM shamcash_orders")->fetchAll() as $row) { $scCols[$row['Field']] = true; }
+    if (!isset($scCols['quantity'])) {
+        $db->exec("ALTER TABLE shamcash_orders ADD COLUMN quantity INT NOT NULL DEFAULT 1");
+    }
+    if (!isset($scCols['cart'])) {
+        $db->exec("ALTER TABLE shamcash_orders ADD COLUMN cart VARCHAR(255) NULL");
+    }
     $db->exec("CREATE TABLE IF NOT EXISTS shamcash_audit (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         order_id BIGINT UNSIGNED NULL,
@@ -3763,6 +3890,8 @@ function public_shamcash_order(array $order, array $settings): array
         'orderCode' => $order['order_code'],
         'plan' => $order['plan'],
         'planName' => plan_display_name($order['plan']),
+        'quantity' => max(1, (int)($order['quantity'] ?? 1)),
+        'cart' => $order['cart'] ?? null,
         'interval' => $order['plan_interval'],
         'amountUsd' => number_format(((int)$order['amount_usd_cents']) / 100, 2),
         'pointsApplied' => (int)$order['points_applied'],
@@ -3778,7 +3907,7 @@ function public_shamcash_order(array $order, array $settings): array
     ];
 }
 
-// POST /api/shamcash/order {plan, interval} — creates a pending order with
+// POST /api/shamcash/order {plan, interval, quantity} — creates a pending order with
 // the exact SYP amount to send. Points discount applies on renewals (same
 // rule as Stripe: 100 points = $1 off), deducted only when payment confirms.
 function handle_shamcash_order(array $payload): void
@@ -3791,12 +3920,13 @@ function handle_shamcash_order(array $payload): void
     if (!$settings['configured']) {
         respond(503, ['error' => 'Sham Cash checkout is launching soon. Card checkout is available above.']);
     }
-    $plan = $payload['plan'] ?? null;
     $interval = $payload['interval'] ?? null;
     $catalog = plan_catalog();
-    if (!is_string($plan) || !is_string($interval) || !isset($catalog[$plan][$interval])) {
-        respond(400, ['error' => 'Choose a valid plan and billing interval.']);
+    if (!is_string($interval) || !in_array($interval, ['monthly', 'annual'], true)) {
+        respond(400, ['error' => 'Choose a valid billing interval. All cart plans use the same period.']);
     }
+    $cart = parse_cart($payload, $catalog);
+    $plan = cart_primary_plan($cart, $catalog);
     $db = database();
     ensure_billing_schema($db);
     ensure_shamcash_schema($db);
@@ -3806,7 +3936,8 @@ function handle_shamcash_order(array $payload): void
         respond(409, ['error' => 'You already have Premium through a Family/Business seat. Leave your seat first if you want your own plan.']);
     }
 
-    $amountCents = (int)$catalog[$plan][$interval]['amount'];
+    $quantity = array_sum($cart);
+    $amountCents = cart_total_cents($cart, $interval, $catalog);
     $stmt = $db->prepare('SELECT membership, current_period_end FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$user['id']]);
     $account = $stmt->fetch() ?: [];
@@ -3824,19 +3955,19 @@ function handle_shamcash_order(array $payload): void
 
     $insert = $db->prepare(
         'INSERT INTO shamcash_orders
-         (order_code, user_id, plan, plan_interval, amount_usd_cents, points_applied,
+         (order_code, user_id, plan, plan_interval, quantity, cart, amount_usd_cents, points_applied,
           amount_due_usd_cents, syp_per_usd, amount_syp, merchant_account, is_renewal,
           created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))'
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))'
     );
     $insert->execute([
-        $code, $user['id'], $plan, $interval, $amountCents, $pointsApplied,
+        $code, $user['id'], $plan, $interval, $quantity, cart_encode($cart), $amountCents, $pointsApplied,
         $dueCents, $settings['syp_per_usd'], $amountSyp,
         $settings['merchant_account'], $isRenewal ? 1 : 0, $settings['expiry_minutes'],
     ]);
     $orderId = (int)$db->lastInsertId();
     shamcash_audit($db, $orderId, 'user:' . $user['id'], 'order_created',
-        $plan . '/' . $interval . ' due $' . number_format($dueCents / 100, 2) . ' = ' . $amountSyp . ' SYP');
+        cart_encode($cart) . '/' . $interval . ' due $' . number_format($dueCents / 100, 2) . ' = ' . $amountSyp . ' SYP');
     $fetch = $db->prepare('SELECT * FROM shamcash_orders WHERE id = ?');
     $fetch->execute([$orderId]);
     respond(201, [
@@ -3963,11 +4094,14 @@ function shamcash_activate_order(PDO $db, array $order, string $actor): bool
     $periodEnd = strtotime($order['plan_interval'] === 'annual' ? '+1 year' : '+1 month', $base);
     $upd = $db->prepare(
         "UPDATE users SET membership = 'premium', plan = ?, plan_interval = ?,
-         subscription_status = 'active', current_period_end = ?,
+         plan_quantity = ?, plan_cart = ?, subscription_status = 'active', current_period_end = ?,
          cancel_at_period_end = 0, canceled_at = NULL
          WHERE id = ?"
     );
-    $upd->execute([$order['plan'], $order['plan_interval'], gmdate('Y-m-d H:i:s', $periodEnd), $userId]);
+    $upd->execute([$order['plan'], $order['plan_interval'],
+        max(1, (int)($order['quantity'] ?? 1)),
+        is_string($order['cart'] ?? null) ? $order['cart'] : null,
+        gmdate('Y-m-d H:i:s', $periodEnd), $userId]);
 
     sync_owner_seats($db, $userId, 'shamcash');
     deduct_points_fifo($db, $userId, (int)$order['points_applied'], 'shamcash:order:' . $order['id'] . ':points');
