@@ -370,7 +370,7 @@ function stripe_test_settings(): array
     $publishableKey = $settings['publishable_key'] ?? '';
     if (!is_string($secretKey) || !preg_match('/^sk_test_[A-Za-z0-9_]+$/D', $secretKey)
         || !is_string($webhookSecret) || !preg_match('/^whsec_[A-Za-z0-9_]+$/D', $webhookSecret)) {
-        respond(503, ['error' => 'Sandbox checkout is not configured. Live Stripe keys are not accepted.']);
+        respond(503, ['error' => 'Card checkout is not configured yet.']);
     }
     return ['secret_key' => $secretKey, 'webhook_secret' => $webhookSecret, 'publishable_key' => is_string($publishableKey) ? $publishableKey : ''];
 }
@@ -410,7 +410,7 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
     if ($rawResponse === false) {
         error_log('Zalo VPN Stripe sandbox request failed: ' . curl_error($handle));
         curl_close($handle);
-        respond(502, ['error' => 'Stripe sandbox could not be reached. Try again later.']);
+        respond(502, ['error' => 'Card checkout could not be reached. Try again later.']);
     }
     curl_close($handle);
 
@@ -418,11 +418,11 @@ function stripe_api_request(string $method, string $endpoint, array $parameters,
         $response = json_decode($rawResponse, true, 32, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
         error_log('Zalo VPN Stripe sandbox returned invalid JSON.');
-        respond(502, ['error' => 'Stripe sandbox returned an invalid response.']);
+        respond(502, ['error' => 'Card checkout returned an invalid response.']);
     }
     if ($status < 200 || $status >= 300 || !is_array($response)) {
         error_log('Zalo VPN Stripe sandbox request returned HTTP ' . $status . '.');
-        respond(502, ['error' => 'Stripe sandbox could not complete the request. Check its test-mode setup.']);
+        respond(502, ['error' => 'Card checkout could not complete the request. Try again later.']);
     }
     return $response;
 }
@@ -546,7 +546,7 @@ function handle_checkout_session(array $payload): void
     $plan = cart_primary_plan($cart, $catalog);
     $settings = stripe_test_settings();
     if (!preg_match('/^pk_test_[A-Za-z0-9_]+$/D', $settings['publishable_key'])) {
-        respond(503, ['error' => 'Stripe test publishable key is not configured (STRIPE_PUBLISHABLE_KEY).']);
+        respond(503, ['error' => 'Card checkout is not configured yet.']);
     }
     // Public site origin for Stripe's return trips. The backend may live on
     // a different (app/free) domain, but customers always land back on
@@ -579,7 +579,7 @@ function handle_checkout_session(array $payload): void
         ], $settings['secret_key']);
         $customerId = is_string($customer['id'] ?? null) ? $customer['id'] : '';
         if ($customerId === '') {
-            respond(502, ['error' => 'Stripe could not create the customer.']);
+            respond(502, ['error' => 'Card checkout could not start. Try again later.']);
         }
         $save = $db->prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ?');
         $save->execute([$customerId, $user['id']]);
@@ -619,7 +619,7 @@ function handle_checkout_session(array $payload): void
     $session = stripe_api_request('POST', 'checkout/sessions', $parameters, $settings['secret_key']);
     $checkoutUrl = $session['url'] ?? null;
     if (!is_string($checkoutUrl) || !str_starts_with($checkoutUrl, 'https://checkout.stripe.com/')) {
-        respond(502, ['error' => 'Stripe did not return a hosted checkout page.']);
+        respond(502, ['error' => 'Card checkout did not open. Try again.']);
     }
     respond(200, ['url' => $checkoutUrl, 'quantity' => $quantity,
         'cart' => $cart, 'totalUsd' => number_format(cart_total_cents($cart, $interval, $catalog) / 100, 2)]);
@@ -1240,7 +1240,7 @@ function handle_subscription_cancellation(bool $cancel): void
         $settings['secret_key']
     );
     if (($subscription['id'] ?? null) !== $subscriptionId) {
-        respond(502, ['error' => 'Stripe sandbox returned an unexpected subscription. Try again later.']);
+        respond(502, ['error' => 'Card payment returned an unexpected result. Try again later.']);
     }
     $cancelAtPeriodEnd = !empty($subscription['cancel_at_period_end']);
     $periodEnd = $subscription['current_period_end'] ?? null;
@@ -1284,18 +1284,18 @@ function handle_stripe_webhook(): void
     $signature = $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '';
     if (!is_string($signature)
         || !valid_stripe_signature($rawBody, $signature, $settings['webhook_secret'])) {
-        respond(400, ['error' => 'Stripe webhook signature is invalid or expired.']);
+        respond(400, ['error' => 'Payment webhook signature is invalid or expired.']);
     }
     try {
         $event = json_decode($rawBody, true, 32, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
-        respond(400, ['error' => 'Stripe webhook body is not valid JSON.']);
+        respond(400, ['error' => 'Payment webhook body is not valid JSON.']);
     }
     $eventId = is_array($event) ? ($event['id'] ?? null) : null;
     $eventType = is_array($event) ? ($event['type'] ?? null) : null;
     if (!is_string($eventId) || !preg_match('/^evt_[A-Za-z0-9]+$/D', $eventId)
         || !is_string($eventType) || strlen($eventType) > 100) {
-        respond(400, ['error' => 'Stripe webhook event is malformed.']);
+        respond(400, ['error' => 'Payment webhook event is malformed.']);
     }
     $db = database();
     ensure_billing_schema($db);

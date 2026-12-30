@@ -10,9 +10,9 @@
       const cartTotalCents = () => cartItems().reduce((sum, i) => sum + planPrices[i.plan][cartInterval] * i.quantity, 0);
       const cartPeople = () => cartItems().reduce((sum, i) => sum + planSeats[i.plan] * i.quantity, 0);
       async function startCheckout(interval, status) {
-        // Hosted Stripe Checkout: pay on Stripe's page, return to this page
+        // Hosted card checkout: pay securely, return to this page
         // (?checkout=success) for the automatic device download.
-        status.textContent = "Opening Stripe checkout…";
+        status.textContent = "Opening secure card checkout…";
         const apiUrl = window.zaloApiUrl("/api/checkout/session");
         const response = await fetch(apiUrl, {
           method: "POST", credentials: "include",
@@ -22,11 +22,11 @@
         const result = await response.json().catch(() => ({}));
         if (response.status === 401) { location.href = "account.html"; return; }
         if (!response.ok) throw new Error(result.error || `Checkout failed (${response.status}).`);
-        if (!result.url || !result.url.startsWith("https://checkout.stripe.com/")) throw new Error("Stripe did not return a checkout page. Try again.");
-        status.textContent = "Taking you to Stripe to pay (test mode — use test card 4242 4242 4242 4242). After payment you come back here for your download.";
+        if (!result.url || !result.url.startsWith("https://checkout.stripe.com/")) throw new Error("Card checkout did not open. Try again.");
+        status.textContent = "Taking you to secure card payment (test mode — use test card 4242 4242 4242 4242). After payment you come back here for your download.";
         location.href = result.url;
       }
-      // One checkout for every plan: Card (Stripe hosted page) or Sham Cash tabs.
+      // One checkout for every plan: Card (hosted page) or Sham Cash tabs.
       const checkoutPanel = document.querySelector("#checkout-panel");
       const toast = document.querySelector("#toast");
       let toastTimer;
@@ -101,7 +101,7 @@
         document.querySelector("#panel-shamcash").hidden = method !== "shamcash";
         if (!selectedCheckout || checkoutStarted[method]) return;
         if (!selectedDevice) { checkoutStatus.textContent = "First pick your device above — Android, iPhone & iPad, macOS, or Windows — then payment opens."; return; }
-        if (method === "card") { checkoutStatus.textContent = "Tap Pay with card on Stripe — you pay on Stripe's page, then come back here for your download."; return; }
+        if (method === "card") { checkoutStatus.textContent = "Tap Pay with card — complete secure card payment, then come back here for your download."; return; }
         checkoutStarted[method] = true;
         try {
           await startShamCash(cartInterval, checkoutStatus);
@@ -181,7 +181,7 @@
           "Automatic best server — nearest and least busy",
           "Points: earn 10 points per $1 paid · 100 points = $1 off",
           "Cancel anytime",
-          "Pay by card (Stripe) or Sham Cash",
+          "Pay by card or Sham Cash",
           selectedDevice ? `Download after pay for your ${deviceDownloads[selectedDevice].label}` : "Download after pay for your chosen device");
         list.innerHTML=lines.map((item)=>`<li>${item}</li>`).join("");
       }
@@ -201,7 +201,7 @@
         const total=document.querySelector("#cart-total");
         if (total) total.textContent=`${money(cartTotalCents())} ${cartInterval==="annual"?"/ year":"/ month"}`;
         const pay=document.querySelector("#card-pay");
-        if (pay) pay.textContent=`Pay ${money(cartTotalCents())} with card on Stripe`;
+        if (pay) pay.textContent=`Pay ${money(cartTotalCents())} with card`;
         const submit=document.querySelector("#shamcash-submit");
         if (submit) submit.textContent=`Submit payment — ${money(cartTotalCents())}`;
         document.querySelectorAll("[data-cart-remove]").forEach((b)=>b.addEventListener("click",()=>setQty(b.dataset.cartRemove,0)));
