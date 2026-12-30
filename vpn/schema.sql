@@ -3,6 +3,8 @@
 -- Existing tables (users, account_sessions, membership_audit, login_attempts,
 -- app_meta) are created by admin.php initialize_tables().
 
+ALTER TABLE users ADD COLUMN username VARCHAR(64) NULL;
+ALTER TABLE users ADD UNIQUE KEY users_username_unique (username);
 ALTER TABLE users ADD COLUMN stripe_customer_id VARCHAR(64) NULL;
 ALTER TABLE users ADD COLUMN google_sub VARCHAR(64) NULL;
 ALTER TABLE users ADD COLUMN facebook_id VARCHAR(64) NULL;

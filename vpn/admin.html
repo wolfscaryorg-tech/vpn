@@ -127,14 +127,16 @@
       <section class="auth-card" id="setup-card" hidden>
         <span class="eyebrow">First-time setup</span>
         <h1>Create your admin account</h1>
-        <p class="page-copy">Choose your special admin password now — 16 characters or more.
+        <p class="page-copy">Your admin username is <strong>zaloadmin1</strong>. Choose your special admin password now — 16 characters or more.
         You will use it on this page to confirm Sham Cash payments. It is stored only as a
         secure hash in your database, never in the website code.</p>
         <form id="setup-form">
           <label class="field"><span>Your name</span>
             <input id="setup-name" autocomplete="name" required maxlength="80"></label>
+          <label class="field"><span>Admin username</span>
+            <input id="setup-username" value="zaloadmin1" autocomplete="username" readonly required></label>
           <label class="field"><span>Admin email</span>
-            <input id="setup-email" type="email" autocomplete="username" required></label>
+            <input id="setup-email" type="email" autocomplete="email" required></label>
           <label class="field"><span>Special admin password (16+ characters)</span>
             <span class="password-row">
               <input id="setup-password" type="password" autocomplete="new-password" required minlength="16" maxlength="72">
@@ -153,10 +155,10 @@
       <section class="auth-card" id="signin-card" hidden>
         <span class="eyebrow">Private admin area</span>
         <h1>Admin sign-in</h1>
-        <p class="page-copy">Enter your admin email and your special admin password.</p>
+        <p class="page-copy">Enter your admin username and your special admin password.</p>
         <form id="signin-form">
-          <label class="field"><span>Admin email</span>
-            <input id="signin-email" type="email" autocomplete="username" required></label>
+          <label class="field"><span>Admin username</span>
+            <input id="signin-username" autocomplete="username" required maxlength="64"></label>
           <label class="field"><span>Special admin password</span>
             <span class="password-row">
               <input id="signin-password" type="password" autocomplete="current-password" required maxlength="72">
@@ -222,7 +224,7 @@
           </div>
         </section>
       </section>
-      <p class="footnote">Admin is protected by your special admin password, sign-in throttling,
+      <p class="footnote">Admin is protected by your admin username, special admin password, sign-in throttling,
       and the admin role check. Manual Premium grants do not create a paid subscription.</p>
     </main>
 
@@ -594,7 +596,7 @@
           await request("/api/admin/login", {
             method: "POST",
             body: JSON.stringify({
-              email: $("#signin-email").value.trim(),
+              username: $("#signin-username").value.trim(),
               password: $("#signin-password").value,
               remember: $("#signin-remember").checked
             })
@@ -621,6 +623,7 @@
             method: "POST",
             body: JSON.stringify({
               name: $("#setup-name").value.trim(),
+              username: $("#setup-username").value.trim(),
               email: $("#setup-email").value.trim(),
               password: $("#setup-password").value,
               setupKey: $("#setup-key").value
