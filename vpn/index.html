@@ -360,8 +360,8 @@
             <button class="pay-tab" id="tab-shamcash" type="button" role="tab" aria-selected="false" aria-controls="panel-shamcash" data-pay-tab="shamcash" tabindex="-1">Sham Cash شام كاش<small>Syria · manual confirm</small></button>
           </div>
           <div id="panel-card" role="tabpanel" aria-labelledby="tab-card">
-            <p class="section-copy" id="checkout-note">Secure checkout by Stripe (test mode). Your card details go to Stripe, never to Zalo VPN.</p>
-            <div id="checkout-mount"></div>
+            <p class="section-copy" id="checkout-note">Card payment is on Stripe's secure checkout page (test mode). Tap Pay with card, pay on Stripe, and you come straight back here for your automatic download. Your card details go to Stripe, never to Zalo VPN.</p>
+            <button class="primary-button plan-button" id="card-pay" type="button">Pay with card on Stripe</button>
           </div>
           <div id="panel-shamcash" role="tabpanel" aria-labelledby="tab-shamcash" hidden>
             <p class="section-copy"><strong>Sham Cash (شام كاش) — for Syria, no credit card needed.</strong>
@@ -814,31 +814,22 @@
         );
       });
       const planNames = { singular: "Singular", family: "Family Pack", business: "Business Pack" };
-      let stripeClient = null;
-      let embeddedCheckout = null;
       async function startCheckout(plan, interval, status) {
-        status.textContent = "Opening secure checkout…";
+        // Hosted Stripe Checkout: pay on Stripe's page, return to this page
+        // (?checkout=success) for the automatic device download.
+        status.textContent = "Opening Stripe checkout…";
         const apiUrl = window.zaloApiUrl("/api/checkout/session");
         const response = await fetch(apiUrl, {
           method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan, interval })
+          body: JSON.stringify({ plan, interval, device: selectedDevice })
         });
         const result = await response.json().catch(() => ({}));
         if (response.status === 401) { location.href = "account.html"; return; }
         if (!response.ok) throw new Error(result.error || `Checkout failed (${response.status}).`);
-        if (!window.Stripe) {
-          await new Promise((resolve, reject) => {
-            const s = document.createElement("script");
-            s.src = "https://js.stripe.com/v3/"; s.onload = resolve; s.onerror = reject;
-            document.head.append(s);
-          });
-        }
-        stripeClient = window.Stripe(result.publishableKey);
-        if (embeddedCheckout) { embeddedCheckout.destroy(); embeddedCheckout = null; }
-        embeddedCheckout = await stripeClient.initEmbeddedCheckout({ clientSecret: result.clientSecret, onComplete: () => showDeviceDownload("card") });
-        embeddedCheckout.mount("#checkout-mount");
-        status.textContent = `${planNames[plan]} card checkout is open (Stripe test mode — use test card 4242 4242 4242 4242).`;
+        if (!result.url || !result.url.startsWith("https://checkout.stripe.com/")) throw new Error("Stripe did not return a checkout page. Try again.");
+        status.textContent = "Taking you to Stripe to pay (test mode — use test card 4242 4242 4242 4242). After payment you come back here for your download.";
+        location.href = result.url;
       }
       // One checkout for every plan: Card (Stripe) or Sham Cash tabs, same page.
       const checkoutPanel = document.querySelector("#checkout-panel");
@@ -890,6 +881,39 @@
         });
       });
       renderDeviceChoice();
+      document.querySelector("#card-pay").addEventListener("click", async () => {
+        if (!selectedCheckout) { checkoutStatus.textContent = "Choose a plan first."; return; }
+        if (!selectedDevice) { checkoutStatus.textContent = "First pick your device above — Android, iPhone & iPad, macOS, or Windows — then pay."; return; }
+        const btn = document.querySelector("#card-pay");
+        btn.disabled = true;
+        try { await startCheckout(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus); }
+        catch (error) { btn.disabled = false; checkoutStatus.textContent = error.message; }
+      });
+      // Back from Stripe hosted checkout: success -> automatic download for
+      // the chosen device; cancelled -> back at the plans.
+      (function handleStripeReturn() {
+        const params = new URLSearchParams(location.search);
+        const state = params.get("checkout");
+        if (state !== "success" && state !== "cancelled") return;
+        const device = params.get("device");
+        if (deviceDownloads[device]) {
+          selectedDevice = device;
+          try { localStorage.setItem(DEVICE_KEY, device); } catch {}
+          renderDeviceChoice();
+        }
+        if (state === "success" && selectedDevice) {
+          checkoutPanel.hidden = false;
+          document.querySelector("#checkout-title").textContent = "Payment done — your download";
+          document.querySelector("#checkout-summary").textContent = `${deviceDownloads[selectedDevice].label} download, ready automatically.`;
+          showDeviceDownload("card");
+        } else if (state === "cancelled") {
+          const prompt = document.querySelector("#plan-prompt");
+          prompt.innerHTML = "Checkout cancelled — no payment was taken.<small>Pick a plan when you are ready, or pay with Sham Cash instead.</small>";
+          prompt.hidden = false;
+          document.querySelector("#plans").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        history.replaceState(null, "", location.pathname + location.hash);
+      })();
       async function selectPayTab(method, focusTab = false) {
         currentPayMethod = method;
         document.querySelectorAll("[data-pay-tab]").forEach((tab) => {
@@ -902,10 +926,10 @@
         document.querySelector("#panel-shamcash").hidden = method !== "shamcash";
         if (!selectedCheckout || checkoutStarted[method]) return;
         if (!selectedDevice) { checkoutStatus.textContent = "First pick your device above — Android, iPhone & iPad, macOS, or Windows — then payment opens."; return; }
+        if (method === "card") { checkoutStatus.textContent = "Tap Pay with card on Stripe — you pay on Stripe's page, then come back here for your download."; return; }
         checkoutStarted[method] = true;
         try {
-          if (method === "card") await startCheckout(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus);
-          else await startShamCash(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus);
+          await startShamCash(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus);
         } catch (error) {
           checkoutStarted[method] = false;
           checkoutStatus.textContent = error.message;
@@ -918,8 +942,6 @@
           selectedCheckout = { plan, interval };
           checkoutStarted = { card: false, shamcash: false };
           shamcashOrder = null;
-          if (embeddedCheckout) { embeddedCheckout.destroy(); embeddedCheckout = null; }
-          document.querySelector("#checkout-mount").replaceChildren();
           document.querySelector("#shamcash-order-details").textContent = "Creating your Sham Cash order…";
           document.querySelector("#shamcash-status").textContent = "";
         }
@@ -936,7 +958,6 @@
         selectPayTab("card");
       }
       function closeCheckout() {
-        if (embeddedCheckout) { embeddedCheckout.destroy(); embeddedCheckout = null; }
         checkoutStarted.card = false;
         checkoutPanel.hidden = true;
         document.querySelector("#plans").scrollIntoView({ behavior: "smooth" });

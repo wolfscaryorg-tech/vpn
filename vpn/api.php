@@ -24,6 +24,7 @@ $envMap = [
     'FACEBOOK_REDIRECT_URI' => ['facebook', 'redirect_uri'],
     'GOOGLE_REDIRECT_URI' => ['google', 'redirect_uri'],
     'APP_ORIGIN' => ['app_origin', null],
+    'SITE_ORIGIN' => ['site_origin', null],
     'MAIL_FROM' => ['mail', 'from'],
     'WG_AGENT_TOKEN' => ['wireguard', 'agent_token'],
     'SHAMCASH_MERCHANT_ACCOUNT' => ['shamcash', 'merchant_account'],
@@ -440,9 +441,16 @@ function handle_checkout_session(array $payload): void
     if (!preg_match('/^pk_test_[A-Za-z0-9_]+$/D', $settings['publishable_key'])) {
         respond(503, ['error' => 'Stripe test publishable key is not configured (STRIPE_PUBLISHABLE_KEY).']);
     }
-    $origin = $config['app_origin'] ?? '';
+    // Public site origin for Stripe's return trips. The backend may live on
+    // a different (app/free) domain, but customers always land back on
+    // zalovpn.com/vpn/ — never on the backend address.
+    $origin = $config['site_origin'] ?? 'https://zalovpn.com';
     if (!is_string($origin) || !preg_match('~^https://[^/]+$~D', $origin)) {
         respond(503, ['error' => 'The website HTTPS origin is not configured.']);
+    }
+    $device = $payload['device'] ?? null;
+    if (!in_array($device, ['android', 'iphone', 'macos', 'windows'], true)) {
+        respond(400, ['error' => 'Choose which device you will use Zalo VPN on first.']);
     }
     ensure_billing_schema(database());
     $seatCheck = database()->prepare("SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
@@ -473,28 +481,32 @@ function handle_checkout_session(array $payload): void
         'zalovpn_plan' => $plan,
         'zalovpn_interval' => $interval,
         'zalovpn_environment' => 'test',
+        'zalovpn_device' => $device,
     ];
-    // Embedded Checkout: card is entered on zalovpn.com (Stripe-hosted iframe),
-    // never redirected to checkout.stripe.com and never touches our server.
+    // Hosted Stripe Checkout (Jude's choice): card payment happens on
+    // Stripe's own checkout page, then Stripe sends the customer back to
+    // zalovpn.com/vpn/ — success shows their automatic device download,
+    // cancel returns to the plans. Card details never touch our server.
     $parameters = [
-        'ui_mode' => 'embedded',
+        'ui_mode' => 'hosted',
         'mode' => 'subscription',
         'line_items[0][price]' => $catalog[$plan][$interval]['price_id'],
         'line_items[0][quantity]' => '1',
         'client_reference_id' => (string)$user['id'],
         'customer' => $customerId,
-        'return_url' => $origin . '/account.html?checkout=returned&session_id={CHECKOUT_SESSION_ID}',
+        'success_url' => $origin . '/vpn/?checkout=success&device=' . $device . '&session_id={CHECKOUT_SESSION_ID}#checkout-download',
+        'cancel_url' => $origin . '/vpn/?checkout=cancelled&device=' . $device . '#plans',
     ];
     foreach ($metadata as $key => $value) {
         $parameters['metadata[' . $key . ']'] = $value;
         $parameters['subscription_data[metadata][' . $key . ']'] = $value;
     }
     $session = stripe_api_request('POST', 'checkout/sessions', $parameters, $settings['secret_key']);
-    $clientSecret = $session['client_secret'] ?? null;
-    if (!is_string($clientSecret) || $clientSecret === '') {
-        respond(502, ['error' => 'Stripe did not return an embedded checkout session.']);
+    $checkoutUrl = $session['url'] ?? null;
+    if (!is_string($checkoutUrl) || !str_starts_with($checkoutUrl, 'https://checkout.stripe.com/')) {
+        respond(502, ['error' => 'Stripe did not return a hosted checkout page.']);
     }
-    respond(200, ['clientSecret' => $clientSecret, 'publishableKey' => $settings['publishable_key']]);
+    respond(200, ['url' => $checkoutUrl]);
 }
 
 function valid_stripe_signature(string $payload, string $signatureHeader, string $secret): bool
