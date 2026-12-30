@@ -115,6 +115,19 @@
       .pay-tab { min-height:46px; padding:8px 10px; border:1px solid transparent; border-radius:10px; background:transparent; color:#c9cacf; font-size:13px; font-weight:800; cursor:pointer; }
       .pay-tab[aria-selected="true"] { border-color:transparent; background:var(--orange); color:#211105; }
       .pay-tab small { display:block; margin-top:2px; font-size:10px; font-weight:650; opacity:.85; }
+      .device-choice { margin:16px 0 4px; padding:0; border:0; }
+      .device-choice legend { font-size:16px; font-weight:850; margin-bottom:4px; }
+      .device-choice p { margin:0 0 12px; color:var(--muted); font-size:12px; line-height:1.6; }
+      .device-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+      .device-option { display:flex; align-items:center; justify-content:center; min-height:52px; padding:12px 8px; border:1px solid #3a3b42; border-radius:14px; background:#17181d; font-weight:800; font-size:13px; text-align:center; cursor:pointer; }
+      .device-option:has(input:checked) { border-color:var(--orange); background:#2a1c0d; color:var(--orange-light); }
+      .device-option input { position:absolute; opacity:0; pointer-events:none; }
+      .device-option:focus-within { outline:2px solid var(--orange); outline-offset:2px; }
+      @media (max-width:600px) { .device-grid { grid-template-columns:1fr 1fr; } }
+      .checkout-download { margin-top:16px; padding:20px; border:1px solid rgb(103 215 154 / 50%); border-radius:16px; background:#101a13; text-align:center; }
+      .checkout-download h4 { margin:0 0 6px; font-size:18px; }
+      .checkout-download p { margin:0 0 14px; color:var(--muted); font-size:12px; line-height:1.65; }
+      .checkout-download .primary-button { display:block; text-decoration:none; }
       .checkout-status { min-height:18px; margin:10px 0 0; color:var(--green); font-size:11px; line-height:1.55; }
       @media (max-width:600px) { .checkout-panel { padding:16px; } .pay-tab { font-size:12px; } }
       section[id] { scroll-margin-top:90px; }
@@ -328,6 +341,16 @@
             </div>
             <button class="checkout-x" id="checkout-x" type="button" aria-label="Close checkout">&times;</button>
           </div>
+          <fieldset class="device-choice" id="device-choice">
+            <legend>Which device?</legend>
+            <p>Pick the device you will use Zalo VPN on. After payment we give you that download right away.</p>
+            <div class="device-grid" role="radiogroup" aria-label="Which device?">
+              <label class="device-option"><input type="radio" name="checkout-device" value="android">Android</label>
+              <label class="device-option"><input type="radio" name="checkout-device" value="iphone">iPhone &amp; iPad</label>
+              <label class="device-option"><input type="radio" name="checkout-device" value="macos">macOS</label>
+              <label class="device-option"><input type="radio" name="checkout-device" value="windows">Windows</label>
+            </div>
+          </fieldset>
           <div class="pay-tabs" role="tablist" aria-label="Payment method">
             <button class="pay-tab" id="tab-card" type="button" role="tab" aria-selected="true" aria-controls="panel-card" data-pay-tab="card">Card<small>Stripe · test mode</small></button>
             <button class="pay-tab" id="tab-shamcash" type="button" role="tab" aria-selected="false" aria-controls="panel-shamcash" data-pay-tab="shamcash" tabindex="-1">Sham Cash شام كاش<small>Syria · manual confirm</small></button>
@@ -349,6 +372,11 @@
             <button class="secondary-button plan-button" id="shamcash-copy" type="button">Copy payment details</button>
             <button class="primary-button plan-button" id="shamcash-submit" type="button" style="margin-top:8px">Submit payment</button>
             <p class="plan-status" id="shamcash-status" aria-live="polite"></p>
+          </div>
+          <div class="checkout-download" id="checkout-download" hidden aria-live="polite">
+            <h4 id="checkout-download-title">Your download is ready</h4>
+            <p id="checkout-download-note"></p>
+            <a class="primary-button plan-button" id="checkout-download-button" href="#" download>Download Zalo VPN</a>
           </div>
           <p class="checkout-status" id="checkout-status" aria-live="polite"></p>
           <button class="secondary-button checkout-close" id="checkout-close" type="button">Close checkout</button>
@@ -804,7 +832,7 @@
         }
         stripeClient = window.Stripe(result.publishableKey);
         if (embeddedCheckout) { embeddedCheckout.destroy(); embeddedCheckout = null; }
-        embeddedCheckout = await stripeClient.initEmbeddedCheckout({ clientSecret: result.clientSecret });
+        embeddedCheckout = await stripeClient.initEmbeddedCheckout({ clientSecret: result.clientSecret, onComplete: () => showDeviceDownload("card") });
         embeddedCheckout.mount("#checkout-mount");
         status.textContent = `${planNames[plan]} card checkout is open (Stripe test mode — use test card 4242 4242 4242 4242).`;
       }
@@ -818,7 +846,48 @@
         const price = { singular: { monthly: "$4.99", annual: "$35.88" }, family: { monthly: "$9.99", annual: "$71.88" }, business: { monthly: "$24.99", annual: "$179.88" } }[plan][interval];
         return `${planNames[plan]} · ${interval === "annual" ? "Yearly" : "Monthly"} · ${price} ${interval === "annual" ? "/ year" : "/ month"}`;
       }
+      const DEVICE_KEY = "zalo-vpn-device";
+      const deviceDownloads = {
+        android: { label: "Android", href: "downloads/zalo-vpn.apk", button: "Download Zalo VPN for Android", note: "Your browser downloads the APK file. Open it, allow install from your browser once, tap Install, then sign in. Early build — servers launching soon." },
+        macos: { label: "macOS", href: "VPN-Pro-macOS-arm64.dmg", button: "Download Zalo VPN for macOS", note: "Your browser downloads the DMG file. Open it, drag Zalo VPN into Applications, then sign in. Early build for Apple Silicon — servers launching soon." },
+        windows: { label: "Windows", href: "", button: "Windows — Coming soon", note: "The Windows installer is coming soon. Your plan is saved on your account; the download will appear here and in your account." },
+        iphone: { label: "iPhone & iPad", href: "", button: "iPhone & iPad — Coming soon", note: "The App Store version is coming soon. Until then open zalovpn.com in Safari and Add to Home Screen. Your plan is saved on your account." }
+      };
+      let selectedDevice = null;
+      try { const saved = localStorage.getItem(DEVICE_KEY); if (deviceDownloads[saved]) selectedDevice = saved; } catch {}
+      let currentPayMethod = "card";
+      function renderDeviceChoice() {
+        document.querySelectorAll('input[name="checkout-device"]').forEach((input) => { input.checked = input.value === selectedDevice; });
+        document.querySelector("#shamcash-submit").disabled = !selectedDevice;
+        document.querySelector("#shamcash-submit").style.opacity = selectedDevice ? "" : ".55";
+      }
+      function showDeviceDownload(source) {
+        if (!selectedDevice) return;
+        const d = deviceDownloads[selectedDevice];
+        const box = document.querySelector("#checkout-download");
+        const btn = document.querySelector("#checkout-download-button");
+        document.querySelector("#checkout-download-title").textContent = source === "shamcash" ? "Payment submitted — get your app" : "Thank you — get your app";
+        document.querySelector("#checkout-download-note").textContent =
+          (source === "shamcash" ? "Your plan activates after we confirm your Sham Cash payment. " : "")
+          + d.note;
+        btn.textContent = d.button;
+        if (d.href) { btn.href = d.href; btn.setAttribute("download", ""); btn.removeAttribute("aria-disabled"); btn.style.opacity = ""; btn.style.pointerEvents = ""; }
+        else { btn.removeAttribute("href"); btn.setAttribute("aria-disabled", "true"); btn.style.opacity = ".55"; btn.style.pointerEvents = "none"; }
+        box.hidden = false;
+        box.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      document.querySelectorAll('input[name="checkout-device"]').forEach((input) => {
+        input.addEventListener("change", () => {
+          selectedDevice = input.value;
+          try { localStorage.setItem(DEVICE_KEY, selectedDevice); } catch {}
+          renderDeviceChoice();
+          checkoutStatus.textContent = `${deviceDownloads[selectedDevice].label} selected — after payment your download appears here.`;
+          if (selectedCheckout && !checkoutStarted[currentPayMethod]) selectPayTab(currentPayMethod);
+        });
+      });
+      renderDeviceChoice();
       async function selectPayTab(method, focusTab = false) {
+        currentPayMethod = method;
         document.querySelectorAll("[data-pay-tab]").forEach((tab) => {
           const active = tab.dataset.payTab === method;
           tab.setAttribute("aria-selected", String(active));
@@ -828,6 +897,7 @@
         document.querySelector("#panel-card").hidden = method !== "card";
         document.querySelector("#panel-shamcash").hidden = method !== "shamcash";
         if (!selectedCheckout || checkoutStarted[method]) return;
+        if (!selectedDevice) { checkoutStatus.textContent = "First pick your device above — Android, iPhone & iPad, macOS, or Windows — then payment opens."; return; }
         checkoutStarted[method] = true;
         try {
           if (method === "card") await startCheckout(selectedCheckout.plan, selectedCheckout.interval, checkoutStatus);
@@ -852,7 +922,9 @@
         lastCheckoutButton = button;
         document.querySelector("#checkout-title").textContent = `Checkout — ${planNames[plan]}`;
         document.querySelector("#checkout-summary").textContent = checkoutSummaryText(plan, interval);
-        checkoutStatus.textContent = "";
+        checkoutStatus.textContent = selectedDevice ? "" : "First pick your device — then payment opens.";
+        document.querySelector("#checkout-download").hidden = true;
+        renderDeviceChoice();
         checkoutPanel.hidden = false;
         checkoutPanel.scrollIntoView({ behavior: "smooth", block: "start" });
         selectPayTab("card");
@@ -878,6 +950,10 @@
         });
       });
       document.querySelector("#checkout-x").addEventListener("click", closeCheckout);
+      if (new URLSearchParams(location.search).get("checkout") === "success" && selectedDevice) {
+        checkoutPanel.hidden = false;
+        showDeviceDownload("card");
+      }
 
       let shamcashOrder = null;
       function shamcashApiUrl(path) {
@@ -903,6 +979,7 @@
       }
       document.querySelector("#shamcash-submit").addEventListener("click", async (event) => {
         const status = document.querySelector("#shamcash-status");
+        if (!selectedDevice) { status.textContent = "Pick your device above first."; document.querySelector("#device-choice").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
         if (!shamcashOrder) { status.textContent = "Wait for your Sham Cash order details above first."; return; }
         const txId = document.querySelector("#shamcash-transaction-id").value.trim();
         const sender = document.querySelector("#shamcash-sender-number").value.trim();
@@ -923,6 +1000,7 @@
           const result = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(result.error || `Submit failed (${response.status}).`);
           status.textContent = result.message;
+          showDeviceDownload("shamcash");
         } catch (error) { status.textContent = error.message; }
         finally { event.target.disabled = false; }
       });

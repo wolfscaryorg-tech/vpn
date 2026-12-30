@@ -107,6 +107,8 @@
       .downloads > p { margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.65; }
       .download-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
       .download-card { padding: 14px; border: 1px solid #303137; border-radius: 12px; background: #111114; }
+      .download-card.chosen { border-color:#ff922b; background:#21180f; }
+      .chosen-badge { display:inline-block; margin-left:8px; padding:2px 8px; border-radius:999px; background:#ff922b; color:#241306; font-size:10px; font-weight:850; vertical-align:middle; }
       .download-card h3 { margin: 0 0 4px; font-size: 14px; }
       .download-card p { margin: 0 0 10px; color: var(--muted); font-size: 11px; line-height: 1.6; }
       .download-steps { margin: 0 0 12px; padding-left: 18px; color: var(--muted); font-size: 11px; line-height: 1.7; }
@@ -199,22 +201,22 @@
           <h2>Download Zalo VPN</h2>
           <p>You are logged in — now get the app for your device. The VPN itself runs in the app, not on this website. These are early builds: servers are launching soon, so the app does not route traffic yet.</p>
           <div class="download-grid">
-            <article class="download-card">
+            <article class="download-card" data-device="android">
               <h3>Android</h3>
               <ol class="download-steps"><li>Tap <strong>Download for Android</strong> below.</li><li>When Android asks, allow <strong>install from your browser</strong> (one time only).</li><li>Open the downloaded file and tap <strong>Install</strong>.</li><li>Open Zalo VPN and sign in with your account.</li></ol><p>Early build — servers launching soon, does not route traffic yet. Direct download, no Play Store needed. Google Play version coming later.</p>
               <a class="primary" href="downloads/zalo-vpn.apk" download>Download for Android</a>
             </article>
-            <article class="download-card">
+            <article class="download-card" data-device="macos">
               <h3>macOS</h3>
               <ol class="download-steps"><li>Tap <strong>Download for macOS</strong> below.</li><li>Open the downloaded file and drag <strong>Zalo VPN</strong> into <strong>Applications</strong>.</li><li>Open Zalo VPN from Applications. If macOS asks, right-click the app and choose <strong>Open</strong>.</li><li>Sign in with your account.</li></ol><p>Early build for Apple Silicon (M1 and newer) — servers launching soon, does not route traffic yet. File is still named VPN-Pro while we rename it to Zalo VPN.</p>
               <a class="primary" href="VPN-Pro-macOS-arm64.dmg" download>Download for macOS</a>
             </article>
-            <article class="download-card">
+            <article class="download-card" data-device="windows">
               <h3>Windows</h3>
               <ol class="download-steps"><li>Tap <strong>Download for Windows</strong> below.</li><li>Open the downloaded setup file and follow the installer.</li><li>If Windows SmartScreen appears, tap <strong>More info</strong>, then <strong>Run anyway</strong>.</li><li>Open Zalo VPN and sign in with your account.</li></ol><p>Windows installer coming soon — the first build still has to be packaged on Windows, then the download will work here.</p>
               <button class="secondary" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">Windows — Coming soon</button>
             </article>
-            <article class="download-card">
+            <article class="download-card" data-device="iphone">
               <h3>iPhone &amp; iPad</h3>
               <ol class="download-steps"><li>Open <strong>zalovpn.com</strong> in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button.</li><li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li><li>Open Zalo VPN from your home screen and sign in.</li></ol><p>Coming soon: App Store version later — Apple requires a paid developer account for VPN apps. Until then, Add to Home Screen above works as an interim.</p>
               <button class="secondary" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">iPhone &amp; iPad — Coming soon</button>
@@ -891,6 +893,20 @@
           setInterval(beat, 30000);
         } catch (e) { /* presence is best-effort */ }
       })();
+    </script>
+    <script>
+      // Highlight the device picked at checkout (stored locally) first.
+      try {
+        const device = localStorage.getItem("zalo-vpn-device");
+        const card = device && document.querySelector(`.download-card[data-device="${device}"]`);
+        if (card) {
+          card.classList.add("chosen");
+          card.parentElement.prepend(card);
+          const badge = document.createElement("span");
+          badge.className = "chosen-badge"; badge.textContent = "YOUR DEVICE";
+          card.querySelector("h3").append(badge);
+        }
+      } catch {}
     </script>
     <script src="support-robot.js" defer></script>
   </body>
