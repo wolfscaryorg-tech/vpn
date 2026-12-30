@@ -101,6 +101,17 @@
       .settings-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
       .settings-links a { padding: 9px 14px; border: 1px solid #3a3b42; border-radius: 999px; background: #15161a; font-size: 12px; font-weight: 700; }
       .settings-links a:hover { border-color: var(--orange); color: #ffb25c; }
+
+      .downloads { margin-top: 20px; padding: 16px; border: 1px solid #7a5a2e; border-radius: 12px; background: #17130e; scroll-margin-top: 24px; }
+      .downloads h2 { margin: 0 0 6px; font-size: 18px; }
+      .downloads > p { margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+      .download-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .download-card { padding: 14px; border: 1px solid #303137; border-radius: 12px; background: #111114; }
+      .download-card h3 { margin: 0 0 4px; font-size: 14px; }
+      .download-card p { margin: 0 0 10px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+      .download-card .primary, .download-card .secondary { display: block; box-sizing: border-box; margin-top: 0; padding-top: 13px; text-align: center; }
+      .download-card button.secondary { padding-top: 0; }
+      @media (max-width: 560px) { .download-grid { grid-template-columns: 1fr; } }
       .disclaimer { margin-top: 20px; color: #85878f; font-size: 10px; line-height: 1.6; }
       [hidden] { display: none !important; }
       .link-button { display:block; margin:12px auto 0; padding:6px; border:0; background:none; color:#ffb25c; font-size:12px; font-weight:700; cursor:pointer; }
@@ -131,6 +142,7 @@
           <span class="eyebrow">Account</span>
           <h1>Your Zalo VPN account.</h1>
           <p>Sign in to see your account. Account details are stored securely by the site.</p>
+          <p><strong>After you log in, download the app for your device</strong> — Android, macOS, Windows, iPhone and iPad. The VPN runs in the app on your device, not on this website.</p>
           <div class="privacy-note"><strong>Privacy and safety</strong><br>Passwords are hashed and admins cannot view them. Payments are handled by Stripe; card details never touch Zalo VPN.</div>
         </section>
         <section class="auth-card" aria-label="Sign in or create account">
@@ -182,6 +194,32 @@
         <span class="eyebrow">Account</span>
         <h1 id="welcome-user">You’re signed in.</h1>
         <p class="card-copy">Your account is stored securely by the site.</p>
+        <section class="downloads" id="downloads" aria-label="Download Zalo VPN">
+          <h2>Download Zalo VPN</h2>
+          <p>You are logged in — now get the app for your device. The VPN itself runs in the app, not on this website. These are early builds: servers are launching soon, so the app does not route traffic yet.</p>
+          <div class="download-grid">
+            <article class="download-card">
+              <h3>Android</h3>
+              <p>Direct download, no Play Store needed. When Android asks, allow install from your browser (one time only), then open the file and tap Install.</p>
+              <a class="primary" href="downloads/zalo-vpn.apk" download>Download for Android</a>
+            </article>
+            <article class="download-card">
+              <h3>macOS</h3>
+              <p>Early build for Apple Silicon (M1 and newer). Open the downloaded file and drag Zalo VPN into Applications.</p>
+              <a class="primary" href="VPN-Pro-macOS-arm64.dmg" download>Download for macOS</a>
+            </article>
+            <article class="download-card">
+              <h3>Windows</h3>
+              <p>Windows installer coming soon — the first build still has to be packaged on Windows.</p>
+              <button class="secondary" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">Windows — Coming soon</button>
+            </article>
+            <article class="download-card">
+              <h3>iPhone &amp; iPad</h3>
+              <p>Coming soon in the App Store. Until then, open zalovpn.com in Safari, tap Share, then Add to Home Screen.</p>
+              <button class="secondary" type="button" disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed">iPhone &amp; iPad — Coming soon</button>
+            </article>
+          </div>
+        </section>
         <dl class="account-facts">
           <div><dt>Email</dt><dd id="account-email"></dd></div>
           <div><dt>Membership</dt><dd id="account-membership"></dd></div>
@@ -249,7 +287,7 @@
           <div class="setting-row"><span>Renewal date<small id="settings-renewal"></small></span></div>
           <div class="setting-row"><span>Points balance<small id="settings-points"></small></span></div>
           <div class="setting-row"><span>Cancel your plan<small id="manage-plan-note">Cancel or keep your plan in the plan section above.</small></span><a class="settings-links" id="manage-plan-link" href="#cancel" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700" id="manage-plan-label">Manage plan</span></a></div>
-          <div class="setting-row"><span>Download apps<small>Android, iPhone, macOS and Windows steps.</small></span><a class="settings-links" href="./#download" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Get the app</span></a></div>
+          <div class="setting-row"><span>Download apps<small>Android, macOS, Windows, iPhone and iPad — right above on this page.</small></span><a class="settings-links" href="#downloads" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Get the app</span></a></div>
           <h3>Change password</h3>
           <form id="change-password-form">
             <div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></div>
@@ -773,6 +811,9 @@
         } catch (error) { showStatus(error.message, "error"); }
         finally { button.disabled = false; }
       });
+      if (new URLSearchParams(location.search).get("mode") === "signup" && !new URLSearchParams(location.search).get("reset")) {
+        setTab("signup");
+      }
       const resetToken = new URLSearchParams(location.search).get("reset");
       if (resetToken) {
         loginForm.hidden = true; signupForm.hidden = true; resetForm.hidden = false;
