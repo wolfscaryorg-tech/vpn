@@ -10,6 +10,8 @@ ALTER TABLE users ADD COLUMN google_sub VARCHAR(64) NULL;
 ALTER TABLE users ADD COLUMN facebook_id VARCHAR(64) NULL;
 ALTER TABLE users ADD COLUMN plan VARCHAR(32) NULL;
 ALTER TABLE users ADD COLUMN plan_interval VARCHAR(16) NULL;
+ALTER TABLE users ADD COLUMN plan_quantity INT NOT NULL DEFAULT 1; -- copies bought (2 Singular = 2 people)
+ALTER TABLE users ADD COLUMN plan_cart VARCHAR(255) NULL; -- e.g. singular:2,family:1
 ALTER TABLE users ADD COLUMN subscription_status VARCHAR(32) NULL;
 ALTER TABLE users ADD COLUMN stripe_subscription_id VARCHAR(64) NULL;
 ALTER TABLE users ADD COLUMN current_period_end DATETIME NULL;
@@ -130,6 +132,8 @@ CREATE TABLE IF NOT EXISTS shamcash_orders (
     user_id BIGINT UNSIGNED NOT NULL,
     plan VARCHAR(32) NOT NULL,
     plan_interval VARCHAR(16) NOT NULL,
+    quantity INT NOT NULL DEFAULT 1,
+    cart VARCHAR(255) NULL,
     amount_usd_cents INT NOT NULL,
     points_applied INT NOT NULL DEFAULT 0,
     amount_due_usd_cents INT NOT NULL,
