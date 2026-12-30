@@ -133,7 +133,7 @@
         <form id="setup-form">
           <label class="field"><span>Your name</span>
             <input id="setup-name" autocomplete="name" required maxlength="80"></label>
-          <label class="field"><span>Admin username</span>
+          <label class="field"><span>Username</span>
             <input id="setup-username" value="zaloadmin1" autocomplete="username" readonly required></label>
           <label class="field"><span>Admin email</span>
             <input id="setup-email" type="email" autocomplete="email" required></label>
@@ -155,11 +155,11 @@
       <section class="auth-card" id="signin-card" hidden>
         <span class="eyebrow">Private admin area</span>
         <h1>Admin sign-in</h1>
-        <p class="page-copy">Enter your admin username and your special admin password.</p>
+        <p class="page-copy">Owner and team sign in with your own username and password.</p>
         <form id="signin-form">
-          <label class="field"><span>Admin username</span>
+          <label class="field"><span>Username</span>
             <input id="signin-username" autocomplete="username" required maxlength="64"></label>
-          <label class="field"><span>Special admin password</span>
+          <label class="field"><span>Password</span>
             <span class="password-row">
               <input id="signin-password" type="password" autocomplete="current-password" required maxlength="72">
               <button class="show-button" type="button" data-show="signin-password">Show</button>
@@ -171,7 +171,7 @@
           <div class="auth-error" id="signin-error" role="alert"></div>
           <button class="big-button" id="signin-button" type="submit">Sign in to admin</button>
         </form>
-        <p class="auth-note">Only your admin account works here. Too many wrong tries
+        <p class="auth-note">Only the owner and added team usernames work here. Too many wrong tries
         locks sign-in for 15 minutes.</p>
       </section>
 
@@ -196,9 +196,32 @@
           <div class="stat"><span>Premium members</span><strong id="premium-count">0</strong></div>
           <div class="stat"><span>Free members</span><strong id="free-count">0</strong></div>
           <div class="stat"><span>Valid sessions</span><strong id="session-count">0</strong></div>
+          <div class="stat"><span>Monthly revenue score</span><strong id="mrr-count">$0</strong></div>
+          <div class="stat"><span>Sham Cash waiting</span><strong id="shamcash-pending-count">0</strong></div>
+          <div class="stat"><span>Plans</span><strong id="plans-count">—</strong></div>
         </div>
 
-        <section class="panel">
+        <section class="panel" id="team-panel" aria-label="Team">
+          <div class="panel-heading"><h2>Team</h2><span class="muted" id="team-role-note"></span></div>
+          <p class="muted">Add team members by their username. They sign in here with their own username and password.
+          Owner: full. Admin: full except team. Support: view + confirm Sham Cash. Viewer: business stats only, no people's accounts.</p>
+          <form id="team-add-form" hidden>
+            <div class="panel-heading">
+              <input class="search-input" id="team-username" type="text" placeholder="their_username" aria-label="Team member username" autocomplete="off" maxlength="24" required>
+              <select id="team-role" aria-label="Team role">
+                <option value="viewer">Viewer — stats only</option>
+                <option value="support">Support — view + Sham Cash confirm</option>
+                <option value="admin">Admin — full</option>
+              </select>
+              <button class="small-button" type="submit">Add to team</button>
+            </div>
+            <div id="team-search-results" class="muted"></div>
+          </form>
+          <div id="team-list"></div>
+          <p id="team-message" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" id="accounts-panel">
           <div class="panel-heading">
             <h2>Accounts</h2>
             <button class="small-button remove" id="refresh-admin" type="button">Refresh</button>
@@ -214,7 +237,7 @@
           </div>
         </section>
 
-        <section class="panel">
+        <section class="panel" id="audit-panel">
           <div class="panel-heading"><h2>Recent membership changes</h2><span class="muted">Admin actions are recorded</span></div>
           <div class="table-wrap">
             <table>
@@ -480,7 +503,7 @@
           name.textContent = user.name;
           const email = document.createElement("span");
           email.className = "user-email";
-          email.textContent = user.email;
+          email.textContent = (user.username ? "@" + user.username + " · " : "") + user.email;
           member.append(name, email);
           appendCell(row, member);
           const role = document.createElement("span");
@@ -558,29 +581,113 @@
         }
       }
 
+      let myTeamRole = null;
+      let isOwner = false;
+      function renderTeam(members) {
+        const list = $("#team-list");
+        list.replaceChildren();
+        if (!members || !members.length) {
+          const empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = isOwner
+            ? "No team members yet. Add a username above."
+            : "Team list is visible to the owner and admins.";
+          list.append(empty);
+          return;
+        }
+        for (const member of members) {
+          const row = document.createElement("div");
+          row.className = "order-card";
+          const title = document.createElement("div");
+          title.className = "order-amount";
+          title.textContent = `@${member.username} `;
+          const small = document.createElement("small");
+          small.textContent = `${member.name} · ${member.role}`;
+          title.append(small);
+          row.append(title);
+          const lines = document.createElement("div");
+          lines.className = "muted";
+          lines.textContent = `Added by ${member.addedByUsername ? "@" + member.addedByUsername : "owner"} · ${formatDate(member.addedAt)}`;
+          row.append(lines);
+          if (isOwner) {
+            const actions = document.createElement("div");
+            actions.className = "order-actions";
+            const select = document.createElement("select");
+            select.setAttribute("aria-label", `Role for ${member.username}`);
+            for (const role of ["admin", "support", "viewer"]) {
+              const opt = document.createElement("option");
+              opt.value = role; opt.textContent = role;
+              opt.selected = member.role === role;
+              select.append(opt);
+            }
+            select.addEventListener("change", async () => {
+              try {
+                const result = await request(`/api/admin/team/${member.userId}/role`, {
+                  method: "POST", body: JSON.stringify({ role: select.value })
+                });
+                $("#team-message").textContent = result.message;
+                renderTeam(result.members);
+              } catch (error) { $("#team-message").textContent = error.message; }
+            });
+            const remove = document.createElement("button");
+            remove.type = "button"; remove.className = "reject-button";
+            remove.textContent = "Remove from team";
+            remove.addEventListener("click", () => {
+              openDialog("Remove team member?",
+                `Remove @${member.username} from the team? Their admin access ends now.`,
+                "Yes, remove", "danger", async () => {
+                  const result = await request(`/api/admin/team/${member.userId}/remove`, {
+                    method: "POST", body: "{}"
+                  });
+                  $("#team-message").textContent = result.message;
+                  renderTeam(result.members);
+                });
+            });
+            actions.append(select, remove);
+            row.append(actions);
+          }
+          list.append(row);
+        }
+      }
       async function loadAdmin() {
-        const [userResult, auditResult, shamcashResult] = await Promise.all([
-          request("/api/admin/users"),
-          request("/api/admin/membership-audit"),
-          request("/api/admin/shamcash/orders")
-        ]);
-        users = userResult.users;
-        const premiumCount = users.filter((item) => item.membership === "premium").length;
-        $("#total-count").textContent = String(users.length);
-        $("#premium-count").textContent = String(premiumCount);
-        $("#free-count").textContent = String(users.length - premiumCount);
-        $("#session-count").textContent = String(
-          users.reduce((total, item) => total + item.activeSessions, 0)
-        );
-        renderShamCash(shamcashResult);
-        renderUsers();
-        renderAudit(auditResult.changes);
+        const teamResult = await request("/api/admin/team");
+        myTeamRole = teamResult.teamRole;
+        isOwner = Boolean(teamResult.isOwner);
+        $("#team-role-note").textContent = isOwner ? "You are the owner" : `Your role: ${myTeamRole || ""}`;
+        $("#team-add-form").hidden = !isOwner;
+        renderTeam(teamResult.members);
+        const canAccounts = isOwner || myTeamRole === "admin";
+        const canShamCash = isOwner || myTeamRole === "admin" || myTeamRole === "support";
+        $("#accounts-panel").hidden = !canAccounts;
+        $("#audit-panel").hidden = !canAccounts;
+        document.querySelector('[aria-label="Sham Cash payments"]').hidden = !canShamCash;
+        const stats = await request("/api/admin/stats");
+        $("#total-count").textContent = String(stats.totalUsers);
+        $("#premium-count").textContent = String(stats.premiumTotal);
+        $("#free-count").textContent = String(stats.freeUsers);
+        $("#session-count").textContent = String(stats.signedInOnline);
+        $("#mrr-count").textContent = `$${(stats.mrrCents / 100).toFixed(2)}/mo`;
+        $("#shamcash-pending-count").textContent = String(stats.pendingShamCash);
+        $("#plans-count").textContent =
+          `Singular ${stats.byPlan.singular} · Family ${stats.byPlan.family} · Business ${stats.byPlan.business}`;
+        if (canShamCash) {
+          renderShamCash(await request("/api/admin/shamcash/orders"));
+        }
+        if (canAccounts) {
+          const [userResult, auditResult] = await Promise.all([
+            request("/api/admin/users"),
+            request("/api/admin/membership-audit")
+          ]);
+          users = userResult.users;
+          renderUsers();
+          renderAudit(auditResult.changes);
+        }
       }
 
       async function start() {
         try {
           const { user } = await request("/api/auth/me");
-          if (user && user.role === "admin") {
+          if (user && (user.role === "admin" || user.teamRole)) {
             showOnly("#admin-content");
             await loadAdmin();
             return;
@@ -588,7 +695,7 @@
           const status = await request("/api/setup-status").catch(() => ({ setupComplete: true }));
           showOnly(status.setupComplete ? "#signin-card" : "#setup-card");
           if (user && user.role !== "admin") {
-            showAuthError("#signin-error", "You are signed in with a member account. Sign in here with your admin account instead.");
+            showAuthError("#signin-error", "That username is not on the team. The owner must add it first.");
           }
         } catch (error) {
           showOnly("#signin-card");
@@ -660,7 +767,7 @@
       $("#user-search").addEventListener("input", (event) => {
         const query = event.target.value.trim().toLowerCase();
         renderUsers(query
-          ? users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(query))
+          ? users.filter((u) => `${u.name} ${u.email} ${u.username || ""}`.toLowerCase().includes(query))
           : users);
       });
       $("#refresh-admin").addEventListener("click", async (event) => {
@@ -669,6 +776,37 @@
         try { await loadAdmin(); setStatus("Up to date."); }
         catch (error) { setStatus(error.message, true); }
         event.currentTarget.disabled = false;
+      });
+
+      $("#team-add-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          const result = await request("/api/admin/team/add", {
+            method: "POST",
+            body: JSON.stringify({
+              username: $("#team-username").value.trim(),
+              role: $("#team-role").value
+            })
+          });
+          $("#team-message").textContent = result.message;
+          $("#team-username").value = "";
+          $("#team-search-results").textContent = "";
+          renderTeam(result.members);
+        } catch (error) { $("#team-message").textContent = error.message; }
+      });
+      let teamSearchTimer = null;
+      $("#team-username").addEventListener("input", (event) => {
+        clearTimeout(teamSearchTimer);
+        const value = event.target.value.trim();
+        if (value.length < 2) { $("#team-search-results").textContent = ""; return; }
+        teamSearchTimer = setTimeout(async () => {
+          try {
+            const result = await request(`/api/admin/team/search?username=${encodeURIComponent(value)}`);
+            $("#team-search-results").textContent = result.matches.length
+              ? result.matches.map((m) => `@${m.username} (${m.name})`).join(" · ")
+              : "No account with that username yet.";
+          } catch { $("#team-search-results").textContent = ""; }
+        }, 300);
       });
 
       start();

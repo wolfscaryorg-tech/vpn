@@ -24,6 +24,7 @@ $envMap = [
     'FACEBOOK_REDIRECT_URI' => ['facebook', 'redirect_uri'],
     'GOOGLE_REDIRECT_URI' => ['google', 'redirect_uri'],
     'APP_ORIGIN' => ['app_origin', null],
+    'SITE_ORIGIN' => ['site_origin', null],
     'MAIL_FROM' => ['mail', 'from'],
     'WG_AGENT_TOKEN' => ['wireguard', 'agent_token'],
     'SHAMCASH_MERCHANT_ACCOUNT' => ['shamcash', 'merchant_account'],
@@ -260,6 +261,9 @@ function public_user(array $row): array
         'email' => $row['email'],
         'membership' => $row['membership'],
         'role' => $row['role'],
+        'username' => $row['username'] ?? null,
+        'teamRole' => ($row['role'] ?? '') === 'admin' ? 'owner' : ($row['team_role'] ?? null),
+        'isOwnerAdmin' => ($row['role'] ?? '') === 'admin',
         'createdAt' => $row['created_at'],
         'lastLoginAt' => $row['last_login_at'],
         'plan' => $row['plan'] ?? null,
@@ -287,12 +291,14 @@ function current_user(): ?array
 
     $db = database();
     ensure_billing_schema($db);
+    ensure_team_schema($db);
     $tokenHash = hash('sha256', $token);
     $statement = $db->prepare(
-        'SELECT users.*, account_sessions.token_hash, COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS points_balance,
+        'SELECT users.*, team_members.team_role, account_sessions.token_hash, COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS points_balance,
          COALESCE((SELECT SUM(remaining_points) FROM points_lots WHERE user_id = users.id AND source_key LIKE \'free-daily:%\' AND remaining_points > 0 AND expires_at > UTC_TIMESTAMP()),0) AS free_points_balance,
          EXISTS(SELECT 1 FROM points_lots WHERE user_id = users.id AND source_key = CONCAT(\'free-daily:\', users.id, \':\', DATE_FORMAT(UTC_TIMESTAMP(), \'%Y-%m-%d\'))) AS free_claimed_today
          FROM account_sessions JOIN users ON users.id = account_sessions.user_id
+         LEFT JOIN team_members ON team_members.user_id = users.id
          WHERE account_sessions.token_hash = ? AND account_sessions.expires_at > UTC_TIMESTAMP()
            AND users.disabled = 0'
     );
@@ -310,13 +316,33 @@ function current_user(): ?array
 
 function require_signed_in_admin(): array
 {
+    // Owner admin only (zaloadmin1 account, role=admin).
     require_admin_ip();
     $user = current_user();
     if (!$user) {
         respond(401, ['error' => 'Sign in to continue.']);
     }
     if ($user['role'] !== 'admin') {
-        respond(403, ['error' => 'Super-admin access is required.']);
+        respond(403, ['error' => 'Owner admin access is required.']);
+    }
+    return $user;
+}
+
+// Team access: owner passes everything; team members pass only listed
+// roles. Roles: admin (full except team management), support (view +
+// ShamCash confirm), viewer (business stats only, no private details).
+function require_team(array $roles): array
+{
+    require_admin_ip();
+    $user = current_user();
+    if (!$user) {
+        respond(401, ['error' => 'Sign in to continue.']);
+    }
+    if ($user['role'] === 'admin') {
+        return $user;
+    }
+    if (!in_array($user['teamRole'] ?? null, $roles, true)) {
+        respond(403, ['error' => 'Team access is required for this.']);
     }
     return $user;
 }
@@ -440,9 +466,16 @@ function handle_checkout_session(array $payload): void
     if (!preg_match('/^pk_test_[A-Za-z0-9_]+$/D', $settings['publishable_key'])) {
         respond(503, ['error' => 'Stripe test publishable key is not configured (STRIPE_PUBLISHABLE_KEY).']);
     }
-    $origin = $config['app_origin'] ?? '';
+    // Public site origin for Stripe's return trips. The backend may live on
+    // a different (app/free) domain, but customers always land back on
+    // zalovpn.com/vpn/ — never on the backend address.
+    $origin = $config['site_origin'] ?? 'https://zalovpn.com';
     if (!is_string($origin) || !preg_match('~^https://[^/]+$~D', $origin)) {
         respond(503, ['error' => 'The website HTTPS origin is not configured.']);
+    }
+    $device = $payload['device'] ?? null;
+    if (!in_array($device, ['android', 'iphone', 'macos', 'windows'], true)) {
+        respond(400, ['error' => 'Choose which device you will use Zalo VPN on first.']);
     }
     ensure_billing_schema(database());
     $seatCheck = database()->prepare("SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' LIMIT 1");
@@ -473,28 +506,32 @@ function handle_checkout_session(array $payload): void
         'zalovpn_plan' => $plan,
         'zalovpn_interval' => $interval,
         'zalovpn_environment' => 'test',
+        'zalovpn_device' => $device,
     ];
-    // Embedded Checkout: card is entered on zalovpn.com (Stripe-hosted iframe),
-    // never redirected to checkout.stripe.com and never touches our server.
+    // Hosted Stripe Checkout (Jude's choice): card payment happens on
+    // Stripe's own checkout page, then Stripe sends the customer back to
+    // zalovpn.com/vpn/ — success shows their automatic device download,
+    // cancel returns to the plans. Card details never touch our server.
     $parameters = [
-        'ui_mode' => 'embedded',
+        'ui_mode' => 'hosted',
         'mode' => 'subscription',
         'line_items[0][price]' => $catalog[$plan][$interval]['price_id'],
         'line_items[0][quantity]' => '1',
         'client_reference_id' => (string)$user['id'],
         'customer' => $customerId,
-        'return_url' => $origin . '/account.html?checkout=returned&session_id={CHECKOUT_SESSION_ID}',
+        'success_url' => $origin . '/vpn/checkout.html?checkout=success&device=' . $device . '&session_id={CHECKOUT_SESSION_ID}#checkout-download',
+        'cancel_url' => $origin . '/vpn/checkout.html?checkout=cancelled&device=' . $device . '#checkout-panel',
     ];
     foreach ($metadata as $key => $value) {
         $parameters['metadata[' . $key . ']'] = $value;
         $parameters['subscription_data[metadata][' . $key . ']'] = $value;
     }
     $session = stripe_api_request('POST', 'checkout/sessions', $parameters, $settings['secret_key']);
-    $clientSecret = $session['client_secret'] ?? null;
-    if (!is_string($clientSecret) || $clientSecret === '') {
-        respond(502, ['error' => 'Stripe did not return an embedded checkout session.']);
+    $checkoutUrl = $session['url'] ?? null;
+    if (!is_string($checkoutUrl) || !str_starts_with($checkoutUrl, 'https://checkout.stripe.com/')) {
+        respond(502, ['error' => 'Stripe did not return a hosted checkout page.']);
     }
-    respond(200, ['clientSecret' => $clientSecret, 'publishableKey' => $settings['publishable_key']]);
+    respond(200, ['url' => $checkoutUrl]);
 }
 
 function valid_stripe_signature(string $payload, string $signatureHeader, string $secret): bool
@@ -1320,12 +1357,282 @@ function valid_account_fields($name, $email, $password, bool $isAdmin = false): 
     return null;
 }
 
+// ---- Usernames + admin team access -------------------------------------
+// Every customer chooses a unique username at signup and can sign in with
+// username OR email. The owner admin (zaloadmin1) adds team members by
+// their existing username on the admin page; team members sign in to the
+// admin page with their own username + own password.
+// Roles: owner (full), admin (full except team management),
+// support (view + ShamCash confirm only), viewer (stats only).
+
+function normalize_username($value): string
+{
+    return is_string($value) ? strtolower(trim($value)) : '';
+}
+
+function username_error(string $username): ?string
+{
+    if (!preg_match('/^[a-z0-9_]{3,24}$/D', $username)) {
+        return 'Username must be 3-24 characters: letters, numbers or underscore.';
+    }
+    $reserved = ['admin', 'zaloadmin1', 'zalovpn', 'zalo', 'support', 'owner',
+        'team', 'system', 'root', 'help', 'billing', 'security', 'official'];
+    if (in_array($username, $reserved, true)) {
+        return 'That username is reserved. Choose another.';
+    }
+    return null;
+}
+
+function ensure_team_schema(PDO $db): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    ensure_admin_username_schema($db);
+    $db->exec("CREATE TABLE IF NOT EXISTS team_members (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        team_role ENUM('admin','support','viewer') NOT NULL,
+        added_by BIGINT UNSIGNED NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
+        UNIQUE KEY team_members_user (user_id),
+        KEY team_members_role (team_role)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->exec("CREATE TABLE IF NOT EXISTS team_audit (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        actor_user_id BIGINT UNSIGNED NULL,
+        target_user_id BIGINT UNSIGNED NULL,
+        action VARCHAR(64) NOT NULL,
+        detail VARCHAR(500) NULL,
+        created_at DATETIME NOT NULL,
+        KEY team_audit_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Username seat invites remember who they were sent to.
+    $cols = [];
+    foreach ($db->query("SHOW COLUMNS FROM plan_seats")->fetchAll() as $row) {
+        $cols[$row['Field']] = true;
+    }
+    if (!isset($cols['invite_username'])) {
+        $db->exec("ALTER TABLE plan_seats ADD COLUMN invite_username VARCHAR(64) NULL");
+    }
+}
+
+function team_audit(PDO $db, ?int $actorId, ?int $targetId, string $action, string $detail = ''): void
+{
+    $stmt = $db->prepare(
+        'INSERT INTO team_audit (actor_user_id, target_user_id, action, detail, created_at)
+         VALUES (?, ?, ?, ?, UTC_TIMESTAMP())'
+    );
+    $stmt->execute([$actorId, $targetId, $action, substr($detail, 0, 500)]);
+}
+
+function handle_username_available(): void
+{
+    $username = normalize_username($_GET['username'] ?? null);
+    $error = username_error($username);
+    if ($error !== null) {
+        respond(200, ['available' => false, 'message' => $error]);
+    }
+    $db = database();
+    ensure_team_schema($db);
+    $stmt = $db->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+    $stmt->execute([$username]);
+    $taken = (bool)$stmt->fetch();
+    respond(200, [
+        'available' => !$taken,
+        'message' => $taken ? 'That username is taken.' : 'Username is available.',
+    ]);
+}
+
+function team_member_payload(array $row): array
+{
+    return [
+        'userId' => (int)$row['user_id'],
+        'username' => $row['username'],
+        'name' => $row['name'],
+        'role' => $row['team_role'],
+        'addedByUsername' => $row['added_by_username'] ?? null,
+        'addedAt' => $row['created_at'],
+        'updatedAt' => $row['updated_at'],
+        'lastLoginAt' => $row['last_login_at'] ?? null,
+    ];
+}
+
+function team_list_payload(PDO $db): array
+{
+    $rows = $db->query(
+        "SELECT t.*, u.username, u.name, u.last_login_at, a.username AS added_by_username
+         FROM team_members t JOIN users u ON u.id = t.user_id
+         LEFT JOIN users a ON a.id = t.added_by
+         ORDER BY FIELD(t.team_role, 'admin','support','viewer'), u.username ASC"
+    )->fetchAll();
+    return array_map('team_member_payload', $rows);
+}
+
+function handle_admin_team_list(): void
+{
+    $actor = require_team(['admin', 'support', 'viewer']);
+    $db = database();
+    ensure_team_schema($db);
+    $isOwner = ($actor['role'] ?? '') === 'admin';
+    respond(200, [
+        'teamRole' => $actor['teamRole'] ?? null,
+        'isOwner' => $isOwner,
+        // Only owner/admin see the full team list.
+        'members' => ($isOwner || ($actor['teamRole'] ?? '') === 'admin')
+            ? team_list_payload($db) : [],
+    ]);
+}
+
+function handle_admin_team_search(): void
+{
+    require_signed_in_admin();
+    $query = normalize_username($_GET['username'] ?? null);
+    if (strlen($query) < 2) {
+        respond(200, ['matches' => []]);
+    }
+    $db = database();
+    ensure_team_schema($db);
+    $stmt = $db->prepare(
+        "SELECT username, name FROM users
+         WHERE disabled = 0 AND role = 'user' AND username LIKE ?
+         ORDER BY username ASC LIMIT 10"
+    );
+    $stmt->execute([$query . '%']);
+    respond(200, ['matches' => $stmt->fetchAll()]);
+}
+
+function valid_team_role($role): ?string
+{
+    return is_string($role) && in_array($role, ['admin', 'support', 'viewer'], true)
+        ? $role : null;
+}
+
+function handle_admin_team_add(array $payload): void
+{
+    $owner = require_signed_in_admin();
+    $username = normalize_username($payload['username'] ?? null);
+    $role = valid_team_role($payload['role'] ?? null);
+    if ($role === null) {
+        respond(400, ['error' => 'Choose a team role: Admin, Support or Viewer.']);
+    }
+    if (username_error($username) !== null && $username !== ADMIN_USERNAME) {
+        respond(400, ['error' => 'Enter their exact username.']);
+    }
+    $db = database();
+    ensure_team_schema($db);
+    $stmt = $db->prepare(
+        "SELECT * FROM users WHERE username = ? AND disabled = 0 LIMIT 1"
+    );
+    $stmt->execute([$username]);
+    $target = $stmt->fetch();
+    if (!$target) {
+        respond(404, ['error' => 'No account with that username. They must create their account and username first.']);
+    }
+    if (($target['role'] ?? '') === 'admin') {
+        respond(409, ['error' => 'That is the owner admin account.']);
+    }
+    $upsert = $db->prepare(
+        "INSERT INTO team_members (user_id, team_role, added_by, created_at, updated_at)
+         VALUES (?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+         ON DUPLICATE KEY UPDATE team_role = VALUES(team_role),
+            added_by = VALUES(added_by), updated_at = UTC_TIMESTAMP()"
+    );
+    $upsert->execute([(int)$target['id'], $role, (int)$owner['id']]);
+    team_audit($db, (int)$owner['id'], (int)$target['id'], 'team_added',
+        $username . ' as ' . $role . ' by ' . ($owner['username'] ?? 'owner'));
+    respond(200, [
+        'message' => '@' . $username . ' added to the team as ' . ucfirst($role)
+            . '. They sign in on the admin page with their own username and password.',
+        'members' => team_list_payload($db),
+    ]);
+}
+
+function handle_admin_team_action(array $payload, string $path): void
+{
+    $owner = require_signed_in_admin();
+    if (!preg_match('~^/api/admin/team/([0-9]+)/(role|remove)$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $targetId = (int)$matches[1];
+    $db = database();
+    ensure_team_schema($db);
+    $stmt = $db->prepare(
+        'SELECT t.*, u.username FROM team_members t JOIN users u ON u.id = t.user_id
+         WHERE t.user_id = ? LIMIT 1'
+    );
+    $stmt->execute([$targetId]);
+    $member = $stmt->fetch();
+    if (!$member) {
+        respond(404, ['error' => 'That person is not on the team.']);
+    }
+    if ($matches[2] === 'remove') {
+        $del = $db->prepare('DELETE FROM team_members WHERE user_id = ?');
+        $del->execute([$targetId]);
+        team_audit($db, (int)$owner['id'], $targetId, 'team_removed',
+            (string)$member['username'] . ' removed by ' . ($owner['username'] ?? 'owner'));
+        respond(200, [
+            'message' => '@' . $member['username'] . ' removed from the team. Admin access ends now.',
+            'members' => team_list_payload($db),
+        ]);
+    }
+    $role = valid_team_role($payload['role'] ?? null);
+    if ($role === null) {
+        respond(400, ['error' => 'Choose a team role: Admin, Support or Viewer.']);
+    }
+    $upd = $db->prepare(
+        'UPDATE team_members SET team_role = ?, updated_at = UTC_TIMESTAMP() WHERE user_id = ?'
+    );
+    $upd->execute([$role, $targetId]);
+    team_audit($db, (int)$owner['id'], $targetId, 'team_role_changed',
+        (string)$member['username'] . ' ' . $member['team_role'] . ' -> ' . $role);
+    respond(200, [
+        'message' => '@' . $member['username'] . ' is now ' . ucfirst($role) . '.',
+        'members' => team_list_payload($db),
+    ]);
+}
+
+function handle_admin_team_audit(): void
+{
+    require_team(['admin']);
+    $db = database();
+    ensure_team_schema($db);
+    $rows = $db->query(
+        "SELECT a.action, a.detail, a.created_at,
+                actor.username AS actor_username, target.username AS target_username
+         FROM team_audit a
+         LEFT JOIN users actor ON actor.id = a.actor_user_id
+         LEFT JOIN users target ON target.id = a.target_user_id
+         ORDER BY a.id DESC LIMIT 100"
+    )->fetchAll();
+    respond(200, ['changes' => array_map(static fn(array $row): array => [
+        'actorUsername' => $row['actor_username'],
+        'targetUsername' => $row['target_username'],
+        'action' => $row['action'],
+        'detail' => $row['detail'],
+        'createdAt' => $row['created_at'],
+    ], $rows)]);
+}
+
+
 function handle_login(array $payload, bool $adminOnly = false): void
 {
-    // Admin sign-in is username + special password; member sign-in stays email.
-    $username = $adminOnly && is_string($payload['username'] ?? null)
+    // Admin sign-in: username + own password (owner or team member).
+    // Member sign-in: username OR email + password.
+    $username = is_string($payload['username'] ?? null)
         ? strtolower(trim($payload['username'])) : '';
     $email = is_string($payload['email'] ?? null) ? strtolower(trim($payload['email'])) : '';
+    $identifier = is_string($payload['identifier'] ?? null)
+        ? strtolower(trim($payload['identifier'])) : '';
+    if ($identifier !== '') {
+        if (str_contains($identifier, '@')) { $email = $identifier; }
+        else { $username = $identifier; }
+    }
+    if (!$adminOnly && $email !== '' && !str_contains($email, '@')) {
+        $username = $email;
+        $email = '';
+    }
     $password = is_string($payload['password'] ?? null) ? $payload['password'] : '';
     if ($adminOnly) {
         if ($username === '' || strlen($username) > 64 || strlen($password) > 72) {
@@ -1333,8 +1640,13 @@ function handle_login(array $payload, bool $adminOnly = false): void
         }
         // Throttling key reuses the login_attempts.email column.
         $email = 'admin:' . $username;
-    } elseif ($email === '' || strlen($email) > 254 || strlen($password) > 72) {
-        respond(400, ['error' => 'Enter your email and password.']);
+    } elseif (($email === '' && $username === '') || strlen($email) > 254
+        || strlen($username) > 64 || strlen($password) > 72) {
+        respond(400, ['error' => 'Enter your username or email and password.']);
+    }
+    if (!$adminOnly && $email === '') {
+        // Throttling key reuses the login_attempts.email column.
+        $email = 'user:' . $username;
     }
 
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
@@ -1342,7 +1654,7 @@ function handle_login(array $payload, bool $adminOnly = false): void
         $ip = 'unknown';
     }
     $db = database();
-    if ($adminOnly) { ensure_admin_username_schema($db); }
+    ensure_team_schema($db);
     $db->beginTransaction();
     try {
         $upsert = $db->prepare(
@@ -1373,7 +1685,11 @@ function handle_login(array $payload, bool $adminOnly = false): void
 
         if ($adminOnly) {
             $find = $db->prepare(
-                "SELECT * FROM users WHERE username = ? AND role = 'admin' AND disabled = 0 LIMIT 1"
+                "SELECT users.*, team_members.team_role FROM users
+                 LEFT JOIN team_members ON team_members.user_id = users.id
+                 WHERE users.username = ? AND users.disabled = 0
+                   AND (users.role = 'admin' OR team_members.user_id IS NOT NULL)
+                 LIMIT 1"
             );
             $find->execute([$username]);
             $user = $find->fetch();
@@ -1388,14 +1704,27 @@ function handle_login(array $payload, bool $adminOnly = false): void
                 $user = $legacy->fetch();
             }
         } else {
-            $find = $db->prepare('SELECT * FROM users WHERE email = ? AND disabled = 0 LIMIT 1');
-            $find->execute([$email]);
+            if (str_starts_with($email, 'user:')) {
+                $find = $db->prepare(
+                    "SELECT users.*, team_members.team_role FROM users
+                     LEFT JOIN team_members ON team_members.user_id = users.id
+                     WHERE users.username = ? AND users.disabled = 0 LIMIT 1"
+                );
+                $find->execute([$username]);
+            } else {
+                $find = $db->prepare(
+                    "SELECT users.*, team_members.team_role FROM users
+                     LEFT JOIN team_members ON team_members.user_id = users.id
+                     WHERE users.email = ? AND users.disabled = 0 LIMIT 1"
+                );
+                $find->execute([$email]);
+            }
             $user = $find->fetch();
         }
         // Same password check and throttling for both; a correct member
         // password never gets an admin session here.
         $valid = $user && password_verify($password, $user['password_hash'])
-            && (!$adminOnly || $user['role'] === 'admin');
+            && (!$adminOnly || $user['role'] === 'admin' || !empty($user['team_role']));
         if (!$valid) {
             $count = (int)$row['attempt_count'] + 1;
             $failed = $db->prepare(
@@ -1406,8 +1735,8 @@ function handle_login(array $payload, bool $adminOnly = false): void
             $failed->execute([$count, $count, $ip, $email]);
             $db->commit();
             respond(401, ['error' => $adminOnly
-                ? 'Admin username or admin password is incorrect.'
-                : 'Email or password is incorrect.']);
+                ? 'Username or password is incorrect, or this username is not on the team.'
+                : 'Username/email or password is incorrect.']);
         }
 
         $clear = $db->prepare('DELETE FROM login_attempts WHERE ip_address = ? AND email = ?');
@@ -1424,7 +1753,11 @@ function handle_login(array $payload, bool $adminOnly = false): void
         // instead of signing in every visit. Default stays 12 hours.
         $remember = $adminOnly && ($payload['remember'] ?? null) === true;
         issue_session((int)$user['id'], $remember ? 24 * 30 : 12);
-        $reload = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $reload = $db->prepare(
+            'SELECT users.*, team_members.team_role FROM users
+             LEFT JOIN team_members ON team_members.user_id = users.id
+             WHERE users.id = ? LIMIT 1'
+        );
         $reload->execute([$user['id']]);
         respond(200, ['user' => public_user($reload->fetch())]);
     } catch (Throwable $error) {
@@ -1442,7 +1775,13 @@ function handle_signup(array $payload): void
     if ($error !== null) {
         respond(400, ['error' => $error]);
     }
+    $username = normalize_username($payload['username'] ?? null);
+    $usernameError = username_error($username);
+    if ($usernameError !== null) {
+        respond(400, ['error' => $usernameError]);
+    }
     $db = database();
+    ensure_team_schema($db);
     if (!setup_is_complete($db)) {
         respond(503, ['error' => 'The account service is being set up. Try again later.']);
     }
@@ -1450,13 +1789,13 @@ function handle_signup(array $payload): void
     $email = strtolower(trim($payload['email']));
     try {
         $statement = $db->prepare(
-            "INSERT INTO users (name, email, password_hash, role, created_at)
-             VALUES (?, ?, ?, 'user', UTC_TIMESTAMP())"
+            "INSERT INTO users (name, email, username, password_hash, role, created_at)
+             VALUES (?, ?, ?, ?, 'user', UTC_TIMESTAMP())"
         );
-        $statement->execute([$name, $email, password_hash($payload['password'], PASSWORD_DEFAULT)]);
+        $statement->execute([$name, $email, $username, password_hash($payload['password'], PASSWORD_DEFAULT)]);
     } catch (PDOException $error) {
         if ($error->getCode() === '23000') {
-            respond(409, ['error' => 'An account with that email already exists.']);
+            respond(409, ['error' => 'That email or username is already in use.']);
         }
         throw $error;
     }
@@ -1711,7 +2050,7 @@ function handle_presence(array $payload): void
 
 function handle_admin_stats(): void
 {
-    require_signed_in_admin();
+    $actor = require_team(['admin', 'support', 'viewer']);
     $db = database();
     ensure_billing_schema($db);
     ensure_vpn_schema($db);
@@ -1825,13 +2164,16 @@ function handle_admin_stats(): void
         'freePeers' => $one("SELECT COUNT(*) FROM vpn_peers WHERE status = 'active' AND speed_tier = 'free'"),
         'premiumPeers' => $one("SELECT COUNT(*) FROM vpn_peers WHERE status = 'active' AND speed_tier = 'premium'"),
         'servers' => $servers,
-        'people' => $people,
+        // Viewer/Support see business score only: no people's accounts,
+        // emails or private details.
+        'people' => in_array($actor['teamRole'] ?? null, ['owner', 'admin'], true) ? $people : [],
+        'teamRole' => $actor['teamRole'] ?? null,
     ]);
 }
 
 function handle_admin_users(): void
 {
-    require_signed_in_admin();
+    require_team(['admin']);
     $db = database();
     ensure_billing_schema($db);
     $statement = $db->query(
@@ -1863,7 +2205,7 @@ function handle_admin_users(): void
 
 function handle_membership_audit(): void
 {
-    require_signed_in_admin();
+    require_team(['admin']);
     $statement = database()->query(
         'SELECT audit.old_membership, audit.new_membership, audit.changed_at,
                 actor.email AS actor_email, target.email AS target_email
@@ -1887,7 +2229,7 @@ function handle_membership_audit(): void
 
 function handle_membership_change(array $payload, string $path): void
 {
-    $admin = require_signed_in_admin();
+    $admin = require_team(['admin']);
     if (!preg_match('~^/api/admin/users/([0-9]+)/membership$~D', $path, $matches)) {
         respond(404, ['error' => 'Not found.']);
     }
@@ -1924,7 +2266,7 @@ function handle_membership_change(array $payload, string $path): void
         if ($membership === 'free') {
             revoke_user_vpn_peers($db, (int)$target['id']);
         }
-        sync_owner_seats($db, (int)$target['id'], 'admin:' . $admin['id']);
+        sync_owner_seats($db, (int)$target['id'], 'team:' . ($admin['username'] ?? $admin['id']));
         $find->execute([(int)$matches[1]]);
         respond(200, ['user' => public_user($find->fetch())]);
     } catch (Throwable $error) {
@@ -2772,6 +3114,7 @@ function public_seat(array $seat): array
         'id' => (int)$seat['id'],
         'email' => $seat['invite_email'],
         'name' => $seat['member_name'] ?? null,
+        'username' => $seat['invite_username'] ?? ($seat['member_username'] ?? null),
         'status' => $seat['status'],
         'invitedAt' => $seat['created_at'],
         'expiresAt' => $seat['expires_at'] ?? null,
@@ -2782,6 +3125,7 @@ function public_seat(array $seat): array
 function seat_state_payload(PDO $db, array $user): array
 {
     ensure_billing_schema($db);
+    ensure_team_schema($db);
     // Lazy propagation: a passed Sham Cash period / downgrade is applied
     // when the owner or a member next loads their account.
     sync_owner_seats($db, (int)$user['id']);
@@ -2804,7 +3148,7 @@ function seat_state_payload(PDO $db, array $user): array
     $capacity = seat_capacity(is_string($owner['plan'] ?? null) ? $owner['plan'] : null);
     $canInvite = seat_owner_is_active($owner) && $capacity > 1 && !$mySeat;
     $seatsStmt = $db->prepare(
-        "SELECT s.*, m.name AS member_name FROM plan_seats s
+        "SELECT s.*, m.name AS member_name, m.username AS member_username FROM plan_seats s
          LEFT JOIN users m ON m.id = s.member_user_id
          WHERE s.owner_user_id = ? AND s.status IN ('invited', 'active')
          ORDER BY s.created_at ASC, s.id ASC"
@@ -2821,7 +3165,23 @@ function seat_state_payload(PDO $db, array $user): array
     } elseif ($capacity <= 1) {
         $message = 'Singular is for 1 person. Upgrade to Family Pack or Business Pack to add people.';
     }
+    $pendingStmt = $db->prepare(
+        "SELECT s.id, s.expires_at, o.name AS owner_name, o.username AS owner_username, o.plan AS owner_plan
+         FROM plan_seats s JOIN users o ON o.id = s.owner_user_id
+         WHERE s.member_user_id = ? AND s.status = 'invited'
+           AND (s.expires_at IS NULL OR s.expires_at > UTC_TIMESTAMP())
+         ORDER BY s.created_at ASC"
+    );
+    $pendingStmt->execute([$user['id']]);
+    $pendingInvites = array_map(static fn(array $row): array => [
+        'id' => (int)$row['id'],
+        'ownerName' => $row['owner_name'],
+        'ownerUsername' => $row['owner_username'],
+        'planName' => plan_display_name($row['owner_plan']),
+        'expiresAt' => $row['expires_at'],
+    ], $pendingStmt->fetchAll());
     return [
+        'pendingInvites' => $pendingInvites,
         'plan' => $owner['plan'] ?? null,
         'planName' => plan_display_name(is_string($owner['plan'] ?? null) ? $owner['plan'] : null),
         'seatsTotal' => $capacity,
@@ -2931,8 +3291,25 @@ function handle_seat_invite(array $payload): void
     $user = current_user();
     if (!$user) { respond(401, ['error' => 'Sign in to add people.']); }
     $email = strtolower(trim((string)($payload['email'] ?? '')));
+    $inviteUsername = normalize_username($payload['username'] ?? null);
+    $dbEarly = database();
+    ensure_team_schema($dbEarly);
+    if ($inviteUsername !== '') {
+        if (username_error($inviteUsername) !== null) {
+            respond(400, ['error' => 'Enter their exact username.']);
+        }
+        $byUsername = $dbEarly->prepare(
+            "SELECT * FROM users WHERE username = ? AND disabled = 0 AND role = 'user' LIMIT 1"
+        );
+        $byUsername->execute([$inviteUsername]);
+        $found = $byUsername->fetch();
+        if (!$found) {
+            respond(404, ['error' => 'No account with that username. They must create their account first, or invite by email.']);
+        }
+        $email = strtolower((string)$found['email']);
+    }
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
-        respond(400, ['error' => 'Enter a valid email address for the person you are adding.']);
+        respond(400, ['error' => 'Enter a valid email address or username for the person you are adding.']);
     }
     if ($email === strtolower((string)$user['email'])) {
         respond(400, ['error' => 'That is your own email — your seat is already counted.']);
@@ -2993,12 +3370,13 @@ function handle_seat_invite(array $payload): void
             respond(409, ['error' => 'All ' . $capacity . ' seats are used (including pending invites). Remove someone first.']);
         }
         $insert = $db->prepare(
-            "INSERT INTO plan_seats (owner_user_id, invite_email, token_hash, status, expires_at, created_at, updated_at)
-             VALUES (?, ?, ?, 'invited', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            "INSERT INTO plan_seats (owner_user_id, member_user_id, invite_email, invite_username, token_hash, status, expires_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'invited', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
         );
-        $insert->execute([$user['id'], $email, hash('sha256', $token)]);
+        $insert->execute([$user['id'], $inviteeRow ? (int)$inviteeRow['id'] : null,
+            $email, $inviteUsername !== '' ? $inviteUsername : null, hash('sha256', $token)]);
         $seatId = (int)$db->lastInsertId();
-        seat_audit($db, $seatId, (int)$user['id'], 'owner:' . $user['id'], 'invited', $email);
+        seat_audit($db, $seatId, (int)$user['id'], 'owner:' . $user['id'], 'invited', $inviteUsername !== '' ? '@' . $inviteUsername : $email);
         $db->commit();
     } catch (Throwable $error) {
         if ($db->inTransaction()) { $db->rollBack(); }
@@ -3186,6 +3564,75 @@ function handle_seat_accept(array $payload): void
         'user' => current_user(),
     ]);
 }
+
+function handle_seat_accept_username(array $payload): void
+{
+    $user = current_user();
+    if (!$user) { respond(401, ['error' => 'Sign in first, then accept your seat.']); }
+    $seatId = (int)($payload['seatId'] ?? 0);
+    if ($seatId <= 0) { respond(400, ['error' => 'Choose an invite to accept.']); }
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_team_schema($db);
+    seat_expire_invites($db);
+    $db->beginTransaction();
+    try {
+        $stmt = $db->prepare(
+            "SELECT * FROM plan_seats WHERE id = ? AND member_user_id = ? FOR UPDATE"
+        );
+        $stmt->execute([$seatId, $user['id']]);
+        $seat = $stmt->fetch();
+        if (!$seat || $seat['status'] !== 'invited') {
+            $db->rollBack();
+            respond(404, ['error' => 'This invite is no longer valid. Ask the plan owner to add you again.']);
+        }
+        $ownerStmt = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $ownerStmt->execute([$seat['owner_user_id']]);
+        $owner = $ownerStmt->fetch();
+        if (!$owner || !seat_owner_is_active($owner) || seat_capacity($owner['plan'] ?? null) <= 1) {
+            $db->rollBack();
+            respond(409, ['error' => 'The plan owner\'s plan is not active right now, so this seat cannot be accepted yet.']);
+        }
+        $already = $db->prepare(
+            "SELECT id FROM plan_seats WHERE member_user_id = ? AND status = 'active' AND id <> ? LIMIT 1"
+        );
+        $already->execute([$user['id'], $seatId]);
+        if ($already->fetch()) {
+            $db->rollBack();
+            respond(409, ['error' => 'You already have a seat on another plan.']);
+        }
+        $meStmt = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $meStmt->execute([$user['id']]);
+        $me = $meStmt->fetch();
+        if ($me && seat_owner_is_active($me) && ($me['subscription_status'] ?? '') !== 'seat') {
+            $db->rollBack();
+            respond(409, ['error' => 'You already have your own active paid plan, so you do not need a seat.']);
+        }
+        $upd = $db->prepare(
+            "UPDATE plan_seats SET status = 'active', token_hash = NULL,
+             accepted_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP()
+             WHERE id = ? AND status = 'invited'"
+        );
+        $upd->execute([$seatId]);
+        if ($upd->rowCount() === 0) {
+            $db->rollBack();
+            respond(409, ['error' => 'This invite was already used.']);
+        }
+        seat_audit($db, $seatId, (int)$seat['owner_user_id'], 'member:' . $user['id'],
+            'accepted', '@' . ($user['username'] ?? $user['email']));
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $error;
+    }
+    sync_owner_seats($db, (int)$seat['owner_user_id']);
+    respond(200, [
+        'message' => 'Your seat is active. You have Premium on 1 device — no payment needed.',
+        'seats' => seat_state_payload($db, $user),
+        'user' => current_user(),
+    ]);
+}
+
 
 function handle_seat_leave(): void
 {
@@ -3671,7 +4118,7 @@ function handle_shamcash_submit(array $payload): void
 
 function handle_admin_shamcash_orders(): void
 {
-    require_signed_in_admin();
+    require_team(['admin', 'support']);
     $db = database();
     ensure_shamcash_schema($db);
     $rows = $db->query(
@@ -3702,7 +4149,7 @@ function handle_admin_shamcash_orders(): void
 // Sham Cash account with that transaction ID.
 function handle_admin_shamcash_decision(array $payload, string $path): void
 {
-    $admin = require_signed_in_admin();
+    $admin = require_team(['admin', 'support']);
     if (!preg_match('~^/api/admin/shamcash/orders/([0-9]+)/decision$~D', $path, $matches)) {
         respond(404, ['error' => 'Not found.']);
     }
@@ -3727,17 +4174,17 @@ function handle_admin_shamcash_decision(array $payload, string $path): void
             "UPDATE shamcash_orders SET status = 'rejected', decided_at = UTC_TIMESTAMP(), decided_by = ?
              WHERE id = ? AND status IN ('pending','awaiting_review')"
         );
-        $upd->execute(['admin:' . $admin['id'], $order['id']]);
+        $upd->execute(['team:' . ($admin['username'] ?? $admin['id']), $order['id']]);
         if ($upd->rowCount() === 0) {
             respond(409, ['error' => 'That order was already decided.']);
         }
-        shamcash_audit($db, (int)$order['id'], 'admin:' . $admin['id'], 'rejected', '');
+        shamcash_audit($db, (int)$order['id'], 'team:' . ($admin['username'] ?? $admin['id']), 'rejected', '');
         respond(200, ['message' => 'Order rejected. No plan was activated.']);
     }
     if (empty($order['transaction_id'])) {
         respond(409, ['error' => 'The customer has not submitted a transaction ID yet.']);
     }
-    if (!shamcash_activate_order($db, $order, 'admin:' . $admin['id'])) {
+    if (!shamcash_activate_order($db, $order, 'team:' . ($admin['username'] ?? $admin['id']))) {
         respond(409, ['error' => 'That order was already decided.']);
     }
     respond(200, ['message' => 'Payment confirmed. ' . plan_display_name($order['plan']) . ' plan activated, points added, thank-you email sent.']);
@@ -3846,6 +4293,15 @@ function handle_request(): void
         if ($path === '/api/seats/accept') {
             handle_seat_accept($payload);
         }
+        if ($path === '/api/seats/accept-username') {
+            handle_seat_accept_username($payload);
+        }
+        if ($path === '/api/admin/team/add') {
+            handle_admin_team_add($payload);
+        }
+        if (preg_match('~^/api/admin/team/[0-9]+/(role|remove)$~D', $path)) {
+            handle_admin_team_action($payload, $path);
+        }
         if ($path === '/api/seats/leave') {
             handle_seat_leave();
         }
@@ -3948,6 +4404,18 @@ function handle_request(): void
     }
     if ($path === '/api/admin/membership-audit') {
         handle_membership_audit();
+    }
+    if ($path === '/api/admin/team') {
+        handle_admin_team_list();
+    }
+    if ($path === '/api/admin/team/search') {
+        handle_admin_team_search();
+    }
+    if ($path === '/api/admin/team/audit') {
+        handle_admin_team_audit();
+    }
+    if ($path === '/api/auth/username-available') {
+        handle_username_available();
     }
     if ($path === '/api/vpn/servers') {
         handle_vpn_servers();

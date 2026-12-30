@@ -13,6 +13,10 @@ return [
     // on the app subdomain (homepage stays on zalovpn.com). Both origins are
     // allowed to call the API either way.
     'app_origin' => 'https://app.zalovpn.com',
+    // Public website origin (SITE_ORIGIN env). Stripe hosted checkout sends
+    // customers back here: /vpn/?checkout=success (automatic download) or
+    // ?checkout=cancelled (back to plans).
+    'site_origin' => 'https://zalovpn.com',
     // From/support address for purchase thank-you emails (MAIL_FROM env).
     'mail' => ['from' => 'support@zalovpn.com'],
     'database' => [
