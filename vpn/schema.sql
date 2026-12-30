@@ -245,3 +245,24 @@ CREATE TABLE IF NOT EXISTS team_audit (
   KEY team_audit_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- plan_seats.invite_username VARCHAR(64) NULL is added by api.php migration.
+
+-- Admin account controls: suspend + free upgrade (api.php migration adds
+-- these automatically; listed here for manual setup/review).
+-- ALTER TABLE users ADD COLUMN suspended_at DATETIME NULL;
+-- ALTER TABLE users ADD COLUMN suspended_reason VARCHAR(500) NULL;
+-- ALTER TABLE users ADD COLUMN suspended_until DATETIME NULL;
+-- ALTER TABLE users ADD COLUMN free_grant_plan VARCHAR(32) NULL;
+-- ALTER TABLE users ADD COLUMN free_grant_until DATETIME NULL;
+-- ALTER TABLE users ADD COLUMN free_grant_by BIGINT UNSIGNED NULL;
+-- Free upgrade = membership premium + subscription_status 'comp' +
+-- current_period_end = free_grant_until. No payment, no revenue.
+CREATE TABLE IF NOT EXISTS account_audit (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  actor_user_id BIGINT UNSIGNED NULL,
+  target_user_id BIGINT UNSIGNED NULL,
+  action VARCHAR(64) NOT NULL,
+  detail VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL,
+  KEY account_audit_created (created_at),
+  KEY account_audit_target (target_user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

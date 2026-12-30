@@ -164,14 +164,14 @@
           </form>
           <form id="forgot-form" hidden>
             <h2 class="form-title">Reset your password</h2>
-            <p class="card-copy">Enter your account email. If an account exists, we email a reset link that works for one hour.</p>
+            <p class="card-copy">Enter your account email. If an account exists, we email you a reset link from support@zalovpn.com. The link works <strong>once</strong>, for <strong>one hour</strong>. Check spam/junk if you do not see it in a few minutes.</p>
             <div class="field"><label for="forgot-email">Email</label><input id="forgot-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
             <button class="primary" type="submit">Email me a reset link</button>
             <button class="link-button" id="forgot-back" type="button">Back to sign in</button>
           </form>
           <form id="reset-form" hidden>
             <h2 class="form-title">Choose a new password</h2>
-            <p class="card-copy">12–72 characters. Resetting signs you out on every device.</p>
+            <p class="card-copy">Choose a new password: 12–72 characters. This link works once. Resetting signs you out on every device, then sign in with the new password.</p>
             <div class="field"><label for="reset-password">New password</label><input id="reset-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button class="show-password" type="button" data-show-password="reset-password" aria-pressed="false">Show password</button></div>
             <button class="primary" type="submit">Set new password</button>
           </form>
@@ -851,7 +851,7 @@
             method: "POST",
             body: JSON.stringify({ email: forgotForm.elements.email.value.trim() })
           });
-          showStatus(result.message || "If an account exists for that email, a reset link is on its way.", "success");
+          showStatus((result.message || "If an account exists for that email, a reset link is on its way.") + " Check your inbox and spam/junk.", "success");
         } catch (error) { showStatus(error.message, "error"); }
         finally { button.disabled = false; }
       });

@@ -253,6 +253,74 @@ function require_admin_ip(): void
     }
 }
 
+// ---- Account controls: suspend + free upgrade (admin page) --------------
+// Owner/Admin suspend a customer (reason + optional days) or grant a plan
+// free for chosen months. Suspended = no login, no VPN, no checkout,
+// sessions + VPN peers revoked. Free grant = subscription_status 'comp'
+// (no payment, no revenue counted), auto-expires to Free.
+
+function suspension_active(array $row): bool
+{
+    if (empty($row['suspended_at'])) { return false; }
+    $until = $row['suspended_until'] ?? null;
+    return !is_string($until) || $until === '' || strtotime($until . ' UTC') > time();
+}
+
+function suspension_message(array $row): string
+{
+    $msg = 'Your account is suspended.';
+    $until = $row['suspended_until'] ?? null;
+    if (is_string($until) && $until !== '') {
+        $msg .= ' You can sign in again after ' . gmdate('F j, Y', strtotime($until . ' UTC')) . '.';
+    }
+    $reason = trim((string)($row['suspended_reason'] ?? ''));
+    if ($reason !== '') { $msg .= ' Reason: ' . $reason; }
+    $msg .= ' Contact support@zalovpn.com if you think this is a mistake.';
+    return $msg;
+}
+
+function account_audit(PDO $db, ?int $actorId, ?int $targetId, string $action, string $detail = ''): void
+{
+    $stmt = $db->prepare(
+        'INSERT INTO account_audit (actor_user_id, target_user_id, action, detail, created_at)
+         VALUES (?, ?, ?, ?, UTC_TIMESTAMP())'
+    );
+    $stmt->execute([$actorId, $targetId, $action, substr($detail, 0, 500)]);
+}
+
+// Lazy expiry: timed suspension ends, free grant ends -> back to Free.
+function expire_account_controls(PDO $db, array $row): array
+{
+    $id = (int)($row['id'] ?? 0);
+    if ($id <= 0) { return $row; }
+    if (!empty($row['suspended_at']) && !suspension_active($row)) {
+        $db->prepare('UPDATE users SET suspended_at = NULL, suspended_reason = NULL, suspended_until = NULL WHERE id = ?')
+            ->execute([$id]);
+        account_audit($db, null, $id, 'suspension_expired', 'Timed suspension ended');
+        $row['suspended_at'] = $row['suspended_reason'] = $row['suspended_until'] = null;
+    }
+    if (($row['subscription_status'] ?? '') === 'comp') {
+        $until = $row['free_grant_until'] ?? ($row['current_period_end'] ?? null);
+        if (is_string($until) && $until !== '' && strtotime($until . ' UTC') <= time()) {
+            $db->prepare(
+                "UPDATE users SET membership = 'free', plan = NULL, plan_interval = NULL,
+                 subscription_status = 'comp_ended', current_period_end = NULL,
+                 cancel_at_period_end = 0, canceled_at = NULL,
+                 free_grant_plan = NULL, free_grant_until = NULL, free_grant_by = NULL
+                 WHERE id = ? AND subscription_status = 'comp'"
+            )->execute([$id]);
+            account_audit($db, null, $id, 'free_grant_expired', 'Free upgrade ended, back to Free');
+            revoke_user_vpn_peers($db, $id);
+            sync_owner_seats($db, $id, 'system');
+            $row['membership'] = 'free';
+            $row['plan'] = $row['plan_interval'] = $row['current_period_end'] = null;
+            $row['subscription_status'] = 'comp_ended';
+            $row['free_grant_plan'] = $row['free_grant_until'] = $row['free_grant_by'] = null;
+        }
+    }
+    return $row;
+}
+
 function public_user(array $row): array
 {
     return [
@@ -272,6 +340,12 @@ function public_user(array $row): array
         'currentPeriodEnd' => $row['current_period_end'] ?? null,
         'cancelAtPeriodEnd' => !empty($row['cancel_at_period_end']),
         'canceledAt' => $row['canceled_at'] ?? null,
+        'suspended' => suspension_active($row),
+        'suspendedAt' => $row['suspended_at'] ?? null,
+        'suspendedReason' => $row['suspended_reason'] ?? null,
+        'suspendedUntil' => $row['suspended_until'] ?? null,
+        'freeGrantPlan' => $row['free_grant_plan'] ?? null,
+        'freeGrantUntil' => $row['free_grant_until'] ?? null,
         'points' => isset($row['points_balance']) ? (int)$row['points_balance'] : 0,
         'freePoints' => [
             'balance' => isset($row['free_points_balance']) ? (int)$row['free_points_balance'] : 0,
@@ -307,6 +381,13 @@ function current_user(): ?array
     if (!$row) {
         $delete = $db->prepare('DELETE FROM account_sessions WHERE token_hash = ?');
         $delete->execute([$tokenHash]);
+        return null;
+    }
+    $row = expire_account_controls($db, $row);
+    if (suspension_active($row)) {
+        // Suspended: session is dead even if it predates the suspension.
+        $delete = $db->prepare('DELETE FROM account_sessions WHERE user_id = ?');
+        $delete->execute([(int)$row['id']]);
         return null;
     }
     $touch = $db->prepare('UPDATE account_sessions SET last_seen_at = UTC_TIMESTAMP() WHERE token_hash = ?');
@@ -355,6 +436,12 @@ function require_signed_in_member(): array
     }
     if ($user['role'] !== 'user') {
         respond(403, ['error' => 'Test checkout is available to member accounts only.']);
+    }
+    if (!empty($user['suspended'])) {
+        respond(403, ['error' => suspension_message([
+            'suspended_until' => $user['suspendedUntil'] ?? null,
+            'suspended_reason' => $user['suspendedReason'] ?? null,
+        ])]);
     }
     return $user;
 }
@@ -580,6 +667,12 @@ function ensure_billing_schema(PDO $db): void
         'current_period_end' => "DATETIME NULL",
         'cancel_at_period_end' => "TINYINT(1) NOT NULL DEFAULT 0",
         'canceled_at' => "DATETIME NULL",
+        'suspended_at' => "DATETIME NULL",
+        'suspended_reason' => "VARCHAR(500) NULL",
+        'suspended_until' => "DATETIME NULL",
+        'free_grant_plan' => "VARCHAR(32) NULL",
+        'free_grant_until' => "DATETIME NULL",
+        'free_grant_by' => "BIGINT UNSIGNED NULL",
     ];
     $existing = [];
     foreach ($db->query("SHOW COLUMNS FROM users")->fetchAll() as $row) {
@@ -590,6 +683,16 @@ function ensure_billing_schema(PDO $db): void
             $db->exec("ALTER TABLE users ADD COLUMN $name $definition");
         }
     }
+    $db->exec("CREATE TABLE IF NOT EXISTS account_audit (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        actor_user_id BIGINT UNSIGNED NULL,
+        target_user_id BIGINT UNSIGNED NULL,
+        action VARCHAR(64) NOT NULL,
+        detail VARCHAR(500) NULL,
+        created_at DATETIME NOT NULL,
+        KEY account_audit_created (created_at),
+        KEY account_audit_target (target_user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $db->exec("CREATE TABLE IF NOT EXISTS stripe_webhook_events (
         stripe_event_id VARCHAR(64) NOT NULL PRIMARY KEY,
         event_type VARCHAR(100) NOT NULL,
@@ -1654,6 +1757,7 @@ function handle_login(array $payload, bool $adminOnly = false): void
         $ip = 'unknown';
     }
     $db = database();
+    ensure_billing_schema($db);
     ensure_team_schema($db);
     $db->beginTransaction();
     try {
@@ -1739,6 +1843,15 @@ function handle_login(array $payload, bool $adminOnly = false): void
                 : 'Username/email or password is incorrect.']);
         }
 
+        $user = expire_account_controls($db, $user);
+        if (suspension_active($user)) {
+            $clear = $db->prepare('DELETE FROM login_attempts WHERE ip_address = ? AND email = ?');
+            $clear->execute([$ip, $email]);
+            $sessions = $db->prepare('DELETE FROM account_sessions WHERE user_id = ?');
+            $sessions->execute([(int)$user['id']]);
+            $db->commit();
+            respond(403, ['error' => suspension_message($user), 'suspended' => true]);
+        }
         $clear = $db->prepare('DELETE FROM login_attempts WHERE ip_address = ? AND email = ?');
         $clear->execute([$ip, $email]);
         if ($adminOnly && empty($user['username'])) {
@@ -1817,6 +1930,50 @@ function app_origin_url(): string
     return 'https://zalovpn.com';
 }
 
+// Customer-facing origin: reset links must land on zalovpn.com, never on
+// the backend/free domain.
+function site_origin_url(): string
+{
+    global $config;
+    $origin = $config['site_origin'] ?? 'https://zalovpn.com';
+    if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)) {
+        return $origin;
+    }
+    return 'https://zalovpn.com';
+}
+
+// Create a one-hour, single-use reset token (hashed in DB) and email the
+// link. Returns true only if mail() accepted it. NOTE: sending needs a
+// working support@zalovpn.com mailbox/SMTP — free hosts often disable
+// mail(), in which case this returns false and no email arrives.
+function send_password_reset_link(PDO $db, array $user): bool
+{
+    // Invalidate older unused links so only the newest works.
+    $db->prepare('UPDATE password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL')
+        ->execute([$user['id']]);
+    $token = bin2hex(random_bytes(32));
+    $db->prepare(
+        'INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
+         VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())'
+    )->execute([$user['id'], hash('sha256', $token)]);
+    $link = site_origin_url() . '/vpn/account.html?reset=' . $token;
+    $from = mail_from_address();
+    $subject = 'Reset your Zalo VPN password';
+    $text = "Hi {$user['name']},\n\n"
+        . "Someone asked to reset the password for your Zalo VPN account.\n"
+        . "Open this link within one hour to choose a new password:\n\n$link\n\n"
+        . "The link works once. Resetting signs you out on every device.\n"
+        . "If this was not you, ignore this email — your password stays the same.\n\n"
+        . "Zalo VPN · support@zalovpn.com\n";
+    $headers = "From: Zalo VPN <$from>\r\nReply-To: $from\r\n"
+        . "Content-Type: text/plain; charset=utf-8\r\n";
+    $sent = mail($user['email'], $subject, $text, $headers);
+    if (!$sent) {
+        error_log('Zalo VPN password reset email could not be sent (mail/SMTP not configured?).');
+    }
+    return $sent;
+}
+
 function handle_password_reset_request(array $payload): void
 {
     // Always the same response, whether or not the account exists, so this
@@ -1842,25 +1999,7 @@ function handle_password_reset_request(array $payload): void
     if ((int)$recent->fetchColumn() >= 3) {
         respond(200, $generic);
     }
-    $token = bin2hex(random_bytes(32));
-    $insert = $db->prepare(
-        'INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
-         VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())'
-    );
-    $insert->execute([$user['id'], hash('sha256', $token)]);
-    $link = app_origin_url() . '/account.html?reset=' . $token;
-    $from = mail_from_address();
-    $subject = 'Reset your Zalo VPN password';
-    $text = "Hi {$user['name']},\n\n"
-        . "Someone asked to reset the password for your Zalo VPN account.\n"
-        . "Open this link within one hour to choose a new password:\n\n$link\n\n"
-        . "If this was not you, ignore this email — your password stays the same.\n\n"
-        . "Zalo VPN · support@zalovpn.com\n";
-    $headers = "From: Zalo VPN <$from>\r\nReply-To: $from\r\n"
-        . "Content-Type: text/plain; charset=utf-8\r\n";
-    if (!mail($user['email'], $subject, $text, $headers)) {
-        error_log('Zalo VPN password reset email could not be sent.');
-    }
+    send_password_reset_link($db, $user);
     respond(200, $generic);
 }
 
@@ -2080,16 +2219,30 @@ function handle_admin_stats(): void
         $mrrCents += $n * ($interval === 'annual' ? $amount / 12 : $amount);
     }
     $seatMembers = $one("SELECT COUNT(*) FROM users WHERE disabled = 0 AND subscription_status = 'seat' AND membership = 'premium'");
-    $premiumTotal = $paidCount + $seatMembers;
+    // Free upgrades (comp): premium access, zero revenue.
+    $compOwners = $db->query(
+        "SELECT plan, COUNT(*) AS n FROM users
+         WHERE disabled = 0 AND membership = 'premium' AND subscription_status = 'comp'
+           AND (free_grant_until IS NULL OR free_grant_until > UTC_TIMESTAMP())
+         GROUP BY plan"
+    )->fetchAll();
+    $compCount = 0;
+    foreach ($compOwners as $row) {
+        if (isset($byPlan[(string)($row['plan'] ?? '')])) { $byPlan[(string)$row['plan']] += (int)$row['n']; }
+        $compCount += (int)$row['n'];
+    }
+    $suspendedCount = $one("SELECT COUNT(*) FROM users WHERE disabled = 0 AND suspended_at IS NOT NULL AND (suspended_until IS NULL OR suspended_until > UTC_TIMESTAMP())");
+    $premiumTotal = $paidCount + $seatMembers + $compCount;
     $points = $one("SELECT COALESCE(SUM(remaining_points),0) FROM points_lots WHERE remaining_points > 0 AND expires_at > UTC_TIMESTAMP()");
     $seatsUsed = $one("SELECT COUNT(*) FROM plan_seats WHERE status IN ('invited','active')");
     $seatCapacity = 0;
-    foreach ($db->query("SELECT plan FROM users WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing') AND plan IN ('family','business')")->fetchAll() as $row) {
+    foreach ($db->query("SELECT plan FROM users WHERE disabled = 0 AND membership = 'premium' AND subscription_status IN ('active','trialing','comp') AND plan IN ('family','business')")->fetchAll() as $row) {
         $seatCapacity += max(0, seat_capacity((string)$row['plan']) - 1);
     }
     // People list: every account with name/email/plan + live presence.
     $peopleRows = $db->query(
-        "SELECT users.id, users.name, users.email, users.membership, users.role, users.plan,
+        "SELECT users.id, users.name, users.email, users.username, users.membership, users.role, users.plan,
+                users.suspended_at, users.suspended_reason, users.suspended_until,
                 users.plan_interval, users.subscription_status, users.created_at, users.last_login_at,
                 (SELECT MAX(last_seen_at) FROM presence_sessions WHERE user_id = users.id) AS presence_at,
                 (SELECT page FROM presence_sessions WHERE user_id = users.id ORDER BY last_seen_at DESC LIMIT 1) AS presence_page,
@@ -2111,6 +2264,8 @@ function handle_admin_stats(): void
             && in_array($row['subscription_status'] ?? '', ['active', 'trialing'], true)) {
             $planLabel = plan_display_name((string)$row['plan'])
                 . ' (' . (($row['plan_interval'] ?? '') === 'annual' ? 'yearly' : 'monthly') . ')';
+        } elseif (($row['subscription_status'] ?? '') === 'comp') {
+            $planLabel = plan_display_name((string)($row['plan'] ?? '')) . ' (free upgrade)';
         } elseif (($row['membership'] ?? '') === 'premium') {
             $planLabel = 'Premium (manual)';
         }
@@ -2121,6 +2276,10 @@ function handle_admin_stats(): void
             'lastSeenAt' => $row['presence_at'] ?? $row['last_login_at'],
             'seatOwnerEmail' => $row['seat_owner_email'] ?? null,
             'createdAt' => $row['created_at'],
+            'username' => $row['username'] ?? null,
+            'suspended' => suspension_active($row),
+            'suspendedReason' => $row['suspended_reason'] ?? null,
+            'suspendedUntil' => $row['suspended_until'] ?? null,
         ];
     }
     $peerCounts = [];
@@ -2147,6 +2306,8 @@ function handle_admin_stats(): void
         'totalUsers' => $totalUsers,
         'freeUsers' => max(0, $totalUsers - $premiumTotal),
         'paidUsers' => $paidCount,
+        'freeGrantUsers' => $compCount,
+        'suspendedUsers' => $suspendedCount,
         'seatMembers' => $seatMembers,
         'premiumTotal' => $premiumTotal,
         'byPlan' => $byPlan,
@@ -2176,6 +2337,7 @@ function handle_admin_users(): void
     require_team(['admin']);
     $db = database();
     ensure_billing_schema($db);
+    ensure_team_schema($db);
     $statement = $db->query(
         'SELECT users.*,
             (SELECT COUNT(*) FROM account_sessions
@@ -2192,6 +2354,7 @@ function handle_admin_users(): void
     );
     $users = [];
     foreach ($statement->fetchAll() as $row) {
+        $row = expire_account_controls($db, $row);
         $users[] = array_merge(public_user($row), [
             'activeSessions' => (int)$row['active_sessions'],
             'seatsUsed' => 1 + (int)($row['seats_taken'] ?? 0),
@@ -2224,7 +2387,32 @@ function handle_membership_audit(): void
             'changedAt' => $row['changed_at'],
         ];
     }
-    respond(200, ['changes' => $changes]);
+    $accountChanges = [];
+    try {
+        $stmt = database()->query(
+            'SELECT audit.action, audit.detail, audit.created_at,
+                    actor.email AS actor_email, actor.username AS actor_username,
+                    target.email AS target_email, target.username AS target_username
+             FROM account_audit AS audit
+             LEFT JOIN users AS actor ON actor.id = audit.actor_user_id
+             LEFT JOIN users AS target ON target.id = audit.target_user_id
+             ORDER BY audit.id DESC LIMIT 100'
+        );
+        foreach ($stmt->fetchAll() as $row) {
+            $accountChanges[] = [
+                'actorEmail' => $row['actor_email'],
+                'actorUsername' => $row['actor_username'] ?? null,
+                'targetEmail' => $row['target_email'],
+                'targetUsername' => $row['target_username'] ?? null,
+                'action' => $row['action'],
+                'detail' => $row['detail'],
+                'changedAt' => $row['created_at'],
+            ];
+        }
+    } catch (Throwable $ignored) {
+        $accountChanges = [];
+    }
+    respond(200, ['changes' => $changes, 'accountChanges' => $accountChanges]);
 }
 
 function handle_membership_change(array $payload, string $path): void
@@ -2277,6 +2465,263 @@ function handle_membership_change(array $payload, string $path): void
     }
 }
 
+
+
+// POST /api/admin/users/{id}/suspend {reason, days?} — Owner/Admin only.
+// days empty/0 = until unsuspended. Sessions + VPN peers revoked now.
+function handle_admin_suspend(array $payload, string $path): void
+{
+    $actor = require_team(['admin']);
+    if (!preg_match('~^/api/admin/users/([0-9]+)/suspend$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $reason = is_string($payload['reason'] ?? null) ? trim($payload['reason']) : '';
+    if ($reason === '' || strlen($reason) > 500) {
+        respond(400, ['error' => 'Write a reason for the suspension (the customer sees it).']);
+    }
+    $days = $payload['days'] ?? null;
+    if ($days !== null && $days !== '' && (!is_numeric($days) || (int)$days < 0 || (int)$days > 3650)) {
+        respond(400, ['error' => 'Days must be between 1 and 3650, or empty for until you unsuspend.']);
+    }
+    $days = ($days === null || $days === '') ? 0 : (int)$days;
+
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_team_schema($db);
+    $db->beginTransaction();
+    try {
+        $find = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $find->execute([(int)$matches[1]]);
+        $target = $find->fetch();
+        if (!$target || (int)$target['disabled'] === 1) {
+            $db->rollBack();
+            respond(404, ['error' => 'That account does not exist or is disabled.']);
+        }
+        if (($target['role'] ?? '') === 'admin' || ($target['username'] ?? '') === ADMIN_USERNAME) {
+            $db->rollBack();
+            respond(403, ['error' => 'The owner account (zaloadmin1) cannot be suspended.']);
+        }
+        if ((int)$target['id'] === (int)$actor['id']) {
+            $db->rollBack();
+            respond(403, ['error' => 'You cannot suspend your own account.']);
+        }
+        $until = $days > 0 ? gmdate('Y-m-d H:i:s', time() + $days * 86400) : null;
+        $db->prepare('UPDATE users SET suspended_at = UTC_TIMESTAMP(), suspended_reason = ?, suspended_until = ? WHERE id = ?')
+            ->execute([$reason, $until, $target['id']]);
+        $db->prepare('DELETE FROM account_sessions WHERE user_id = ?')->execute([(int)$target['id']]);
+        account_audit($db, (int)$actor['id'], (int)$target['id'], 'suspended',
+            $reason . ($days > 0 ? " ({$days} days, until {$until} UTC)" : ' (until unsuspended)'));
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $error;
+    }
+    revoke_user_vpn_peers($db, (int)$matches[1]);
+    sync_owner_seats($db, (int)$matches[1], 'team:' . ($actor['username'] ?? $actor['id']));
+    $find = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $find->execute([(int)$matches[1]]);
+    respond(200, [
+        'message' => 'Account suspended. They are signed out everywhere and cannot sign in, connect, or check out.',
+        'user' => public_user($find->fetch()),
+    ]);
+}
+
+// POST /api/admin/users/{id}/unsuspend — Owner/Admin only.
+function handle_admin_unsuspend(array $payload, string $path): void
+{
+    $actor = require_team(['admin']);
+    if (!preg_match('~^/api/admin/users/([0-9]+)/unsuspend$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $find = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $find->execute([(int)$matches[1]]);
+    $target = $find->fetch();
+    if (!$target) {
+        respond(404, ['error' => 'That account does not exist.']);
+    }
+    $db->prepare('UPDATE users SET suspended_at = NULL, suspended_reason = NULL, suspended_until = NULL WHERE id = ?')
+        ->execute([(int)$target['id']]);
+    account_audit($db, (int)$actor['id'], (int)$target['id'], 'unsuspended', 'Suspension removed by admin');
+    sync_owner_seats($db, (int)$target['id'], 'team:' . ($actor['username'] ?? $actor['id']));
+    $find->execute([(int)$matches[1]]);
+    respond(200, [
+        'message' => 'Account unsuspended. They can sign in again.',
+        'user' => public_user($find->fetch()),
+    ]);
+}
+
+// POST /api/admin/users/{id}/free-upgrade {plan, months} — Owner/Admin.
+// Grant Singular/Family/Business free, no payment. months 1-36.
+// POST /api/admin/users/{id}/free-downgrade — back to Free now.
+function handle_admin_free_upgrade(array $payload, string $path): void
+{
+    $actor = require_team(['admin']);
+    if (!preg_match('~^/api/admin/users/([0-9]+)/free-upgrade$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $plan = $payload['plan'] ?? null;
+    $months = $payload['months'] ?? null;
+    if (!is_string($plan) || !isset(plan_catalog()[$plan])) {
+        respond(400, ['error' => 'Choose Singular, Family, or Business.']);
+    }
+    if (!is_numeric($months) || (int)$months < 1 || (int)$months > 36) {
+        respond(400, ['error' => 'Months must be between 1 and 36.']);
+    }
+    $months = (int)$months;
+
+    $db = database();
+    ensure_billing_schema($db);
+    ensure_team_schema($db);
+    $db->beginTransaction();
+    try {
+        $find = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $find->execute([(int)$matches[1]]);
+        $target = $find->fetch();
+        if (!$target || (int)$target['disabled'] === 1) {
+            $db->rollBack();
+            respond(404, ['error' => 'That account does not exist or is disabled.']);
+        }
+        if (($target['role'] ?? '') === 'admin') {
+            $db->rollBack();
+            respond(403, ['error' => 'The owner account does not need a free upgrade.']);
+        }
+        $target = expire_account_controls($db, $target);
+        if (in_array($target['subscription_status'] ?? '', ['active', 'trialing'], true)
+            && ($target['membership'] ?? '') === 'premium') {
+            $db->rollBack();
+            respond(409, ['error' => 'They already have a paid plan. A free upgrade would overwrite it, so it was not applied.']);
+        }
+        if (($target['subscription_status'] ?? '') === 'seat') {
+            $db->rollBack();
+            respond(409, ['error' => 'They have Premium through a Family/Business seat. Remove them from that seat first, then grant their own free plan.']);
+        }
+        // Extend from current free-grant end if still running, else from now.
+        $base = time();
+        if (($target['subscription_status'] ?? '') === 'comp'
+            && !empty($target['free_grant_until'])
+            && strtotime($target['free_grant_until'] . ' UTC') > $base) {
+            $base = strtotime($target['free_grant_until'] . ' UTC');
+        }
+        $until = gmdate('Y-m-d H:i:s', strtotime("+{$months} months", $base));
+        $db->prepare(
+            "UPDATE users SET membership = 'premium', plan = ?, plan_interval = 'monthly',
+             subscription_status = 'comp', current_period_end = ?,
+             cancel_at_period_end = 0, canceled_at = NULL,
+             free_grant_plan = ?, free_grant_until = ?, free_grant_by = ?
+             WHERE id = ?"
+        )->execute([$plan, $until, $plan, $until, (int)$actor['id'], (int)$target['id']]);
+        account_audit($db, (int)$actor['id'], (int)$target['id'], 'free_upgrade',
+            plan_display_name($plan) . " free for {$months} month" . ($months === 1 ? '' : 's') . ", until {$until} UTC. No payment.");
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $error;
+    }
+    sync_owner_seats($db, (int)$matches[1], 'team:' . ($actor['username'] ?? $actor['id']));
+    $find = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $find->execute([(int)$matches[1]]);
+    respond(200, [
+        'message' => plan_display_name($plan) . " granted free for {$months} month" . ($months === 1 ? '' : 's') . '. No payment taken.',
+        'user' => public_user($find->fetch()),
+    ]);
+}
+
+function handle_admin_free_downgrade(array $payload, string $path): void
+{
+    $actor = require_team(['admin']);
+    if (!preg_match('~^/api/admin/users/([0-9]+)/free-downgrade$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $db->beginTransaction();
+    try {
+        $find = $db->prepare('SELECT * FROM users WHERE id = ? FOR UPDATE');
+        $find->execute([(int)$matches[1]]);
+        $target = $find->fetch();
+        if (!$target) {
+            $db->rollBack();
+            respond(404, ['error' => 'That account does not exist.']);
+        }
+        if (in_array($target['subscription_status'] ?? '', ['active', 'trialing'], true)
+            && ($target['membership'] ?? '') === 'premium') {
+            $db->rollBack();
+            respond(409, ['error' => 'They have a paid plan, not a free upgrade. Paid plans end through subscription cancellation, not here.']);
+        }
+        if (($target['subscription_status'] ?? '') === 'seat') {
+            $db->rollBack();
+            respond(409, ['error' => 'Their Premium comes from a seat. The seat owner removes them, or they leave the seat.']);
+        }
+        $was = ($target['subscription_status'] ?? '') === 'comp'
+            ? plan_display_name((string)($target['free_grant_plan'] ?? $target['plan'] ?? ''))
+            : (($target['membership'] ?? '') === 'premium' ? 'Premium (manual)' : 'Free');
+        $db->prepare(
+            "UPDATE users SET membership = 'free', plan = NULL, plan_interval = NULL,
+             subscription_status = 'comp_ended', current_period_end = NULL,
+             cancel_at_period_end = 0, canceled_at = NULL,
+             free_grant_plan = NULL, free_grant_until = NULL, free_grant_by = NULL
+             WHERE id = ?"
+        )->execute([(int)$target['id']]);
+        account_audit($db, (int)$actor['id'], (int)$target['id'], 'free_downgrade',
+            "Removed {$was}, back to Free");
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) { $db->rollBack(); }
+        throw $error;
+    }
+    revoke_user_vpn_peers($db, (int)$matches[1]);
+    sync_owner_seats($db, (int)$matches[1], 'team:' . ($actor['username'] ?? $actor['id']));
+    $find = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $find->execute([(int)$matches[1]]);
+    respond(200, [
+        'message' => 'Back to Free. Premium access and seats ended.',
+        'user' => public_user($find->fetch()),
+    ]);
+}
+
+
+
+// POST /api/admin/users/{id}/reset-password — Owner/Admin only.
+// Emails the customer a one-hour, single-use reset link. The admin never
+// sees the link or any password. Audit-logged. Sending needs the
+// support@zalovpn.com mailbox/SMTP; if mail fails we say so plainly.
+function handle_admin_reset_password(array $payload, string $path): void
+{
+    $actor = require_team(['admin']);
+    if (!preg_match('~^/api/admin/users/([0-9]+)/reset-password$~D', $path, $matches)) {
+        respond(404, ['error' => 'Not found.']);
+    }
+    $db = database();
+    ensure_billing_schema($db);
+    $find = $db->prepare('SELECT id, name, email, username, role, disabled FROM users WHERE id = ? LIMIT 1');
+    $find->execute([(int)$matches[1]]);
+    $target = $find->fetch();
+    if (!$target || (int)$target['disabled'] === 1) {
+        respond(404, ['error' => 'That account does not exist or is disabled.']);
+    }
+    if (($target['role'] ?? '') === 'admin' || ($target['username'] ?? '') === ADMIN_USERNAME) {
+        respond(403, ['error' => 'The owner password is reset only through the owner recovery flow, not this button.']);
+    }
+    $recent = $db->prepare(
+        'SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)'
+    );
+    $recent->execute([$target['id']]);
+    if ((int)$recent->fetchColumn() >= 3) {
+        respond(429, ['error' => 'Three reset links were already sent to this account in the last hour. Wait before sending another.']);
+    }
+    $sent = send_password_reset_link($db, $target);
+    account_audit($db, (int)$actor['id'], (int)$target['id'], 'password_reset_sent',
+        $sent ? 'Reset link emailed (1 hour, single use)'
+              : 'Reset link created but email could not be sent (support@ mailbox/SMTP not working yet)');
+    respond(200, [
+        'sent' => $sent,
+        'message' => $sent
+            ? 'Reset link emailed to ' . $target['email'] . '. It works once, for one hour.'
+            : 'Reset link created, but the email could not be sent. Email sending needs the support@zalovpn.com mailbox/SMTP set up first — the customer will not receive it yet.',
+    ]);
+}
 
 // ---- Social sign-in (Google + Facebook; Apple can slot in the same way) ----
 
@@ -2342,6 +2787,10 @@ function social_sign_in(string $provider, string $providerId, string $email, str
     if ($user) {
         if ((int)$user['disabled'] === 1) {
             respond(403, ['error' => 'This account is disabled.']);
+        }
+        $user = expire_account_controls($db, $user);
+        if (suspension_active($user)) {
+            respond(403, ['error' => suspension_message($user), 'suspended' => true]);
         }
         if (empty($user[$column])) {
             $link = $db->prepare("UPDATE users SET $column = ? WHERE id = ?");
@@ -2488,6 +2937,10 @@ function handle_facebook_callback(): void
     $user = $find->fetch();
     if ($user && (int)$user['disabled'] === 1) { $fail(); }
     if ($user) {
+        $user = expire_account_controls($db, $user);
+        if (suspension_active($user)) { $fail(); }
+    }
+    if ($user) {
         if (empty($user['facebook_id'])) {
             $link = $db->prepare('UPDATE users SET facebook_id = ? WHERE id = ?');
             $link->execute([$me['id'], $user['id']]);
@@ -2553,7 +3006,8 @@ function user_tier(array $account): string
 {
     $status = (string)($account['subscription_status'] ?? '');
     $active = ($account['membership'] ?? '') === 'premium'
-        && in_array($status, ['active', 'trialing', 'seat'], true)
+        && in_array($status, ['active', 'trialing', 'seat', 'comp'], true)
+        && !suspension_active($account)
         && seat_owner_is_active(array_merge($account, [
             'subscription_status' => $status === 'seat' ? 'active' : $status,
         ]));
@@ -2734,10 +3188,16 @@ function handle_vpn_config(array $payload): void
     if (!$user) {
         respond(401, ['error' => 'Sign in to connect.']);
     }
+    if (!empty($user['suspended'])) {
+        respond(403, ['error' => suspension_message([
+            'suspended_until' => $user['suspendedUntil'] ?? null,
+            'suspended_reason' => $user['suspendedReason'] ?? null,
+        ])]);
+    }
     $db = database();
     ensure_billing_schema($db);
     ensure_vpn_schema($db);
-    $stmt = $db->prepare('SELECT membership, plan, subscription_status, current_period_end FROM users WHERE id = ? LIMIT 1');
+    $stmt = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$user['id']]);
     $account = $stmt->fetch();
     if ($account && ($account['subscription_status'] ?? '') === 'seat') {
@@ -2753,6 +3213,11 @@ function handle_vpn_config(array $payload): void
     }
     if (!$account) {
         respond(401, ['error' => 'Sign in to connect.']);
+    }
+    $account = expire_account_controls($db, $account);
+    if (suspension_active($account)) {
+        revoke_user_vpn_peers($db, (int)$user['id']);
+        respond(403, ['error' => suspension_message($account)]);
     }
     $tier = user_tier($account);
     $free = free_settings();
@@ -2970,7 +3435,8 @@ function seat_capacity(?string $plan): int
 function seat_owner_is_active(array $owner): bool
 {
     if (($owner['membership'] ?? '') !== 'premium') { return false; }
-    if (!in_array($owner['subscription_status'] ?? '', ['active', 'trialing'], true)) { return false; }
+    if (!in_array($owner['subscription_status'] ?? '', ['active', 'trialing', 'comp'], true)) { return false; }
+    if (suspension_active($owner)) { return false; }
     $end = $owner['current_period_end'] ?? null;
     // Sham Cash has no auto-renew: a passed period end means access ended,
     // even though no webhook fires. Stripe cancel-at-period-end keeps
@@ -3787,6 +4253,12 @@ function handle_shamcash_order(array $payload): void
     if (!$user) {
         respond(401, ['error' => 'Sign in before paying with Sham Cash.']);
     }
+    if (!empty($user['suspended'])) {
+        respond(403, ['error' => suspension_message([
+            'suspended_until' => $user['suspendedUntil'] ?? null,
+            'suspended_reason' => $user['suspendedReason'] ?? null,
+        ])]);
+    }
     $settings = shamcash_settings();
     if (!$settings['configured']) {
         respond(503, ['error' => 'Sham Cash checkout is launching soon. Card checkout is available above.']);
@@ -4029,6 +4501,12 @@ function handle_shamcash_submit(array $payload): void
     $user = current_user();
     if (!$user) {
         respond(401, ['error' => 'Sign in before paying with Sham Cash.']);
+    }
+    if (!empty($user['suspended'])) {
+        respond(403, ['error' => suspension_message([
+            'suspended_until' => $user['suspendedUntil'] ?? null,
+            'suspended_reason' => $user['suspendedReason'] ?? null,
+        ])]);
     }
     $orderId = (int)($payload['orderId'] ?? 0);
     $transactionId = is_string($payload['transactionId'] ?? null) ? trim($payload['transactionId']) : '';
@@ -4356,6 +4834,21 @@ function handle_request(): void
         }
         if (preg_match('~^/api/admin/users/[0-9]+/membership$~D', $path)) {
             handle_membership_change($payload, $path);
+        }
+        if (preg_match('~^/api/admin/users/[0-9]+/suspend$~D', $path)) {
+            handle_admin_suspend($payload, $path);
+        }
+        if (preg_match('~^/api/admin/users/[0-9]+/unsuspend$~D', $path)) {
+            handle_admin_unsuspend($payload, $path);
+        }
+        if (preg_match('~^/api/admin/users/[0-9]+/free-upgrade$~D', $path)) {
+            handle_admin_free_upgrade($payload, $path);
+        }
+        if (preg_match('~^/api/admin/users/[0-9]+/free-downgrade$~D', $path)) {
+            handle_admin_free_downgrade($payload, $path);
+        }
+        if (preg_match('~^/api/admin/users/[0-9]+/reset-password$~D', $path)) {
+            handle_admin_reset_password($payload, $path);
         }
         respond(404, ['error' => 'Not found.']);
     }
