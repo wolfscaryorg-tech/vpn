@@ -86,6 +86,15 @@
       .pill { display: inline-flex; padding: 5px 9px; border: 1px solid #3a3b41; border-radius: 999px; background: #202126; color: #e3e3e5; font-size: 11px; font-weight: 800; }
       .pill.premium { border-color: #825221; background: #332212; color: #ffc078; }
       .pill.admin { border-color: #3e5178; background: #19233a; color: #b6ccff; }
+      .pill.suspended { border-color: #7a2e2e; background: #331616; color: #ffb3b3; }
+      .pill.comp { border-color: #2e6b4f; background: #123326; color: #9fe8c3; }
+      .row-actions { display: grid; gap: 8px; min-width: 168px; }
+      .small-button.danger { border-color: #7a2e2e; background: #331616; color: #ffb3b3; }
+      .small-button.good { border-color: #2e6b4f; background: #123326; color: #9fe8c3; }
+      .filter-select { min-height: 48px; padding: 10px 12px; border: 1px solid #393a40; border-radius: 11px; background: #0d0e11; color: white; font-size: 15px; }
+      .dialog-fields { display: grid; gap: 12px; margin-top: 16px; }
+      .dialog-fields label { display: grid; gap: 6px; color: #c9cad0; font-size: 13px; font-weight: 750; }
+      .dialog-fields input, .dialog-fields select, .dialog-fields textarea { min-height: 48px; padding: 10px 12px; border: 1px solid #393a40; border-radius: 11px; background: #0d0e11; color: white; font-size: 15px; font: inherit; }
       .small-button { min-height: 44px; padding: 8px 16px; border: 1px solid #a96827; border-radius: 11px; background: #352212; color: #ffd1a0; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
       .small-button.remove { border-color: #46474d; background: #202126; color: #d3d4d8; }
       .small-button:disabled { opacity: .55; cursor: default; }
@@ -199,6 +208,7 @@
           <div class="stat"><span>Monthly revenue score</span><strong id="mrr-count">$0</strong></div>
           <div class="stat"><span>Sham Cash waiting</span><strong id="shamcash-pending-count">0</strong></div>
           <div class="stat"><span>Plans</span><strong id="plans-count">—</strong></div>
+          <div class="stat"><span>Suspended</span><strong id="suspended-count">0</strong></div>
         </div>
 
         <section class="panel" id="team-panel" aria-label="Team">
@@ -227,8 +237,17 @@
             <button class="small-button remove" id="refresh-admin" type="button">Refresh</button>
           </div>
           <div class="panel-heading">
-            <input class="search-input" id="user-search" type="search" placeholder="Search name or email…" aria-label="Search accounts">
+            <input class="search-input" id="user-search" type="search" placeholder="Search username, email, or name…" aria-label="Search accounts by username, email, or name">
+            <select class="filter-select" id="user-filter" aria-label="Filter accounts">
+              <option value="all">All accounts</option>
+              <option value="suspended">Suspended only</option>
+              <option value="active">Not suspended</option>
+              <option value="premium">Premium</option>
+              <option value="comp">Free upgrade</option>
+              <option value="free">Free</option>
+            </select>
           </div>
+          <p class="muted" id="user-count" role="status" aria-live="polite"></p>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Member</th><th>Account</th><th>Membership</th><th>Last sign-in</th><th>Session</th><th>Action</th></tr></thead>
@@ -238,7 +257,7 @@
         </section>
 
         <section class="panel" id="audit-panel">
-          <div class="panel-heading"><h2>Recent membership changes</h2><span class="muted">Admin actions are recorded</span></div>
+          <div class="panel-heading"><h2>Recent account changes</h2><span class="muted">Suspend, free upgrade and membership actions are recorded</span></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Changed by</th><th>Member</th><th>Change</th><th>Date</th></tr></thead>
@@ -254,6 +273,7 @@
     <dialog class="dialog" id="action-dialog" aria-labelledby="dialog-title">
       <h2 id="dialog-title">Confirm</h2>
       <p id="dialog-message"></p>
+      <div class="dialog-fields" id="dialog-fields" hidden></div>
       <div class="dialog-actions">
         <button class="cancel" id="dialog-cancel" type="button">No, go back</button>
         <button class="go" id="dialog-go" type="button">Yes, confirm</button>
@@ -324,9 +344,40 @@
         });
       });
 
-      function openDialog(title, message, goText, goClass, action) {
+      function openDialog(title, message, goText, goClass, action, fields = []) {
         $("#dialog-title").textContent = title;
         $("#dialog-message").textContent = message;
+        const fieldsBox = $("#dialog-fields");
+        fieldsBox.replaceChildren();
+        fieldsBox.hidden = fields.length === 0;
+        for (const field of fields) {
+          const label = document.createElement("label");
+          label.textContent = field.label;
+          let input;
+          if (field.type === "select") {
+            input = document.createElement("select");
+            for (const [value, text] of field.options) {
+              const opt = document.createElement("option");
+              opt.value = value; opt.textContent = text;
+              input.append(opt);
+            }
+            if (field.value) input.value = field.value;
+          } else if (field.type === "textarea") {
+            input = document.createElement("textarea");
+            input.rows = 3;
+            if (field.placeholder) input.placeholder = field.placeholder;
+          } else {
+            input = document.createElement("input");
+            input.type = field.type || "text";
+            if (field.min !== undefined) input.min = field.min;
+            if (field.max !== undefined) input.max = field.max;
+            if (field.placeholder) input.placeholder = field.placeholder;
+            if (field.value !== undefined) input.value = field.value;
+          }
+          input.id = `dialog-field-${field.id}`;
+          label.append(input);
+          fieldsBox.append(label);
+        }
         const go = $("#dialog-go");
         go.textContent = goText;
         go.className = `go ${goClass}`;
@@ -342,7 +393,11 @@
         const button = event.currentTarget;
         button.disabled = true;
         try {
-          await dialogAction();
+          const values = {};
+          document.querySelectorAll("#dialog-fields [id^='dialog-field-']").forEach((el) => {
+            values[el.id.replace("dialog-field-", "")] = el.value;
+          });
+          await dialogAction(values);
           $("#action-dialog").close();
           dialogAction = null;
         } catch (error) {
@@ -490,7 +545,7 @@
           const row = document.createElement("tr");
           const empty = document.createElement("td");
           empty.colSpan = 6;
-          empty.textContent = "No accounts yet.";
+          empty.textContent = users.length ? "No accounts match your search." : "No accounts yet.";
           row.append(empty);
           body.append(row);
           return;
@@ -505,14 +560,42 @@
           email.className = "user-email";
           email.textContent = (user.username ? "@" + user.username + " · " : "") + user.email;
           member.append(name, email);
+          if (user.suspended) {
+            const badge = document.createElement("span");
+            badge.className = "pill suspended";
+            badge.textContent = user.suspendedUntil
+              ? `Suspended until ${formatDate(user.suspendedUntil)}`
+              : "Suspended";
+            const reason = document.createElement("span");
+            reason.className = "user-email";
+            reason.textContent = user.suspendedReason || "";
+            member.append(badge, reason);
+          }
           appendCell(row, member);
           const role = document.createElement("span");
           role.className = `pill${user.role === "admin" ? " admin" : ""}`;
           role.textContent = user.role === "admin" ? "Super-admin" : "Member";
           appendCell(row, role);
           const membership = document.createElement("span");
-          membership.className = `pill${user.membership === "premium" ? " premium" : ""}`;
-          membership.textContent = user.membership === "premium" ? "Premium" : "Free";
+          const planNames = { singular: "Singular", family: "Family", business: "Business" };
+          const isComp = user.subscriptionStatus === "comp";
+          membership.className = `pill${isComp ? " comp" : user.membership === "premium" ? " premium" : ""}`;
+          membership.textContent = isComp
+            ? `${planNames[user.plan] || "Premium"} · Free upgrade`
+            : user.membership === "premium"
+              ? `${planNames[user.plan] || "Premium"}${user.plan ? "" : ""}`
+              : "Free";
+          if (isComp && user.freeGrantUntil) {
+            const until = document.createElement("span");
+            until.className = "user-email";
+            until.textContent = `Free until ${formatDate(user.freeGrantUntil)}`;
+            membership.append(until);
+          } else if (user.membership === "premium" && user.currentPeriodEnd) {
+            const until = document.createElement("span");
+            until.className = "user-email";
+            until.textContent = `Until ${formatDate(user.currentPeriodEnd)}`;
+            membership.append(until);
+          }
           if (user.seatOwnerEmail) {
             const seatNote = document.createElement("span");
             seatNote.className = "user-email";
@@ -528,55 +611,152 @@
           appendCell(row, formatDate(user.lastLoginAt));
           appendCell(row, user.activeSessions > 0 ? `${user.activeSessions} valid` : "Signed out");
           const actionCell = document.createElement("td");
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = `small-button${user.membership === "premium" ? " remove" : ""}`;
-          button.textContent = user.disabled
-            ? "Account disabled"
-            : user.membership === "premium" ? "Remove Premium" : "Make Premium";
-          button.disabled = user.disabled;
-          button.addEventListener("click", () => {
-            const next = user.membership === "premium" ? "free" : "premium";
-            openDialog(
-              next === "premium" ? "Grant Premium access?" : "Remove Premium access?",
-              next === "premium"
-                ? `Give ${user.name} (${user.email}) Premium access? This updates the account only; it does not create a paid subscription.`
-                : `Remove Premium access from ${user.name} (${user.email})?`,
-              next === "premium" ? "Yes, grant Premium" : "Yes, remove Premium",
-              "orange",
-              async () => {
-                await request(`/api/admin/users/${user.id}/membership`, {
-                  method: "POST",
-                  body: JSON.stringify({ membership: next, confirmed: true })
-                });
-                setStatus("Membership updated and recorded in the audit log.");
-                await loadAdmin();
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const who = `${user.name} (${user.username ? "@" + user.username + " · " : ""}${user.email})`;
+          if (user.role === "admin") {
+            const note = document.createElement("span");
+            note.className = "muted";
+            note.textContent = "Owner — cannot suspend";
+            actions.append(note);
+          } else {
+            // Suspend / Unsuspend — next to every user.
+            const suspendBtn = document.createElement("button");
+            suspendBtn.type = "button";
+            suspendBtn.className = `small-button ${user.suspended ? "good" : "danger"}`;
+            suspendBtn.textContent = user.suspended ? "Unsuspend" : "Suspend";
+            suspendBtn.disabled = Boolean(user.disabled);
+            suspendBtn.addEventListener("click", () => {
+              if (user.suspended) {
+                openDialog("Unsuspend this account?",
+                  `${who} can sign in, connect, and check out again right away.`,
+                  "Yes, unsuspend", "", async () => {
+                    const done = await request(`/api/admin/users/${user.id}/unsuspend`, {
+                      method: "POST", body: "{}"
+                    });
+                    setStatus(done.message);
+                    await loadAdmin();
+                  });
+              } else {
+                openDialog("Suspend this account?",
+                  `${who} will be signed out everywhere and cannot sign in, use the VPN, or check out. They see your reason.`,
+                  "Yes, suspend", "danger", async (values) => {
+                    const done = await request(`/api/admin/users/${user.id}/suspend`, {
+                      method: "POST",
+                      body: JSON.stringify({
+                        reason: (values.reason || "").trim(),
+                        days: values.days === "" ? null : Number(values.days)
+                      })
+                    });
+                    setStatus(done.message);
+                    await loadAdmin();
+                  }, [
+                    { id: "reason", label: "Reason (customer sees this)", type: "textarea",
+                      placeholder: "Example: Payment chargeback — contact support" },
+                    { id: "days", label: "Days (empty = until you unsuspend)", type: "number",
+                      min: 1, max: 3650, placeholder: "Empty = no end date" }
+                  ]);
               }
-            );
-          });
-          actionCell.append(button);
+            });
+            actions.append(suspendBtn);
+            // Upgrade free / remove — next to every user.
+            const upgradeBtn = document.createElement("button");
+            upgradeBtn.type = "button";
+            upgradeBtn.className = "small-button good";
+            upgradeBtn.textContent = "Upgrade free";
+            upgradeBtn.disabled = Boolean(user.disabled);
+            upgradeBtn.addEventListener("click", () => {
+              openDialog("Upgrade for free?",
+                `Give ${who} a plan free. No payment, no card, no Sham Cash. It ends by itself after the months you choose.`,
+                "Yes, upgrade free", "orange", async (values) => {
+                  const done = await request(`/api/admin/users/${user.id}/free-upgrade`, {
+                    method: "POST",
+                    body: JSON.stringify({ plan: values.plan, months: Number(values.months) })
+                  });
+                  setStatus(done.message);
+                  await loadAdmin();
+                }, [
+                  { id: "plan", label: "Plan", type: "select", value: user.plan || "singular",
+                    options: [["singular", "Singular — 1 person"],
+                              ["family", "Family — up to 6 people"],
+                              ["business", "Business — up to 20 people"]] },
+                  { id: "months", label: "Months free (1–36)", type: "number",
+                    min: 1, max: 36, value: 1 }
+                ]);
+            });
+            actions.append(upgradeBtn);
+            // Reset password — emails a one-time link; admin never sees it.
+            const resetBtn = document.createElement("button");
+            resetBtn.type = "button";
+            resetBtn.className = "small-button remove";
+            resetBtn.textContent = "Reset password";
+            resetBtn.disabled = Boolean(user.disabled);
+            resetBtn.addEventListener("click", () => {
+              openDialog("Email a password reset link?",
+                `${who} gets an email from support@zalovpn.com with a link that works once, for one hour. You never see their password or the link. Older reset links stop working.`,
+                "Yes, email reset link", "orange", async () => {
+                  const done = await request(`/api/admin/users/${user.id}/reset-password`, {
+                    method: "POST", body: "{}"
+                  });
+                  setStatus(done.message, !done.sent);
+                  await loadAdmin();
+                });
+            });
+            actions.append(resetBtn);
+            if (isComp || (user.membership === "premium" && !["active", "trialing", "seat"].includes(user.subscriptionStatus || ""))) {
+              const removeBtn = document.createElement("button");
+              removeBtn.type = "button";
+              removeBtn.className = "small-button remove";
+              removeBtn.textContent = "Remove free / Downgrade";
+              removeBtn.addEventListener("click", () => {
+                openDialog("Downgrade to Free?",
+                  `${who} loses Premium and any seats right away and goes back to the Free plan.`,
+                  "Yes, downgrade", "danger", async () => {
+                    const done = await request(`/api/admin/users/${user.id}/free-downgrade`, {
+                      method: "POST", body: "{}"
+                    });
+                    setStatus(done.message);
+                    await loadAdmin();
+                  });
+              });
+              actions.append(removeBtn);
+            }
+          }
+          actionCell.append(actions);
           row.append(actionCell);
           body.append(row);
         }
       }
-      function renderAudit(changes) {
+      function renderAudit(changes, accountChanges = []) {
         const body = $("#audit-body");
         body.replaceChildren();
-        if (changes.length === 0) {
+        const merged = [
+          ...accountChanges.map((c) => ({
+            actor: c.actorUsername ? "@" + c.actorUsername : (c.actorEmail || "system"),
+            target: c.targetUsername ? "@" + c.targetUsername : (c.targetEmail || ""),
+            what: `${c.action.replaceAll("_", " ")}${c.detail ? " — " + c.detail : ""}`,
+            when: c.changedAt
+          })),
+          ...changes.map((c) => ({
+            actor: c.actorEmail, target: c.targetEmail,
+            what: `${c.oldMembership} → ${c.newMembership}`, when: c.changedAt
+          }))
+        ].sort((a, b) => String(b.when).localeCompare(String(a.when))).slice(0, 100);
+        if (merged.length === 0) {
           const row = document.createElement("tr");
           const empty = document.createElement("td");
           empty.colSpan = 4;
-          empty.textContent = "No membership changes yet.";
+          empty.textContent = "No account changes yet.";
           row.append(empty);
           body.append(row);
           return;
         }
-        for (const change of changes) {
+        for (const change of merged) {
           const row = document.createElement("tr");
-          appendCell(row, change.actorEmail);
-          appendCell(row, change.targetEmail);
-          appendCell(row, `${change.oldMembership} → ${change.newMembership}`);
-          appendCell(row, formatDate(change.changedAt));
+          appendCell(row, change.actor);
+          appendCell(row, change.target);
+          appendCell(row, change.what);
+          appendCell(row, formatDate(change.when));
           body.append(row);
         }
       }
@@ -670,6 +850,7 @@
         $("#shamcash-pending-count").textContent = String(stats.pendingShamCash);
         $("#plans-count").textContent =
           `Singular ${stats.byPlan.singular} · Family ${stats.byPlan.family} · Business ${stats.byPlan.business}`;
+        $("#suspended-count").textContent = String(stats.suspendedUsers ?? users.filter((u) => u.suspended).length);
         if (canShamCash) {
           renderShamCash(await request("/api/admin/shamcash/orders"));
         }
@@ -679,8 +860,8 @@
             request("/api/admin/membership-audit")
           ]);
           users = userResult.users;
-          renderUsers();
-          renderAudit(auditResult.changes);
+          applyUserFilter();
+          renderAudit(auditResult.changes, auditResult.accountChanges || []);
         }
       }
 
@@ -764,12 +945,23 @@
         } catch { /* session may already be gone; still show sign-in */ }
         showOnly("#signin-card");
       });
-      $("#user-search").addEventListener("input", (event) => {
-        const query = event.target.value.trim().toLowerCase();
-        renderUsers(query
-          ? users.filter((u) => `${u.name} ${u.email} ${u.username || ""}`.toLowerCase().includes(query))
-          : users);
-      });
+      function applyUserFilter() {
+        const query = $("#user-search").value.trim().toLowerCase().replace(/^@/, "");
+        const filter = $("#user-filter").value;
+        const list = users.filter((u) => {
+          if (query && !`${u.name} ${u.email} ${u.username || ""}`.toLowerCase().includes(query)) return false;
+          if (filter === "suspended") return Boolean(u.suspended);
+          if (filter === "active") return !u.suspended;
+          if (filter === "premium") return u.membership === "premium";
+          if (filter === "comp") return u.subscriptionStatus === "comp";
+          if (filter === "free") return u.membership !== "premium";
+          return true;
+        });
+        $("#user-count").textContent = `${list.length} of ${users.length} accounts`;
+        renderUsers(list);
+      }
+      $("#user-search").addEventListener("input", applyUserFilter);
+      $("#user-filter").addEventListener("change", applyUserFilter);
       $("#refresh-admin").addEventListener("click", async (event) => {
         event.currentTarget.disabled = true;
         setStatus("Refreshing…");
