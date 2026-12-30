@@ -134,9 +134,18 @@ function verify_origin(): void
     global $config;
     $origin = $config['app_origin'] ?? '';
     $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)
-        && is_string($requestOrigin) && hash_equals($origin, $requestOrigin)) {
-        return;
+    // The homepage (zalovpn.com) and the account/admin subdomain
+    // (app.zalovpn.com) may both call this API; APP_ORIGIN can add one more.
+    $allowedOrigins = ['https://zalovpn.com', 'https://app.zalovpn.com'];
+    if (is_string($origin) && preg_match('~^https://[^/]+$~D', $origin)) {
+        $allowedOrigins[] = $origin;
+    }
+    if (is_string($requestOrigin)) {
+        foreach ($allowedOrigins as $allowedOrigin) {
+            if (hash_equals($allowedOrigin, $requestOrigin)) {
+                return;
+            }
+        }
     }
     // Local development only: when no production https origin is configured,
     // accept a localhost origin so php -S testing works. Production config
@@ -155,16 +164,40 @@ function admin_ip_allowed(): bool
     global $config;
     $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
     $allowed = $config['admin_allowed_ips'] ?? [];
-    if (!is_string($remoteAddress) || !is_array($allowed)) {
+    if (!is_array($allowed)) {
+        return true; // Misconfigured allowlist must not lock Jude out forever.
+    }
+    $valid = [];
+    foreach ($allowed as $address) {
+        if (is_string($address) && filter_var($address, FILTER_VALIDATE_IP)) {
+            $valid[] = $address;
+        }
+    }
+    if ($valid === []) {
+        // Optional extra lock: no IPs configured = allowlist OFF. The admin
+        // account, its 16+ character password, login throttling, and the
+        // admin role check still protect every admin endpoint. Set real IPs
+        // only if Jude has a static IP (phone IPs change and would lock him out).
+        return true;
+    }
+    if (!is_string($remoteAddress)) {
         return false;
     }
-    foreach ($allowed as $address) {
-        if (is_string($address) && filter_var($address, FILTER_VALIDATE_IP)
-            && hash_equals($address, $remoteAddress)) {
+    foreach ($valid as $address) {
+        if (hash_equals($address, $remoteAddress)) {
             return true;
         }
     }
     return false;
+}
+
+function session_cookie_secure(): bool
+{
+    // Secure everywhere except local http development, where a Secure cookie
+    // would silently never be stored and sign-in would look broken.
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $host = preg_replace('/:\d+$/', '', $host) ?? $host;
+    return !in_array($host, ['localhost', '127.0.0.1'], true);
 }
 
 function require_admin_ip(): void
@@ -1168,21 +1201,22 @@ function handle_stripe_webhook(): void
     respond(200, ['received' => true, 'duplicate' => false]);
 }
 
-function issue_session(int $userId): void
+function issue_session(int $userId, int $lifetimeHours = 12): void
 {
+    $lifetimeHours = max(1, min($lifetimeHours, 24 * 30));
     $db = database();
     $token = bin2hex(random_bytes(32));
     $hash = hash('sha256', $token);
     $statement = $db->prepare(
         'INSERT INTO account_sessions (token_hash, user_id, created_at, last_seen_at, expires_at)
-         VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 12 HOUR))'
+         VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR))'
     );
-    $statement->execute([$hash, $userId]);
+    $statement->execute([$hash, $userId, $lifetimeHours]);
     $db->exec('DELETE FROM account_sessions WHERE expires_at <= UTC_TIMESTAMP()');
     setcookie('zalovpn_session', $token, [
-        'expires' => time() + 43200,
+        'expires' => time() + $lifetimeHours * 3600,
         'path' => '/',
-        'secure' => true,
+        'secure' => session_cookie_secure(),
         'httponly' => true,
         'samesite' => 'Strict',
     ]);
@@ -1216,7 +1250,7 @@ function valid_account_fields($name, $email, $password, bool $isAdmin = false): 
     return null;
 }
 
-function handle_login(array $payload): void
+function handle_login(array $payload, bool $adminOnly = false): void
 {
     $email = is_string($payload['email'] ?? null) ? strtolower(trim($payload['email'])) : '';
     $password = is_string($payload['password'] ?? null) ? $payload['password'] : '';
@@ -1260,7 +1294,10 @@ function handle_login(array $payload): void
         $find = $db->prepare('SELECT * FROM users WHERE email = ? AND disabled = 0 LIMIT 1');
         $find->execute([$email]);
         $user = $find->fetch();
-        $valid = $user && password_verify($password, $user['password_hash']);
+        // Admin sign-in uses the same account, password check, and throttling;
+        // a correct member password never gets an admin session here.
+        $valid = $user && password_verify($password, $user['password_hash'])
+            && (!$adminOnly || $user['role'] === 'admin');
         if (!$valid) {
             $count = (int)$row['attempt_count'] + 1;
             $failed = $db->prepare(
@@ -1270,7 +1307,9 @@ function handle_login(array $payload): void
             );
             $failed->execute([$count, $count, $ip, $email]);
             $db->commit();
-            respond(401, ['error' => 'Email or password is incorrect.']);
+            respond(401, ['error' => $adminOnly
+                ? 'Admin email or admin password is incorrect.'
+                : 'Email or password is incorrect.']);
         }
 
         $clear = $db->prepare('DELETE FROM login_attempts WHERE ip_address = ? AND email = ?');
@@ -1278,7 +1317,10 @@ function handle_login(array $payload): void
         $update = $db->prepare('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?');
         $update->execute([$user['id']]);
         $db->commit();
-        issue_session((int)$user['id']);
+        // "Stay signed in" (admin page checkbox): 30 days on Jude's own phone
+        // instead of signing in every visit. Default stays 12 hours.
+        $remember = $adminOnly && ($payload['remember'] ?? null) === true;
+        issue_session((int)$user['id'], $remember ? 24 * 30 : 12);
         $find->execute([$email]);
         respond(200, ['user' => public_user($find->fetch())]);
     } catch (Throwable $error) {
@@ -1456,13 +1498,40 @@ function handle_admin_setup(array $payload): void
 {
     global $config;
     require_admin_ip();
+    // Throttle setup-key guessing with the same login_attempts table
+    // (8 failures from one IP = 15-minute block), before checking the key.
+    $setupIp = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    if (!is_string($setupIp) || strlen($setupIp) > 45) { $setupIp = 'unknown'; }
+    $setupDb = database();
+    $setupDb->prepare(
+        'INSERT INTO login_attempts (ip_address, email, attempt_count, window_started_at)
+         VALUES (?, ?, 0, UTC_TIMESTAMP())
+         ON DUPLICATE KEY UPDATE ip_address = VALUES(ip_address)'
+    )->execute([$setupIp, 'setup-admin@zalovpn.local']);
+    $setupAttempt = $setupDb->prepare(
+        'SELECT attempt_count, blocked_until FROM login_attempts WHERE ip_address = ? AND email = ?'
+    );
+    $setupAttempt->execute([$setupIp, 'setup-admin@zalovpn.local']);
+    $setupRow = $setupAttempt->fetch();
+    if ($setupRow && $setupRow['blocked_until'] !== null
+        && strtotime($setupRow['blocked_until'] . ' UTC') > time()) {
+        respond(429, ['error' => 'Too many setup attempts. Try again in 15 minutes.']);
+    }
     $expectedKey = $config['setup_key'] ?? '';
     $providedKey = $payload['setupKey'] ?? '';
     if (!is_string($expectedKey) || strlen($expectedKey) < 32
         || strpos($expectedKey, 'REPLACE_') === 0
         || !is_string($providedKey) || !hash_equals($expectedKey, $providedKey)) {
+        $setupCount = (int)($setupRow['attempt_count'] ?? 0) + 1;
+        $setupDb->prepare(
+            'UPDATE login_attempts SET attempt_count = ?, window_started_at = UTC_TIMESTAMP(),
+             blocked_until = IF(? >= 8, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE), NULL)
+             WHERE ip_address = ? AND email = ?'
+        )->execute([$setupCount, $setupCount, $setupIp, 'setup-admin@zalovpn.local']);
         respond(403, ['error' => 'Setup key is incorrect or has not been configured.']);
     }
+    $setupDb->prepare('DELETE FROM login_attempts WHERE ip_address = ? AND email = ?')
+        ->execute([$setupIp, 'setup-admin@zalovpn.local']);
     $error = valid_account_fields($payload['name'] ?? null, $payload['email'] ?? null, $payload['password'] ?? null, true);
     if ($error !== null) {
         respond(400, ['error' => $error]);
@@ -3684,6 +3753,9 @@ function handle_request(): void
         if ($path === '/api/auth/login') {
             handle_login($payload);
         }
+        if ($path === '/api/admin/login') {
+            handle_login($payload, true);
+        }
         if ($path === '/api/auth/password-reset/request') {
             handle_password_reset_request($payload);
         }
@@ -3706,7 +3778,7 @@ function handle_request(): void
             setcookie('zalovpn_session', '', [
                 'expires' => time() - 3600,
                 'path' => '/',
-                'secure' => true,
+                'secure' => session_cookie_secure(),
                 'httponly' => true,
                 'samesite' => 'Strict',
             ]);

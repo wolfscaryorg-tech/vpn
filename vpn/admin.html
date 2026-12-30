@@ -4,9 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101114">
-    <meta name="description" content="Manage Zalo VPN accounts and membership.">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="description" content="Zalo VPN admin: confirm Sham Cash payments and manage accounts.">
     <link rel="icon" href="logo.png" type="image/png">
-    <title>Zalo VPN · Account management</title>
+    <title>Zalo VPN · Admin</title>
     <style>
       :root {
         color-scheme: dark;
@@ -16,164 +17,229 @@
         --line: #2c2d33;
         --orange: #ff922b;
         --muted: #a4a6ad;
+        --green: #2f9e5f;
+        --red: #c04545;
       }
-
       * { box-sizing: border-box; }
-      body { min-width: 320px; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 60% -15%, #261c13, #0b0c0f 45rem); }
+      body { min-width: 320px; min-height: 100vh; margin: 0; font-size: 15px; background: radial-gradient(ellipse at 60% -15%, #261c13, #0b0c0f 45rem); }
       a { color: inherit; text-decoration: none; }
-      button { font: inherit; }
-      button:focus-visible, a:focus-visible { outline: 3px solid #ffb25c; outline-offset: 3px; }
-      header { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 18px; padding: 14px max(18px, calc((100% - 1120px) / 2)); border-bottom: 1px solid rgb(255 255 255 / 8%); background: rgb(10 11 13 / 80%); }
+      button, input { font: inherit; }
+      button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #ffb25c; outline-offset: 2px; }
+      header { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 14px; padding: 12px max(16px, calc((100% - 920px) / 2)); border-bottom: 1px solid rgb(255 255 255 / 8%); background: rgb(10 11 13 / 85%); position: sticky; top: 0; z-index: 5; }
       .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 800; }
       .brand img { width: 34px; height: 34px; object-fit: contain; }
-      .header-links { display: flex; align-items: center; gap: 15px; color: #c1c2c7; font-size: 11px; font-weight: 700; }
-      main { width: min(1120px, calc(100% - 36px)); margin: 34px auto 70px; }
-      .notice { margin-bottom: 20px; padding: 13px 15px; border: 1px solid rgb(255 146 43 / 25%); border-radius: 12px; background: rgb(255 146 43 / 7%); color: #e6d4c3; font-size: 11px; line-height: 1.6; }
-      .eyebrow { color: #ffb25c; font-size: 9px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
-      h1 { margin: 8px 0; font-size: clamp(29px, 5vw, 42px); letter-spacing: -.06em; }
-      .page-copy { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
-      .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin: 22px 0; }
-      .stat, .panel { border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(145deg, #17181c, #111215); }
-      .stat { padding: 16px; }
-      .stat span { color: #a0a2a8; font-size: 9px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-      .stat strong { display: block; margin-top: 9px; font-size: 25px; letter-spacing: -.05em; }
-      .panel { margin-top: 14px; padding: 18px; }
-      .panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 15px; margin-bottom: 13px; }
-      h2 { margin: 0; font-size: 17px; letter-spacing: -.04em; }
-      .muted { color: var(--muted); font-size: 10px; }
+      .header-links { display: flex; align-items: center; gap: 12px; color: #c1c2c7; font-size: 13px; font-weight: 700; }
+      main { width: min(920px, calc(100% - 28px)); margin: 26px auto 70px; }
+      .eyebrow { color: #ffb25c; font-size: 11px; font-weight: 850; letter-spacing: .18em; text-transform: uppercase; }
+      h1 { margin: 8px 0; font-size: clamp(28px, 6vw, 40px); letter-spacing: -.05em; }
+      h2 { margin: 0; font-size: 20px; letter-spacing: -.03em; }
+      .page-copy { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      .muted { color: var(--muted); font-size: 13px; }
+      .panel { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(145deg, #17181c, #111215); }
+      .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+      .badge { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px; border-radius: 999px; background: #332212; border: 1px solid #825221; color: #ffc078; font-size: 13px; font-weight: 800; }
+      .badge.none { background: #1c2a20; border-color: #2c4a36; color: #9fd8b4; }
+      /* Sign-in / setup */
+      .auth-card { max-width: 440px; margin: 34px auto 0; padding: 26px 22px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, #17181c, #111215); }
+      .auth-card h1 { font-size: 30px; }
+      .field { display: block; margin-top: 16px; }
+      .field span { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 750; color: #d7d8dc; }
+      .field input { width: 100%; min-height: 54px; padding: 12px 14px; border: 1px solid #3a3b41; border-radius: 12px; background: #0d0e11; color: white; font-size: 16px; }
+      .password-row { display: flex; gap: 8px; }
+      .password-row input { flex: 1; min-width: 0; }
+      .show-button { min-width: 74px; min-height: 54px; border: 1px solid #46474d; border-radius: 12px; background: #202126; color: white; font-size: 13px; font-weight: 750; cursor: pointer; }
+      .remember { display: flex; align-items: center; gap: 11px; margin-top: 18px; font-size: 14px; cursor: pointer; }
+      .remember input { width: 24px; height: 24px; accent-color: var(--orange); }
+      .big-button { width: 100%; min-height: 58px; margin-top: 20px; border: 0; border-radius: 13px; background: var(--orange); color: #241306; font-size: 17px; font-weight: 850; cursor: pointer; }
+      .big-button:disabled { opacity: .55; cursor: default; }
+      .auth-error { display: none; margin-top: 16px; padding: 13px 15px; border: 1px solid rgb(255 120 120 / 40%); border-radius: 12px; background: rgb(255 90 90 / 10%); color: #ffb3b3; font-size: 14px; line-height: 1.55; }
+      .auth-error.show { display: block; }
+      .auth-note { margin-top: 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+      /* Sham Cash cards */
+      .order-card { padding: 18px; border: 1px solid #4a3a24; border-radius: 16px; background: #171410; margin-top: 14px; }
+      .order-card.done { border-color: var(--line); background: #121316; opacity: .82; }
+      .order-amount { font-size: 30px; font-weight: 900; letter-spacing: -.03em; }
+      .order-amount small { font-size: 15px; color: var(--muted); font-weight: 700; }
+      .order-lines { margin-top: 10px; display: grid; gap: 7px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+      .order-lines .label { color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+      .txn { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 800; letter-spacing: .02em; }
+      .copy-button { min-height: 40px; padding: 6px 14px; margin-left: 8px; border: 1px solid #46474d; border-radius: 10px; background: #202126; color: white; font-size: 13px; font-weight: 750; cursor: pointer; vertical-align: middle; }
+      .order-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin-top: 18px; }
+      .confirm-button, .reject-button { min-height: 60px; border-radius: 13px; font-size: 17px; font-weight: 850; cursor: pointer; }
+      .confirm-button { border: 0; background: var(--green); color: white; }
+      .reject-button { border: 1px solid #6b3a3a; background: #2a1717; color: #ffb3b3; }
+      .confirm-button:disabled, .reject-button:disabled { opacity: .5; cursor: default; }
+      .status-pill { display: inline-flex; padding: 5px 11px; border: 1px solid #3a3b41; border-radius: 999px; font-size: 12px; font-weight: 800; }
+      .empty { padding: 26px 10px; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.6; }
+      /* Stats + tables (accounts below the daily job) */
+      .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin: 20px 0 4px; }
+      .stat { padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(145deg, #17181c, #111215); }
+      .stat span { color: #a0a2a8; font-size: 11px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+      .stat strong { display: block; margin-top: 8px; font-size: 25px; letter-spacing: -.05em; }
       .table-wrap { overflow-x: auto; }
       table { width: 100%; border-collapse: collapse; text-align: left; }
-      th { padding: 10px 9px; border-bottom: 1px solid #38393f; color: #a1a3aa; font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-      td { white-space: pre-line; padding: 12px 9px; border-bottom: 1px solid #292a30; color: #e3e3e5; font-size: 11px; vertical-align: middle; }
+      th { padding: 10px 9px; border-bottom: 1px solid #38393f; color: #a1a3aa; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+      td { white-space: pre-line; padding: 12px 9px; border-bottom: 1px solid #292a30; color: #e3e3e5; font-size: 13px; vertical-align: middle; }
       tbody tr:last-child td { border-bottom: 0; }
       .user-name { font-weight: 750; }
-      .user-email, .date { display: block; margin-top: 4px; color: #9c9ea5; font-size: 10px; }
-      .pill { display: inline-flex; padding: 5px 8px; border: 1px solid #3a3b41; border-radius: 999px; background: #202126; color: #e3e3e5; font-size: 9px; font-weight: 800; }
+      .user-email, .date { display: block; margin-top: 4px; color: #9c9ea5; font-size: 12px; }
+      .pill { display: inline-flex; padding: 5px 9px; border: 1px solid #3a3b41; border-radius: 999px; background: #202126; color: #e3e3e5; font-size: 11px; font-weight: 800; }
       .pill.premium { border-color: #825221; background: #332212; color: #ffc078; }
       .pill.admin { border-color: #3e5178; background: #19233a; color: #b6ccff; }
-      .membership-button { min-height: 32px; padding: 0 10px; border: 1px solid #a96827; border-radius: 8px; background: #352212; color: #ffd1a0; font-size: 10px; font-weight: 800; cursor: pointer; white-space: nowrap; }
-      .membership-button:hover { background: #4a2d15; }
-      .membership-button.remove { border-color: #46474d; background: #202126; color: #d3d4d8; }
-      .membership-button:disabled { opacity: .55; cursor: default; }
-      .empty-row, .error-message { padding: 20px; color: #a4a6ad; font-size: 11px; text-align: center; }
-      .error-message { color: #ff9898; }
-      .dialog { width: min(440px, calc(100% - 28px)); padding: 23px; border: 1px solid #45464c; border-radius: 17px; background: #17181c; color: white; box-shadow: 0 25px 100px rgb(0 0 0 / 70%); }
-      .dialog::backdrop { background: rgb(0 0 0 / 76%); backdrop-filter: blur(5px); }
-      .dialog h2 { font-size: 21px; }
-      .dialog p { color: #b1b3b9; font-size: 12px; line-height: 1.65; }
-      .dialog strong { color: white; overflow-wrap: anywhere; }
-      .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
-      .dialog-actions button { min-height: 38px; padding: 0 13px; border: 1px solid #46474d; border-radius: 9px; background: #202126; color: white; font-size: 11px; font-weight: 750; cursor: pointer; }
-      .dialog-actions .confirm { border-color: transparent; background: var(--orange); color: #241306; }
-      #page-status { min-height: 20px; margin: 12px 0; color: #c7a77e; font-size: 11px; line-height: 1.5; }
+      .small-button { min-height: 44px; padding: 8px 16px; border: 1px solid #a96827; border-radius: 11px; background: #352212; color: #ffd1a0; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+      .small-button.remove { border-color: #46474d; background: #202126; color: #d3d4d8; }
+      .small-button:disabled { opacity: .55; cursor: default; }
+      .search-input { min-height: 48px; padding: 10px 14px; border: 1px solid #393a40; border-radius: 11px; background: #0d0e11; color: white; font-size: 15px; flex: 1; min-width: 180px; }
+      #page-status { min-height: 22px; margin: 14px 0 0; color: #c7a77e; font-size: 14px; line-height: 1.55; }
       #page-status.error { color: #ff9898; }
-      .footnote { margin-top: 18px; color: #85878f; font-size: 10px; line-height: 1.65; }
+      .dialog { width: min(460px, calc(100% - 28px)); padding: 24px; border: 1px solid #45464c; border-radius: 18px; background: #17181c; color: white; box-shadow: 0 25px 100px rgb(0 0 0 / 70%); }
+      .dialog::backdrop { background: rgb(0 0 0 / 78%); backdrop-filter: blur(5px); }
+      .dialog h2 { font-size: 22px; }
+      .dialog p { color: #c9cad0; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+      .dialog strong { color: white; }
+      .dialog-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px; margin-top: 22px; }
+      .dialog-actions button { min-height: 56px; border-radius: 13px; font-size: 15px; font-weight: 850; cursor: pointer; }
+      .dialog-actions .cancel { border: 1px solid #46474d; background: #202126; color: white; }
+      .dialog-actions .go { border: 0; background: var(--green); color: white; }
+      .dialog-actions .go.danger { background: var(--red); }
+      .dialog-actions .go.orange { background: var(--orange); color: #241306; }
+      .footnote { margin-top: 20px; color: #85878f; font-size: 12px; line-height: 1.65; }
       [hidden] { display: none !important; }
       @media (max-width: 760px) {
         .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .panel { padding: 13px; }
-        table { min-width: 760px; }
-      }
-      @media (max-width: 480px) {
-        header { padding-inline: 14px; }
-        .header-links { gap: 9px; font-size: 10px; }
-        main { width: calc(100% - 24px); margin-top: 22px; }
-        .stat { padding: 12px; }
-        .stat strong { font-size: 22px; }
-        .panel-heading { align-items: flex-start; flex-direction: column; }
+        .panel { padding: 15px; }
+        table { min-width: 680px; }
+        .header-links a { display: none; }
       }
     </style>
   </head>
   <body>
     <header>
       <a class="brand" href="./"><img src="logo.png" alt="">Zalo VPN · Admin</a>
-      <nav class="header-links" aria-label="Account navigation">
+      <nav class="header-links" aria-label="Admin navigation">
         <a href="admin-live.html">Live stats</a>
         <a href="account.html">My account</a>
-        <a href="preview.html">Zalo VPN</a>
-        <button class="membership-button remove" id="logout" type="button" hidden>Sign out</button>
+        <button class="small-button remove" id="logout" type="button" hidden>Sign out</button>
       </nav>
     </header>
     <main>
-      <p class="notice"><strong>Private admin area.</strong> Account data is stored in the site database. Passwords are never shown. Premium is manually granted and does not activate a payment or VPN service.</p>
+      <!-- First-time setup: Jude chooses his special admin password here, once. -->
+      <section class="auth-card" id="setup-card" hidden>
+        <span class="eyebrow">First-time setup</span>
+        <h1>Create your admin account</h1>
+        <p class="page-copy">Choose your special admin password now — 16 characters or more.
+        You will use it on this page to confirm Sham Cash payments. It is stored only as a
+        secure hash in your database, never in the website code.</p>
+        <form id="setup-form">
+          <label class="field"><span>Your name</span>
+            <input id="setup-name" autocomplete="name" required maxlength="80"></label>
+          <label class="field"><span>Admin email</span>
+            <input id="setup-email" type="email" autocomplete="username" required></label>
+          <label class="field"><span>Special admin password (16+ characters)</span>
+            <span class="password-row">
+              <input id="setup-password" type="password" autocomplete="new-password" required minlength="16" maxlength="72">
+              <button class="show-button" type="button" data-show="setup-password">Show</button>
+            </span></label>
+          <label class="field"><span>Setup key (from your server config)</span>
+            <input id="setup-key" type="password" autocomplete="off" required></label>
+          <div class="auth-error" id="setup-error" role="alert"></div>
+          <button class="big-button" id="setup-button" type="submit">Create admin account</button>
+        </form>
+        <p class="auth-note">The setup key is the <strong>setup_key</strong> value in
+        <strong>zalovpn-config.php</strong> on your host. Setup works only once.</p>
+      </section>
+
+      <!-- Daily sign-in with the special admin password. -->
+      <section class="auth-card" id="signin-card" hidden>
+        <span class="eyebrow">Private admin area</span>
+        <h1>Admin sign-in</h1>
+        <p class="page-copy">Enter your admin email and your special admin password.</p>
+        <form id="signin-form">
+          <label class="field"><span>Admin email</span>
+            <input id="signin-email" type="email" autocomplete="username" required></label>
+          <label class="field"><span>Special admin password</span>
+            <span class="password-row">
+              <input id="signin-password" type="password" autocomplete="current-password" required maxlength="72">
+              <button class="show-button" type="button" data-show="signin-password">Show</button>
+            </span></label>
+          <label class="remember">
+            <input id="signin-remember" type="checkbox" checked>
+            Stay signed in on this phone for 30 days
+          </label>
+          <div class="auth-error" id="signin-error" role="alert"></div>
+          <button class="big-button" id="signin-button" type="submit">Sign in to admin</button>
+        </form>
+        <p class="auth-note">Only your admin account works here. Too many wrong tries
+        locks sign-in for 15 minutes.</p>
+      </section>
+
       <section id="admin-content" hidden>
         <span class="eyebrow">Super-admin workspace</span>
-        <h1>Account management</h1>
-        <p class="page-copy">Review member sign-ins and manually confirm Premium access changes.</p>
+        <h1>Payments first</h1>
+        <p class="page-copy">Confirm a Sham Cash payment only after you see the
+        <strong>exact amount</strong> arrive in your Sham Cash app with that transaction ID.</p>
+        <p id="page-status" role="status" aria-live="polite"></p>
+
+        <section class="panel" aria-label="Sham Cash payments">
+          <div class="panel-heading">
+            <h2>Sham Cash (شام كاش) payments</h2>
+            <span class="badge none" id="pending-badge">Loading…</span>
+          </div>
+          <p class="muted" id="shamcash-mode">Manual confirmation — you check Sham Cash, then confirm here.</p>
+          <div id="shamcash-list"></div>
+        </section>
+
         <div class="stats" aria-label="Account overview">
           <div class="stat"><span>Total accounts</span><strong id="total-count">0</strong></div>
           <div class="stat"><span>Premium members</span><strong id="premium-count">0</strong></div>
           <div class="stat"><span>Free members</span><strong id="free-count">0</strong></div>
-          <div class="stat"><span>Valid sessions · 12h</span><strong id="session-count">0</strong></div>
+          <div class="stat"><span>Valid sessions</span><strong id="session-count">0</strong></div>
         </div>
-        <p id="page-status" role="status" aria-live="polite"></p>
+
         <section class="panel">
           <div class="panel-heading">
-            <h2>Accounts and sign-in activity</h2>
-            <span class="muted">Shows up to 500 most recently active accounts</span>
+            <h2>Accounts</h2>
+            <button class="small-button remove" id="refresh-admin" type="button">Refresh</button>
           </div>
           <div class="panel-heading">
-            <label class="muted" for="user-search">Search accounts</label>
-            <input id="user-search" type="search" placeholder="Name or email…" style="min-height:36px;padding:0 11px;border:1px solid #393a40;border-radius:9px;background:#0d0e11;color:white;font-size:12px">
-            <button class="membership-button remove" id="refresh-admin" type="button">Refresh</button>
+            <input class="search-input" id="user-search" type="search" placeholder="Search name or email…" aria-label="Search accounts">
           </div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Member</th><th>Account</th><th>Membership</th><th>Last sign-in</th><th>Session</th><th>Action</th></tr></thead>
-              <tbody id="users-body"><tr><td class="empty-row" colspan="6">Loading accounts…</td></tr></tbody>
+              <tbody id="users-body"><tr><td colspan="6">Loading accounts…</td></tr></tbody>
             </table>
           </div>
         </section>
-        <section class="panel">
-          <div class="panel-heading">
-            <h2>Sham Cash (شام كاش) payments</h2>
-            <span class="muted" id="shamcash-mode">Manual confirmation queue</span>
-          </div>
-          <p class="page-copy">Confirm only after you see the <strong>exact SYP amount</strong> arrive in your
-          Sham Cash account with that transaction ID. Confirming activates the plan, adds points and
-          sends the thank-you email. Wrong/partial amounts: reject — never confirm.</p>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Order</th><th>Member</th><th>Plan</th><th>Exact amount</th><th>Transaction / sender</th><th>Status</th><th>Action</th></tr></thead>
-              <tbody id="shamcash-body"><tr><td class="empty-row" colspan="7">Loading Sham Cash orders…</td></tr></tbody>
-            </table>
-          </div>
-        </section>
+
         <section class="panel">
           <div class="panel-heading"><h2>Recent membership changes</h2><span class="muted">Admin actions are recorded</span></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Changed by</th><th>Member</th><th>Change</th><th>Date</th></tr></thead>
-              <tbody id="audit-body"><tr><td class="empty-row" colspan="4">Loading change history…</td></tr></tbody>
+              <tbody id="audit-body"><tr><td colspan="4">Loading change history…</td></tr></tbody>
             </table>
           </div>
         </section>
       </section>
-      <section class="panel" id="access-denied" hidden>
-        <h1>Admin sign-in required</h1>
-        <p class="page-copy" id="access-message">Sign in with the super-admin account to manage members.</p>
-        <a class="membership-button" href="account.html" style="display:inline-flex;align-items:center;margin-top:16px">Go to sign in</a>
-      </section>
-      <p class="footnote">Admin access is restricted to the configured IP address and the super-admin account. Manual Premium grants do not create a paid subscription.</p>
+      <p class="footnote">Admin is protected by your special admin password, sign-in throttling,
+      and the admin role check. Manual Premium grants do not create a paid subscription.</p>
     </main>
 
-    <dialog class="dialog" id="membership-dialog" aria-labelledby="dialog-title">
-      <h2 id="dialog-title">Confirm membership change</h2>
+    <dialog class="dialog" id="action-dialog" aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Confirm</h2>
       <p id="dialog-message"></p>
-      <p id="dialog-warning">This updates the account only. It does not create a paid subscription.</p>
       <div class="dialog-actions">
-        <button id="cancel-change" type="button">No, cancel</button>
-        <button class="confirm" id="confirm-change" type="button">Yes, confirm</button>
+        <button class="cancel" id="dialog-cancel" type="button">No, go back</button>
+        <button class="go" id="dialog-go" type="button">Yes, confirm</button>
       </div>
     </dialog>
 
     <script>
-      const usersBody = document.querySelector("#users-body");
-      const auditBody = document.querySelector("#audit-body");
-      const pageStatus = document.querySelector("#page-status");
-      const membershipDialog = document.querySelector("#membership-dialog");
+      const $ = (selector) => document.querySelector(selector);
+      const pageStatus = $("#page-status");
       let users = [];
-      let pendingChange = null;
+      let dialogAction = null;
 
       async function request(url, options = {}) {
         const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
@@ -197,13 +263,185 @@
         pageStatus.textContent = message;
         pageStatus.classList.toggle("error", isError);
       }
-
       function formatDate(value) {
         if (!value) return "Never";
         const date = new Date(value);
         return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
       }
+      function showOnly(id) {
+        for (const section of ["#setup-card", "#signin-card", "#admin-content"]) {
+          $(section).hidden = section !== id;
+        }
+        $("#logout").hidden = id !== "#admin-content";
+      }
+      function showAuthError(id, message) {
+        const box = $(id);
+        box.textContent = message;
+        box.classList.add("show");
+      }
 
+      document.querySelectorAll("[data-show]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const input = document.getElementById(button.dataset.show);
+          const showing = input.type === "text";
+          input.type = showing ? "password" : "text";
+          button.textContent = showing ? "Show" : "Hide";
+          input.focus();
+        });
+      });
+
+      function openDialog(title, message, goText, goClass, action) {
+        $("#dialog-title").textContent = title;
+        $("#dialog-message").textContent = message;
+        const go = $("#dialog-go");
+        go.textContent = goText;
+        go.className = `go ${goClass}`;
+        dialogAction = action;
+        $("#action-dialog").showModal();
+      }
+      $("#dialog-cancel").addEventListener("click", () => {
+        dialogAction = null;
+        $("#action-dialog").close();
+      });
+      $("#dialog-go").addEventListener("click", async (event) => {
+        if (!dialogAction) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await dialogAction();
+          $("#action-dialog").close();
+          dialogAction = null;
+        } catch (error) {
+          setStatus(error.message, true);
+          $("#action-dialog").close();
+          dialogAction = null;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      // ---- Sham Cash manual queue: pending first, big touch targets ----
+      function renderShamCash(result) {
+        $("#shamcash-mode").textContent = !result.configured
+          ? "Not configured yet — set your Sham Cash account + real SYP rate in server config."
+          : "Manual confirmation — you check Sham Cash, then confirm here. No automatic API.";
+        const pending = result.orders.filter((o) => o.status === "awaiting_review" || o.status === "pending");
+        const badge = $("#pending-badge");
+        badge.textContent = pending.length === 0
+          ? "No payments waiting"
+          : `${pending.length} payment${pending.length === 1 ? "" : "s"} waiting for you`;
+        badge.classList.toggle("none", pending.length === 0);
+        const list = $("#shamcash-list");
+        list.replaceChildren();
+        if (!result.orders.length) {
+          const empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = "No Sham Cash orders yet. When a customer pays, their order appears here for you to confirm.";
+          list.append(empty);
+          return;
+        }
+        const sorted = [...pending, ...result.orders.filter((o) => !pending.includes(o))];
+        for (const order of sorted) {
+          const isPending = pending.includes(order);
+          const card = document.createElement("article");
+          card.className = `order-card${isPending ? "" : " done"}`;
+          const amount = document.createElement("div");
+          amount.className = "order-amount";
+          amount.textContent = `${Number(order.amountSyp).toLocaleString()} SYP `;
+          const usd = document.createElement("small");
+          usd.textContent = `($${order.amountDueUsd} · ${order.planName} ${order.interval})`;
+          amount.append(usd);
+          card.append(amount);
+          const lines = document.createElement("div");
+          lines.className = "order-lines";
+          const addLine = (label, valueNode) => {
+            const line = document.createElement("div");
+            const labelEl = document.createElement("span");
+            labelEl.className = "label";
+            labelEl.textContent = `${label}  `;
+            line.append(labelEl, valueNode);
+            lines.append(line);
+          };
+          const txn = document.createElement("span");
+          if (order.transactionId) {
+            const txnText = document.createElement("span");
+            txnText.className = "txn";
+            txnText.textContent = order.transactionId;
+            const copy = document.createElement("button");
+            copy.type = "button";
+            copy.className = "copy-button";
+            copy.textContent = "Copy";
+            copy.addEventListener("click", async () => {
+              try { await navigator.clipboard.writeText(order.transactionId); copy.textContent = "Copied"; }
+              catch { copy.textContent = "Select it above"; }
+              setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+            });
+            txn.append(txnText, copy);
+          } else {
+            txn.textContent = "Customer has not submitted it yet";
+          }
+          addLine("Transaction ID", txn);
+          addLine("Customer", document.createTextNode(`${order.name} · ${order.email}`));
+          if (order.senderNumber) addLine("Sent from", document.createTextNode(order.senderNumber));
+          addLine("Order", document.createTextNode(`${order.orderCode} · ${formatDate(order.createdAt)}`));
+          const status = document.createElement("span");
+          status.className = "status-pill";
+          status.textContent = order.statusReason ? `${order.status} — ${order.statusReason}` : order.status;
+          addLine("Status", status);
+          card.append(lines);
+          if (isPending) {
+            const actions = document.createElement("div");
+            actions.className = "order-actions";
+            const confirm = document.createElement("button");
+            confirm.type = "button";
+            confirm.className = "confirm-button";
+            confirm.textContent = "✓ Confirm paid";
+            confirm.disabled = !order.transactionId;
+            confirm.title = order.transactionId ? "" : "Wait for the customer to submit the transaction ID";
+            confirm.addEventListener("click", () => {
+              openDialog(
+                "Confirm this payment?",
+                `Did you receive exactly ${Number(order.amountSyp).toLocaleString()} SYP in your Sham Cash app, transaction ID ${order.transactionId}, from ${order.email}? Confirming turns on ${order.planName} (${order.interval}) for them right away.`,
+                "Yes, I received it",
+                "",
+                async () => {
+                  const done = await request(`/api/admin/shamcash/orders/${order.orderId}/decision`, {
+                    method: "POST",
+                    body: JSON.stringify({ decision: "confirm", confirmed: true })
+                  });
+                  setStatus(done.message || "Payment confirmed. Their plan is on.");
+                  await loadAdmin();
+                }
+              );
+            });
+            const reject = document.createElement("button");
+            reject.type = "button";
+            reject.className = "reject-button";
+            reject.textContent = "Reject";
+            reject.addEventListener("click", () => {
+              openDialog(
+                "Reject this order?",
+                `Reject order ${order.orderCode} (${Number(order.amountSyp).toLocaleString()} SYP, ${order.email})? No plan will be turned on. Use this for wrong or partial amounts.`,
+                "Yes, reject it",
+                "danger",
+                async () => {
+                  const done = await request(`/api/admin/shamcash/orders/${order.orderId}/decision`, {
+                    method: "POST",
+                    body: JSON.stringify({ decision: "reject", confirmed: true })
+                  });
+                  setStatus(done.message || "Order rejected.");
+                  await loadAdmin();
+                }
+              );
+            });
+            actions.append(confirm, reject);
+            card.append(actions);
+          }
+          list.append(card);
+        }
+      }
+
+      // ---- Accounts (below the daily payment job) ----
       function appendCell(row, content) {
         const cell = document.createElement("td");
         if (content instanceof Node) cell.append(content);
@@ -211,20 +449,19 @@
         row.append(cell);
         return cell;
       }
-
-      function renderUsers() {
-        usersBody.replaceChildren();
-        if (users.length === 0) {
+      function renderUsers(list = users) {
+        const body = $("#users-body");
+        body.replaceChildren();
+        if (list.length === 0) {
           const row = document.createElement("tr");
           const empty = document.createElement("td");
-          empty.className = "empty-row";
           empty.colSpan = 6;
-          empty.textContent = "No accounts yet. Create a member account from the sign-in page.";
+          empty.textContent = "No accounts yet.";
           row.append(empty);
-          usersBody.append(row);
+          body.append(row);
           return;
         }
-        for (const user of users) {
+        for (const user of list) {
           const row = document.createElement("tr");
           const member = document.createElement("div");
           const name = document.createElement("span");
@@ -259,28 +496,45 @@
           const actionCell = document.createElement("td");
           const button = document.createElement("button");
           button.type = "button";
-          button.className = `membership-button${user.membership === "premium" ? " remove" : ""}`;
+          button.className = `small-button${user.membership === "premium" ? " remove" : ""}`;
           button.textContent = user.disabled
             ? "Account disabled"
             : user.membership === "premium" ? "Remove Premium" : "Make Premium";
           button.disabled = user.disabled;
-          button.addEventListener("click", () => confirmMembershipChange(user));
+          button.addEventListener("click", () => {
+            const next = user.membership === "premium" ? "free" : "premium";
+            openDialog(
+              next === "premium" ? "Grant Premium access?" : "Remove Premium access?",
+              next === "premium"
+                ? `Give ${user.name} (${user.email}) Premium access? This updates the account only; it does not create a paid subscription.`
+                : `Remove Premium access from ${user.name} (${user.email})?`,
+              next === "premium" ? "Yes, grant Premium" : "Yes, remove Premium",
+              "orange",
+              async () => {
+                await request(`/api/admin/users/${user.id}/membership`, {
+                  method: "POST",
+                  body: JSON.stringify({ membership: next, confirmed: true })
+                });
+                setStatus("Membership updated and recorded in the audit log.");
+                await loadAdmin();
+              }
+            );
+          });
           actionCell.append(button);
           row.append(actionCell);
-          usersBody.append(row);
+          body.append(row);
         }
       }
-
       function renderAudit(changes) {
-        auditBody.replaceChildren();
+        const body = $("#audit-body");
+        body.replaceChildren();
         if (changes.length === 0) {
           const row = document.createElement("tr");
           const empty = document.createElement("td");
-          empty.className = "empty-row";
           empty.colSpan = 4;
           empty.textContent = "No membership changes yet.";
           row.append(empty);
-          auditBody.append(row);
+          body.append(row);
           return;
         }
         for (const change of changes) {
@@ -289,172 +543,123 @@
           appendCell(row, change.targetEmail);
           appendCell(row, `${change.oldMembership} → ${change.newMembership}`);
           appendCell(row, formatDate(change.changedAt));
-          auditBody.append(row);
-        }
-      }
-
-      function confirmMembershipChange(user) {
-        const nextMembership = user.membership === "premium" ? "free" : "premium";
-        pendingChange = { userId: user.id, membership: nextMembership };
-        document.querySelector("#dialog-title").textContent = nextMembership === "premium"
-          ? "Grant Premium access?"
-          : "Remove Premium access?";
-        document.querySelector("#dialog-message").textContent = nextMembership === "premium"
-          ? `Are you sure you want to give ${user.name} (${user.email}) Premium access?`
-          : `Are you sure you want to remove Premium access from ${user.name} (${user.email})?`;
-        document.querySelector("#confirm-change").textContent = nextMembership === "premium"
-          ? "Yes, grant Premium"
-          : "Yes, remove Premium";
-        membershipDialog.showModal();
-      }
-
-
-      const shamcashBody = document.querySelector("#shamcash-body");
-      function renderShamCash(result) {
-        document.querySelector("#shamcash-mode").textContent = !result.configured
-          ? "Not configured yet — set SHAMCASH_MERCHANT_ACCOUNT + SHAMCASH_SYP_PER_USD"
-          : result.autoVerify
-            ? "Automatic verification is live; queue shows exceptions"
-            : "Manual confirmation queue (no verification API configured)";
-        shamcashBody.replaceChildren();
-        if (!result.orders.length) {
-          const row = document.createElement("tr");
-          const empty = document.createElement("td");
-          empty.className = "empty-row"; empty.colSpan = 7;
-          empty.textContent = "No Sham Cash orders yet.";
-          row.append(empty); shamcashBody.append(row); return;
-        }
-        for (const order of result.orders) {
-          const row = document.createElement("tr");
-          appendCell(row, `${order.orderCode}\n${formatDate(order.createdAt)}`);
-          appendCell(row, `${order.name}\n${order.email}`);
-          appendCell(row, `${order.planName} (${order.interval})`);
-          appendCell(row, `${Number(order.amountSyp).toLocaleString()} SYP\n($${order.amountDueUsd})`);
-          appendCell(row, order.transactionId ? `${order.transactionId}\nfrom ${order.senderNumber || "?"}` : "Not submitted yet");
-          appendCell(row, order.statusReason ? `${order.status} — ${order.statusReason}` : order.status);
-          const actionCell = document.createElement("td");
-          if (order.status === "awaiting_review" || order.status === "pending") {
-            for (const decision of ["confirm", "reject"]) {
-              const button = document.createElement("button");
-              button.type = "button";
-              button.className = `membership-button${decision === "reject" ? " remove" : ""}`;
-              button.textContent = decision === "confirm" ? "Confirm paid" : "Reject";
-              button.disabled = decision === "confirm" && !order.transactionId;
-              button.addEventListener("click", async () => {
-                const ok = window.confirm(decision === "confirm"
-                  ? `Confirm you received exactly ${Number(order.amountSyp).toLocaleString()} SYP in Sham Cash, transaction ${order.transactionId}? This activates ${order.planName} for ${order.email}.`
-                  : `Reject order ${order.orderCode}? No plan will be activated.`);
-                if (!ok) return;
-                button.disabled = true;
-                try {
-                  const done = await request(`/api/admin/shamcash/orders/${order.orderId}/decision`, {
-                    method: "POST",
-                    body: JSON.stringify({ decision, confirmed: true })
-                  });
-                  setStatus(done.message);
-                  await loadAdmin();
-                } catch (error) {
-                  setStatus(`Sham Cash decision failed: ${error.message}`, true);
-                  button.disabled = false;
-                }
-              });
-              actionCell.append(button);
-            }
-          } else {
-            actionCell.textContent = "—";
-          }
-          row.append(actionCell);
-          shamcashBody.append(row);
+          body.append(row);
         }
       }
 
       async function loadAdmin() {
+        const [userResult, auditResult, shamcashResult] = await Promise.all([
+          request("/api/admin/users"),
+          request("/api/admin/membership-audit"),
+          request("/api/admin/shamcash/orders")
+        ]);
+        users = userResult.users;
+        const premiumCount = users.filter((item) => item.membership === "premium").length;
+        $("#total-count").textContent = String(users.length);
+        $("#premium-count").textContent = String(premiumCount);
+        $("#free-count").textContent = String(users.length - premiumCount);
+        $("#session-count").textContent = String(
+          users.reduce((total, item) => total + item.activeSessions, 0)
+        );
+        renderShamCash(shamcashResult);
+        renderUsers();
+        renderAudit(auditResult.changes);
+      }
+
+      async function start() {
         try {
           const { user } = await request("/api/auth/me");
-          document.querySelector("#logout").hidden = !user;
-          if (!user || user.role !== "admin") {
-            document.querySelector("#access-denied").hidden = false;
-            document.querySelector("#access-message").textContent = user
-              ? "This account is a member, not the super-admin."
-              : "Sign in with the super-admin account. Admin data access is restricted by IP.";
+          if (user && user.role === "admin") {
+            showOnly("#admin-content");
+            await loadAdmin();
             return;
           }
-          document.querySelector("#admin-content").hidden = false;
-          const [userResult, auditResult, shamcashResult] = await Promise.all([
-            request("/api/admin/users"),
-            request("/api/admin/membership-audit"),
-            request("/api/admin/shamcash/orders")
-          ]);
-          users = userResult.users;
-          const premiumCount = users.filter((item) => item.membership === "premium").length;
-          document.querySelector("#total-count").textContent = String(users.length);
-          document.querySelector("#premium-count").textContent = String(premiumCount);
-          document.querySelector("#free-count").textContent = String(users.length - premiumCount);
-          document.querySelector("#session-count").textContent = String(
-            users.reduce((total, item) => total + item.activeSessions, 0)
-          );
-          renderUsers();
-          renderAudit(auditResult.changes);
-          renderShamCash(shamcashResult);
+          const status = await request("/api/setup-status").catch(() => ({ setupComplete: true }));
+          showOnly(status.setupComplete ? "#signin-card" : "#setup-card");
+          if (user && user.role !== "admin") {
+            showAuthError("#signin-error", "You are signed in with a member account. Sign in here with your admin account instead.");
+          }
         } catch (error) {
-          if (error.status === 401 || error.status === 403) {
-            document.querySelector("#admin-content").hidden = true;
-            document.querySelector("#access-denied").hidden = false;
-            document.querySelector("#access-message").textContent = error.message;
-            return;
-          }
-          setStatus(`Could not load accounts: ${error.message}`, true);
+          showOnly("#signin-card");
+          showAuthError("#signin-error", `Could not reach the account service: ${error.message}`);
         }
       }
 
-      document.querySelector("#cancel-change").addEventListener("click", () => {
-        pendingChange = null;
-        membershipDialog.close();
-      });
-      document.querySelector("#confirm-change").addEventListener("click", async (event) => {
-        if (!pendingChange) return;
-        const button = event.currentTarget;
+      $("#signin-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = $("#signin-button");
         button.disabled = true;
+        button.textContent = "Signing in…";
         try {
-          await request(`/api/admin/users/${pendingChange.userId}/membership`, {
+          await request("/api/admin/login", {
             method: "POST",
-            body: JSON.stringify({ membership: pendingChange.membership, confirmed: true })
+            body: JSON.stringify({
+              email: $("#signin-email").value.trim(),
+              password: $("#signin-password").value,
+              remember: $("#signin-remember").checked
+            })
           });
-          membershipDialog.close();
-          pendingChange = null;
-          setStatus("Membership updated and recorded in the local audit log.");
+          $("#signin-password").value = "";
+          showOnly("#admin-content");
+          setStatus("Signed in. Payments waiting for you are at the top.");
           await loadAdmin();
         } catch (error) {
-          setStatus(`Membership was not changed: ${error.message}`, true);
+          showAuthError("#signin-error", error.message);
         } finally {
           button.disabled = false;
-        }
-      });
-      document.querySelector("#logout").addEventListener("click", async () => {
-        try {
-          await request("/api/auth/logout", { method: "POST", body: "{}" });
-          location.href = "account.html";
-        } catch (error) {
-          setStatus(`Could not sign out: ${error.message}`, true);
+          button.textContent = "Sign in to admin";
         }
       });
 
-      document.querySelector("#user-search").addEventListener("input", (event) => {
-        const query = event.target.value.trim().toLowerCase();
-        const all = users;
-        users = query ? all.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(query)) : all;
-        renderUsers();
-        users = all;
+      $("#setup-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = $("#setup-button");
+        button.disabled = true;
+        button.textContent = "Creating…";
+        try {
+          await request("/api/setup-admin", {
+            method: "POST",
+            body: JSON.stringify({
+              name: $("#setup-name").value.trim(),
+              email: $("#setup-email").value.trim(),
+              password: $("#setup-password").value,
+              setupKey: $("#setup-key").value
+            })
+          });
+          $("#setup-password").value = "";
+          $("#setup-key").value = "";
+          showOnly("#admin-content");
+          setStatus("Admin account created. This is your daily page: Sham Cash payments first.");
+          await loadAdmin();
+        } catch (error) {
+          showAuthError("#setup-error", error.message);
+        } finally {
+          button.disabled = false;
+          button.textContent = "Create admin account";
+        }
       });
-      document.querySelector("#refresh-admin").addEventListener("click", async (event) => {
+
+      $("#logout").addEventListener("click", async () => {
+        try {
+          await request("/api/auth/logout", { method: "POST", body: "{}" });
+        } catch { /* session may already be gone; still show sign-in */ }
+        showOnly("#signin-card");
+      });
+      $("#user-search").addEventListener("input", (event) => {
+        const query = event.target.value.trim().toLowerCase();
+        renderUsers(query
+          ? users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(query))
+          : users);
+      });
+      $("#refresh-admin").addEventListener("click", async (event) => {
         event.currentTarget.disabled = true;
         setStatus("Refreshing…");
-        await loadAdmin();
-        setStatus("Up to date.");
+        try { await loadAdmin(); setStatus("Up to date."); }
+        catch (error) { setStatus(error.message, true); }
         event.currentTarget.disabled = false;
       });
 
-      loadAdmin();
+      start();
     </script>
   </body>
 </html>

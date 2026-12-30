@@ -9,7 +9,10 @@
 // SHAMCASH_MERCHANT_NAME, SHAMCASH_SYP_PER_USD, SHAMCASH_API_BASE,
 // SHAMCASH_API_TOKEN, SHAMCASH_ORDER_EXPIRY_MINUTES.
 return [
-    'app_origin' => 'https://zalovpn.com',
+    // Backend origin. Use https://app.zalovpn.com when the PHP backend lives
+    // on the app subdomain (homepage stays on zalovpn.com). Both origins are
+    // allowed to call the API either way.
+    'app_origin' => 'https://app.zalovpn.com',
     // From/support address for purchase thank-you emails (MAIL_FROM env).
     'mail' => ['from' => 'support@zalovpn.com'],
     'database' => [
@@ -18,7 +21,15 @@ return [
         'user' => 'REPLACE_DB_USER',
         'password' => 'REPLACE_DB_PASSWORD',
     ],
-    'admin_allowed_ips' => ['REPLACE_YOUR_IP'],
+    // OPTIONAL extra admin lock. Empty = OFF (recommended for Jude: phone IPs
+    // change). Admin is still protected by the special admin password (16+
+    // characters, chosen by Jude in one-time setup), login throttling, and
+    // the admin role check. Only add IPs here with a static IP address.
+    'admin_allowed_ips' => [],
+    // One-time setup key (32+ random chars, e.g. openssl rand -hex 32).
+    // Jude pastes it once into the admin setup form together with the special
+    // admin password he chooses. Never put the admin password itself here,
+    // in chat, or in Git.
     'setup_key' => 'REPLACE_WITH_32_PLUS_RANDOM_CHARS',
     'stripe' => [
         // TEST keys only until live onboarding is finished. Live keys are

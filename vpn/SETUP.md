@@ -272,8 +272,9 @@ customers don't have GitHub). Apple sign-in can be added later in the same
 ## Database
 MySQL. `admin.php` creates base tables; `api.php`/`admin.php` add billing +
 points tables/columns automatically (`schema.sql` is the same DDL for manual
-setup). First run: open `admin.php` from an allowed IP, create the admin with
-the setup key, then member signup/Google/Facebook open up.
+setup). First run: open `admin.php` once (creates the tables), then create
+the admin account on the admin page with the setup key (see "Comfortable
+admin" below); member signup/Google/Facebook open up after that.
 
 ## Still needed before real launch
 - Buy/connect zalovpn.com + hosting with HTTPS + PHP cURL + MySQL.
@@ -323,7 +324,7 @@ linked from the site and account footers.
 ## Admin live stats (admin-live.html)
 
 - `vpn/admin-live.html` (linked from admin as **Live stats**) shows, for the
-  super-admin only (same IP restriction + admin account as `admin.html`):
+  super-admin only (same admin account as `admin.html`; optional IP allowlist applies to both):
   visitors online now (heartbeat in last 5 minutes), signed-in vs anonymous,
   total/free/paid users by plan, seat members, MRR/ARR estimate from active
   subscriptions, points outstanding, pending Sham Cash orders, seats
@@ -355,3 +356,71 @@ linked from the site and account footers.
   with `preview.html`. Quick-reply buttons are in `QUICK_REPLIES`.
 - Human help stays email: `support@zalovpn.com` (mailbox + SPF/DKIM/DMARC
   still required, see the thank-you email section).
+
+
+## Comfortable admin — app.zalovpn.com + special admin password
+
+Jude's daily page is the admin page: Sham Cash payments waiting for manual
+confirmation are first, with big Confirm/Reject buttons sized for a phone.
+Sham Cash stays **manual** — Jude checks his Sham Cash app, then confirms on
+the website. No automatic ShamCash API is connected.
+
+### Where it lives
+- Homepage stays on **zalovpn.com** (GitHub Pages preview for now).
+- The PHP backend (login, checkout, admin) goes on **app.zalovpn.com**:
+  1. Create the subdomain at the PHP/MySQL host and point DNS to it in
+     Spaceship (the host shows the exact A/CNAME record; creating the
+     subdomain itself is free).
+  2. Upload the contents of `vpn/` into the subdomain's folder, including
+     `.htaccess` (clean `/admin` and `/api/...` URLs on Apache hosts).
+  3. Copy `config.example.php` to `zalovpn-config.php` **outside the web
+     root** (one folder above the uploaded files) and fill in the database
+     values, `setup_key`, Sham Cash merchant account + real SYP rate.
+     Set `app_origin` to `https://app.zalovpn.com`. Secrets never go in
+     chat or Git. (If the host forces the config inside the web root, the
+     shipped `.htaccess` denies web access to it, and the file only returns
+     an array so it prints nothing — still prefer outside the web root.)
+  4. Enable HTTPS/SSL for app.zalovpn.com in the host panel (free on most
+     hosts) — admin sign-in cookies are Secure + HttpOnly + SameSite=Strict.
+  5. Open `https://app.zalovpn.com/admin.php` once to create the tables,
+     then go to `https://app.zalovpn.com/admin`.
+
+### Free PHP/MySQL host notes (e.g. InfinityFree) and limits
+- Free tier is enough to launch/test: PHP + MySQL, own domain/subdomain,
+  free SSL, no card. Verify the plan live in Jude's account/region before
+  relying on it — free tiers change.
+- Known InfinityFree-style limits: ~50,000 hits/day then the site is
+  suspended ~24 hours, no email accounts/cron/SSH, small file-size caps,
+  inactivity suspension, and a bot check that can break payment callbacks
+  and API calls from other servers. Fine for manual Sham Cash confirmation;
+  move to paid hosting once real customers depend on it.
+- GitHub Pages cannot run this backend (static only) — that is why the
+  backend needs the subdomain host above.
+
+### Special admin password (Jude chooses it, once)
+1. First visit to `/admin` shows **Create your admin account** (setup form).
+2. Jude enters his name, admin email, the **special admin password he
+   chooses (16–72 characters)**, and the `setup_key` from server config.
+   The password is stored only as a secure hash in the database — never in
+   chat, repo, or config. There is no default password. Setup works once.
+3. After that, `/admin` is a simple sign-in: admin email + special admin
+   password. **Stay signed in** keeps Jude signed in on his phone for
+   30 days (uncheck it on a shared device; default session is 12 hours).
+   Sign out is in the header.
+4. Protections kept: admin-role check on every admin endpoint, login
+   throttling (8 wrong tries from one IP = 15-minute lock, also applied to
+   setup-key guessing), Secure/HttpOnly/SameSite=Strict session cookie.
+5. `admin_allowed_ips` in config is an **optional** extra lock and is OFF
+   when empty (recommended: phone IPs change and would lock Jude out).
+   Only set it with a static IP.
+6. Forgot the admin password: use the normal password-reset email flow for
+   the admin email if mail is configured, or reset `password_hash` in the
+   database from the host panel. Never send the password in chat.
+
+### Daily Sham Cash flow (manual, Jude's side)
+Customer pays Sham Cash → order appears at the top of `/admin` with exact
+SYP amount, transaction ID, customer email, and plan → Jude sees the exact
+amount arrive in his Sham Cash app with that transaction ID → taps
+**Confirm paid** → confirmation prompt repeats the exact amount +
+transaction ID → plan, points, and thank-you email activate. Wrong/partial
+amount: **Reject**. Checking a few times a day keeps customers from waiting.
