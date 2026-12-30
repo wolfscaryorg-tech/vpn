@@ -1,0 +1,12 @@
+# Apache / free PHP hosts (e.g. InfinityFree): clean admin + API URLs.
+# Upload with the rest of the vpn/ files into the app.zalovpn.com folder.
+RewriteEngine On
+RewriteRule ^admin/?$ admin.html [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^api/(.*)$ api.php?path=/api/$1 [QSA,L]
+# Never serve the config file if it ever lands inside the web root.
+<FilesMatch "^(zalovpn-config|vpnpro-config|config\.example)\.php$">
+  Require all denied
+</FilesMatch>
+Options -Indexes

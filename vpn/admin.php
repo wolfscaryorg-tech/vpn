@@ -233,15 +233,29 @@ function initialize_tables(PDO $connection): void
 
 function allowed_ip(): bool
 {
+    // Optional extra lock, same rule as api.php: no valid IPs configured =
+    // allowlist OFF (admin password + setup key + throttling still apply).
+    // Set real IPs only with a static IP; phone IPs change and lock Jude out.
     global $config;
     $remote = $_SERVER['REMOTE_ADDR'] ?? '';
     $allowed = $config['admin_allowed_ips'] ?? [];
-    if (!is_string($remote) || !is_array($allowed)) {
+    if (!is_array($allowed)) {
+        return true;
+    }
+    $valid = [];
+    foreach ($allowed as $address) {
+        if (is_string($address) && filter_var($address, FILTER_VALIDATE_IP)) {
+            $valid[] = $address;
+        }
+    }
+    if ($valid === []) {
+        return true;
+    }
+    if (!is_string($remote)) {
         return false;
     }
-    foreach ($allowed as $address) {
-        if (is_string($address) && filter_var($address, FILTER_VALIDATE_IP)
-            && hash_equals($address, $remote)) {
+    foreach ($valid as $address) {
+        if (hash_equals($address, $remote)) {
             return true;
         }
     }
@@ -253,8 +267,17 @@ function check_origin(): void
     global $config;
     $expected = $config['app_origin'] ?? '';
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    if (!is_string($expected) || !preg_match('~^https://[^/]+$~D', $expected)
-        || !is_string($origin) || !hash_equals($expected, $origin)) {
+    $allowedOrigins = ['https://zalovpn.com', 'https://app.zalovpn.com'];
+    if (is_string($expected) && preg_match('~^https://[^/]+$~D', $expected)) {
+        $allowedOrigins[] = $expected;
+    }
+    $originOk = false;
+    if (is_string($origin)) {
+        foreach ($allowedOrigins as $allowedOrigin) {
+            if (hash_equals($allowedOrigin, $origin)) { $originOk = true; break; }
+        }
+    }
+    if (!$originOk) {
         fail(403, 'Request origin is not allowed.');
     }
 }
