@@ -238,17 +238,26 @@
     </dialog>
 
     <script>
+      // Backend API base: zalovpn.com is static (GitHub Pages), so account,
+      // checkout, Sham Cash and admin calls go to the PHP backend origin.
+      // On the backend origin itself (and localhost dev) calls stay local.
+      window.ZALO_API_BASE = (location.hostname === "zalovpn.com" || location.hostname === "www.zalovpn.com")
+        ? "https://zalovpn.freedev.app/app" : "";
+      window.zaloApiUrl = (path) =>
+        location.hostname === "localhost" || location.hostname === "127.0.0.1"
+          ? path
+          : `${window.ZALO_API_BASE ? window.ZALO_API_BASE + "/" : ""}api.php?path=${encodeURIComponent(path)}`;
+    </script>
+    <script>
       const $ = (selector) => document.querySelector(selector);
       const pageStatus = $("#page-status");
       let users = [];
       let dialogAction = null;
 
       async function request(url, options = {}) {
-        const apiUrl = location.hostname === "127.0.0.1" || location.hostname === "localhost"
-          ? url
-          : `api.php?path=${encodeURIComponent(url)}`;
+        const apiUrl = window.zaloApiUrl(url);
         const response = await fetch(apiUrl, {
-          credentials: "same-origin",
+          credentials: "include",
           ...options,
           headers: { "Content-Type": "application/json", ...options.headers }
         });
