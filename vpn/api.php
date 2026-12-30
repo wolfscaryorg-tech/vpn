@@ -1222,6 +1222,31 @@ function issue_session(int $userId, int $lifetimeHours = 12): void
     ]);
 }
 
+// Jude's admin sign-in username (approved 2026-12-30). The password is set
+// by Jude himself in the one-time setup form and stored only as a hash.
+const ADMIN_USERNAME = 'zaloadmin1';
+
+function ensure_admin_username_schema(PDO $db): void
+{
+    static $done = false;
+    if ($done) { return; }
+    $done = true;
+    $existing = [];
+    foreach ($db->query("SHOW COLUMNS FROM users")->fetchAll() as $row) {
+        $existing[$row['Field']] = true;
+    }
+    if (!isset($existing['username'])) {
+        $db->exec("ALTER TABLE users ADD COLUMN username VARCHAR(64) NULL");
+    }
+    $indexes = [];
+    foreach ($db->query("SHOW INDEX FROM users")->fetchAll() as $row) {
+        $indexes[$row['Key_name']] = true;
+    }
+    if (!isset($indexes['users_username_unique'])) {
+        $db->exec("ALTER TABLE users ADD UNIQUE KEY users_username_unique (username)");
+    }
+}
+
 function setup_is_complete(PDO $db): bool
 {
     $statement = $db->query("SELECT meta_value FROM app_meta WHERE meta_key = 'setup_complete'");
@@ -1252,9 +1277,18 @@ function valid_account_fields($name, $email, $password, bool $isAdmin = false): 
 
 function handle_login(array $payload, bool $adminOnly = false): void
 {
+    // Admin sign-in is username + special password; member sign-in stays email.
+    $username = $adminOnly && is_string($payload['username'] ?? null)
+        ? strtolower(trim($payload['username'])) : '';
     $email = is_string($payload['email'] ?? null) ? strtolower(trim($payload['email'])) : '';
     $password = is_string($payload['password'] ?? null) ? $payload['password'] : '';
-    if ($email === '' || strlen($email) > 254 || strlen($password) > 72) {
+    if ($adminOnly) {
+        if ($username === '' || strlen($username) > 64 || strlen($password) > 72) {
+            respond(400, ['error' => 'Enter your admin username and password.']);
+        }
+        // Throttling key reuses the login_attempts.email column.
+        $email = 'admin:' . $username;
+    } elseif ($email === '' || strlen($email) > 254 || strlen($password) > 72) {
         respond(400, ['error' => 'Enter your email and password.']);
     }
 
@@ -1263,6 +1297,7 @@ function handle_login(array $payload, bool $adminOnly = false): void
         $ip = 'unknown';
     }
     $db = database();
+    if ($adminOnly) { ensure_admin_username_schema($db); }
     $db->beginTransaction();
     try {
         $upsert = $db->prepare(
@@ -1291,11 +1326,29 @@ function handle_login(array $payload, bool $adminOnly = false): void
             $row['attempt_count'] = 0;
         }
 
-        $find = $db->prepare('SELECT * FROM users WHERE email = ? AND disabled = 0 LIMIT 1');
-        $find->execute([$email]);
-        $user = $find->fetch();
-        // Admin sign-in uses the same account, password check, and throttling;
-        // a correct member password never gets an admin session here.
+        if ($adminOnly) {
+            $find = $db->prepare(
+                "SELECT * FROM users WHERE username = ? AND role = 'admin' AND disabled = 0 LIMIT 1"
+            );
+            $find->execute([$username]);
+            $user = $find->fetch();
+            if (!$user && $username === ADMIN_USERNAME) {
+                // Admin created before usernames existed: claim the username
+                // on first correct sign-in instead of locking Jude out.
+                $legacy = $db->prepare(
+                    "SELECT * FROM users WHERE role = 'admin' AND disabled = 0
+                     AND (username IS NULL OR username = '') LIMIT 1"
+                );
+                $legacy->execute();
+                $user = $legacy->fetch();
+            }
+        } else {
+            $find = $db->prepare('SELECT * FROM users WHERE email = ? AND disabled = 0 LIMIT 1');
+            $find->execute([$email]);
+            $user = $find->fetch();
+        }
+        // Same password check and throttling for both; a correct member
+        // password never gets an admin session here.
         $valid = $user && password_verify($password, $user['password_hash'])
             && (!$adminOnly || $user['role'] === 'admin');
         if (!$valid) {
@@ -1308,12 +1361,17 @@ function handle_login(array $payload, bool $adminOnly = false): void
             $failed->execute([$count, $count, $ip, $email]);
             $db->commit();
             respond(401, ['error' => $adminOnly
-                ? 'Admin email or admin password is incorrect.'
+                ? 'Admin username or admin password is incorrect.'
                 : 'Email or password is incorrect.']);
         }
 
         $clear = $db->prepare('DELETE FROM login_attempts WHERE ip_address = ? AND email = ?');
         $clear->execute([$ip, $email]);
+        if ($adminOnly && empty($user['username'])) {
+            $claim = $db->prepare('UPDATE users SET username = ? WHERE id = ?');
+            $claim->execute([ADMIN_USERNAME, $user['id']]);
+            $user['username'] = ADMIN_USERNAME;
+        }
         $update = $db->prepare('UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?');
         $update->execute([$user['id']]);
         $db->commit();
@@ -1321,8 +1379,9 @@ function handle_login(array $payload, bool $adminOnly = false): void
         // instead of signing in every visit. Default stays 12 hours.
         $remember = $adminOnly && ($payload['remember'] ?? null) === true;
         issue_session((int)$user['id'], $remember ? 24 * 30 : 12);
-        $find->execute([$email]);
-        respond(200, ['user' => public_user($find->fetch())]);
+        $reload = $db->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $reload->execute([$user['id']]);
+        respond(200, ['user' => public_user($reload->fetch())]);
     } catch (Throwable $error) {
         if ($db->inTransaction()) {
             $db->rollBack();
@@ -1536,6 +1595,12 @@ function handle_admin_setup(array $payload): void
     if ($error !== null) {
         respond(400, ['error' => $error]);
     }
+    $username = is_string($payload['username'] ?? null)
+        ? strtolower(trim($payload['username'])) : '';
+    if ($username !== ADMIN_USERNAME) {
+        respond(400, ['error' => 'Admin username must be ' . ADMIN_USERNAME . '.']);
+    }
+    ensure_admin_username_schema($setupDb);
     $db = database();
     $db->beginTransaction();
     try {
@@ -1545,12 +1610,13 @@ function handle_admin_setup(array $payload): void
             respond(409, ['error' => 'Admin setup has already been completed.']);
         }
         $statement = $db->prepare(
-            "INSERT INTO users (name, email, password_hash, role, created_at)
-             VALUES (?, ?, ?, 'admin', UTC_TIMESTAMP())"
+            "INSERT INTO users (name, email, username, password_hash, role, created_at)
+             VALUES (?, ?, ?, ?, 'admin', UTC_TIMESTAMP())"
         );
         $statement->execute([
             trim(preg_replace('/\s+/u', ' ', $payload['name'])),
             strtolower(trim($payload['email'])),
+            ADMIN_USERNAME,
             password_hash($payload['password'], PASSWORD_DEFAULT),
         ]);
         $userId = (int)$db->lastInsertId();
@@ -1561,7 +1627,7 @@ function handle_admin_setup(array $payload): void
             $db->rollBack();
         }
         if ($error->getCode() === '23000') {
-            respond(409, ['error' => 'That email address is already in use.']);
+            respond(409, ['error' => 'That email or username is already in use.']);
         }
         throw $error;
     }

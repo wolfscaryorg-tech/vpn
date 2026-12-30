@@ -211,6 +211,7 @@ function initialize_tables(PDO $connection): void
         $existing[$row['Field']] = true;
     }
     foreach ([
+        'username' => 'VARCHAR(64) NULL',
         'stripe_customer_id' => 'VARCHAR(64) NULL',
         'google_sub' => 'VARCHAR(64) NULL',
         'facebook_id' => 'VARCHAR(64) NULL',
@@ -225,6 +226,13 @@ function initialize_tables(PDO $connection): void
         if (!isset($existing[$name])) {
             $connection->exec("ALTER TABLE users ADD COLUMN $name $definition");
         }
+    }
+    $indexes = [];
+    foreach ($connection->query("SHOW INDEX FROM users")->fetchAll() as $row) {
+        $indexes[$row['Key_name']] = true;
+    }
+    if (!isset($indexes['users_username_unique'])) {
+        $connection->exec("ALTER TABLE users ADD UNIQUE KEY users_username_unique (username)");
     }
     $connection->exec(
         "INSERT IGNORE INTO app_meta (meta_key, meta_value) VALUES ('setup_complete', '0')"
@@ -378,8 +386,12 @@ function valid_admin_input($name, $email, $password): ?string
     return null;
 }
 
-function attempt_login(PDO $connection, string $email, string $password): ?array
+// Jude's admin sign-in username; password set by Jude in setup, hash only.
+const ADMIN_USERNAME = 'zaloadmin1';
+
+function attempt_login(PDO $connection, string $username, string $password): ?array
 {
+    $email = 'admin:' . $username; // throttling key in login_attempts
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
     if (!is_string($ip) || strlen($ip) > 45) {
         $ip = 'unknown';
@@ -414,10 +426,18 @@ function attempt_login(PDO $connection, string $email, string $password): ?array
         }
 
         $find = $connection->prepare(
-            "SELECT * FROM users WHERE email = ? AND role = 'admin' AND disabled = 0 LIMIT 1"
+            "SELECT * FROM users WHERE username = ? AND role = 'admin' AND disabled = 0 LIMIT 1"
         );
-        $find->execute([$email]);
+        $find->execute([$username]);
         $user = $find->fetch();
+        if (!$user && $username === ADMIN_USERNAME) {
+            $legacy = $connection->prepare(
+                "SELECT * FROM users WHERE role = 'admin' AND disabled = 0
+                 AND (username IS NULL OR username = '') LIMIT 1"
+            );
+            $legacy->execute();
+            $user = $legacy->fetch();
+        }
         if (!$user || !password_verify($password, $user['password_hash'])) {
             $count = (int)$attempt['attempt_count'] + 1;
             $failed = $connection->prepare(
@@ -433,6 +453,11 @@ function attempt_login(PDO $connection, string $email, string $password): ?array
             'DELETE FROM login_attempts WHERE ip_address = ? AND email = ?'
         );
         $clear->execute([$ip, $email]);
+        if (empty($user['username'])) {
+            $claim = $connection->prepare('UPDATE users SET username = ? WHERE id = ?');
+            $claim->execute([ADMIN_USERNAME, $user['id']]);
+            $user['username'] = ADMIN_USERNAME;
+        }
         $update = $connection->prepare(
             'UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?'
         );
@@ -475,6 +500,11 @@ try {
             if ($error !== null) {
                 fail(400, $error);
             }
+            $username = is_string($_POST['username'] ?? null)
+                ? strtolower(trim($_POST['username'])) : '';
+            if ($username !== ADMIN_USERNAME) {
+                fail(400, 'Admin username must be ' . ADMIN_USERNAME . '.');
+            }
             $connection->beginTransaction();
             try {
                 $state = $connection->query(
@@ -485,12 +515,13 @@ try {
                     fail(409, 'Admin setup has already been completed.');
                 }
                 $insert = $connection->prepare(
-                    "INSERT INTO users (name, email, password_hash, role, created_at)
-                     VALUES (?, ?, ?, 'admin', UTC_TIMESTAMP())"
+                    "INSERT INTO users (name, email, username, password_hash, role, created_at)
+                     VALUES (?, ?, ?, ?, 'admin', UTC_TIMESTAMP())"
                 );
                 $insert->execute([
                     trim(preg_replace('/\s+/u', ' ', $_POST['name'])),
                     strtolower(trim($_POST['email'])),
+                    ADMIN_USERNAME,
                     password_hash($_POST['password'], PASSWORD_DEFAULT),
                 ]);
                 $userId = (int)$connection->lastInsertId();
@@ -503,7 +534,7 @@ try {
                     $connection->rollBack();
                 }
                 if ($error instanceof PDOException && $error->getCode() === '23000') {
-                    fail(409, 'That email address is already in use.');
+                    fail(409, 'That email or username is already in use.');
                 }
                 throw $error;
             }
@@ -513,16 +544,16 @@ try {
         }
 
         if ($action === 'login') {
-            $email = is_string($_POST['email'] ?? null)
-                ? strtolower(trim($_POST['email']))
+            $username = is_string($_POST['username'] ?? null)
+                ? strtolower(trim($_POST['username']))
                 : '';
             $password = is_string($_POST['password'] ?? null)
                 ? $_POST['password']
                 : '';
-            if ($email === '' || strlen($email) > 254 || strlen($password) > 72) {
-                fail(400, 'Enter your email and password.');
+            if ($username === '' || strlen($username) > 64 || strlen($password) > 72) {
+                fail(400, 'Enter your admin username and password.');
             }
-            $user = attempt_login($connection, $email, $password);
+            $user = attempt_login($connection, $username, $password);
             if (!$user) {
                 redirect_admin('Sign-in failed. Check your details or wait 15 minutes.');
             }
@@ -685,6 +716,8 @@ try {
           <input type="hidden" name="action" value="setup">
           <label for="setup-key">One-time setup key</label>
           <input id="setup-key" type="password" name="setup_key" autocomplete="off" required>
+          <label for="username">Admin username</label>
+          <input id="username" name="username" value="zaloadmin1" autocomplete="username" readonly required>
           <label for="name">Admin name</label>
           <input id="name" name="name" maxlength="80" autocomplete="name" required>
           <label for="email">Admin email</label>
@@ -697,12 +730,12 @@ try {
     <?php elseif (!$admin): ?>
       <section class="auth">
         <h1>Admin sign in</h1>
-        <p class="muted">Sign in with the super-admin email and password.</p>
+        <p class="muted">Sign in with your admin username and special admin password.</p>
         <form method="post">
           <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
           <input type="hidden" name="action" value="login">
-          <label for="email">Admin email</label>
-          <input id="email" name="email" type="email" maxlength="254" autocomplete="username" required>
+          <label for="username">Admin username</label>
+          <input id="username" name="username" maxlength="64" autocomplete="username" required>
           <label for="password">Password</label>
           <input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required>
           <p><button type="submit">Sign in</button></p>
@@ -715,7 +748,7 @@ try {
         }));
       ?>
       <h1>Account management</h1>
-      <p class="muted">Signed in as <?= h($admin['email']) ?>. Review activity and confirm membership changes.</p>
+      <p class="muted">Signed in as <?= h($admin['username'] ?? $admin['email']) ?>. Review activity and confirm membership changes.</p>
       <section class="stats">
         <div class="stat"><span>Total accounts</span><strong><?= count($users) ?></strong></div>
         <div class="stat"><span>Premium</span><strong><?= $premiumCount ?></strong></div>
