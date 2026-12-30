@@ -221,3 +221,27 @@ CREATE TABLE IF NOT EXISTS presence_sessions (
     KEY presence_last_seen (last_seen_at),
     KEY presence_user (user_id, last_seen_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Usernames + admin team access (api.php also creates these automatically).
+-- users.username is unique; owner admin is zaloadmin1.
+CREATE TABLE IF NOT EXISTS team_members (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  team_role ENUM('admin','support','viewer') NOT NULL,
+  added_by BIGINT UNSIGNED NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  UNIQUE KEY team_members_user (user_id),
+  KEY team_members_role (team_role)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS team_audit (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  actor_user_id BIGINT UNSIGNED NULL,
+  target_user_id BIGINT UNSIGNED NULL,
+  action VARCHAR(64) NOT NULL,
+  detail VARCHAR(500) NULL,
+  created_at DATETIME NOT NULL,
+  KEY team_audit_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- plan_seats.invite_username VARCHAR(64) NULL is added by api.php migration.

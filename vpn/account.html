@@ -157,7 +157,7 @@
           <form id="login-form">
             <h2 class="form-title">Welcome back</h2>
             <p class="card-copy">Sign in with the email and password for your account.</p>
-            <div class="field"><label for="login-email">Email</label><input id="login-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+            <div class="field"><label for="login-email">Username or email</label><input id="login-email" name="email" type="text" autocomplete="username" required maxlength="254" placeholder="your_username or you@example.com"></div>
             <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button class="show-password" type="button" data-show-password="login-password" aria-pressed="false">Show password</button></div>
             <button class="primary" type="submit">Sign in</button>
             <button class="link-button" id="forgot-open" type="button">Forgot password?</button>
@@ -179,6 +179,7 @@
             <h2 class="form-title">Create your account</h2>
             <p class="card-copy">Sign up for an account. New accounts are members and cannot access account management.</p>
             <div class="field"><label for="signup-name">Name</label><input id="signup-name" name="name" autocomplete="name" required maxlength="80"></div>
+            <div class="field"><label for="signup-username">Choose a username</label><input id="signup-username" name="username" type="text" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" placeholder="your_username"><small id="username-check" role="status" aria-live="polite"></small></div>
             <div class="field"><label for="signup-email">Email</label><input id="signup-email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
             <div class="field"><label for="signup-password">Password · 12–72 characters</label><input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button class="show-password" type="button" data-show-password="signup-password" aria-pressed="false">Show password</button></div>
             <label class="terms-row"><input id="signup-terms" type="checkbox" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Service</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
@@ -224,6 +225,7 @@
           </div>
         </section>
         <dl class="account-facts">
+          <div><dt>Username</dt><dd id="account-username">—</dd></div>
           <div><dt>Email</dt><dd id="account-email"></dd></div>
           <div><dt>Membership</dt><dd id="account-membership"></dd></div>
           <div><dt>Account type</dt><dd id="account-role"></dd></div>
@@ -274,9 +276,11 @@
           <p id="seats-summary"></p>
           <div id="seats-list"></div>
           <form id="invite-form" hidden>
-            <div class="field"><label for="invite-email">Add a person by email</label><input id="invite-email" type="email" autocomplete="email" required maxlength="254" placeholder="person@example.com"></div>
-            <button class="primary" type="submit">Send invite</button>
+            <div class="field"><label for="invite-username">Add a person by username</label><input id="invite-username" type="text" autocomplete="off" maxlength="24" placeholder="their_username"></div>
+            <div class="field"><label for="invite-email">…or by email</label><input id="invite-email" type="email" autocomplete="email" maxlength="254" placeholder="person@example.com"></div>
+            <button class="primary" type="submit">Add person</button>
           </form>
+          <div id="pending-invites"></div>
           <button class="danger" id="leave-seat" type="button" hidden>Leave this plan</button>
           <p id="seats-message" role="status" aria-live="polite"></p>
         </section>
@@ -399,8 +403,9 @@
         document.querySelector("#signed-in").hidden = false;
         document.querySelector("#welcome-user").textContent = `Hello, ${user.name}.`;
         document.querySelector("#account-email").textContent = user.email;
+        document.querySelector("#account-username").textContent = user.username ? "@" + user.username : "—";
         document.querySelector("#account-membership").textContent = user.membership === "premium" ? "Premium" : "Free";
-        document.querySelector("#account-role").textContent = user.role === "admin" ? "Super-admin" : "Member";
+        document.querySelector("#account-role").textContent = user.role === "admin" ? "Owner admin" : user.teamRole ? `Team · ${user.teamRole}` : "Member";
         document.querySelector("#account-plan").textContent = user.plan ? `${user.plan} (${user.planInterval || ""}) — ${user.subscriptionStatus || ""}` : "No paid plan yet";
         const pts = user.points || 0;
         document.querySelector("#account-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
@@ -415,7 +420,7 @@
         renderPlanManagement(user);
         renderSettings(user);
         loadSeats().then(acceptSeatIfPresent);
-        if (user.role === "admin") {
+        if (user.role === "admin" || user.teamRole) {
           document.querySelector("#admin-link").href =
             location.hostname === "127.0.0.1" || location.hostname === "localhost"
               ? "admin.html"
@@ -520,13 +525,33 @@
         } else {
           summary.textContent = state.message || "";
         }
+        const pendingBox = document.querySelector("#pending-invites");
+        pendingBox.replaceChildren();
+        for (const invite of state.pendingInvites || []) {
+          const row = document.createElement("div"); row.className = "seat-row";
+          const info = document.createElement("span");
+          info.textContent = `Invite: join ${invite.ownerName || "the owner"}'s ${invite.planName}`;
+          const small = document.createElement("small");
+          small.textContent = invite.expiresAt ? `Accept before ${formatDate(invite.expiresAt)}` : "Waiting for you to accept";
+          info.append(small); row.append(info);
+          const actions = document.createElement("span"); actions.className = "seat-actions";
+          const accept = document.createElement("button"); accept.type = "button"; accept.textContent = "Accept seat";
+          accept.addEventListener("click", async () => {
+            accept.disabled = true; seatMessage("Please wait…");
+            try {
+              const result = await request("/api/seats/accept-username", { method: "POST", body: JSON.stringify({ seatId: invite.id }) });
+              if (result.user) enterAccount(result.user);
+              renderSeats(result.seats); seatMessage(result.message, "success");
+            } catch (error) { seatMessage(error.message, "error"); accept.disabled = false; }
+          });
+          actions.append(accept); row.append(actions); pendingBox.append(row);
+        }
         for (const seat of state.seats || []) {
           const row = document.createElement("div"); row.className = "seat-row";
           const info = document.createElement("span");
           info.textContent = seat.name ? `${seat.name} — ${seat.status}` : seat.status === "active" ? "Active member" : "Invite pending";
           const small = document.createElement("small");
-          small.textContent = seat.status === "invited" && seat.expiresAt
-            ? `${seat.email} · expires ${formatDate(seat.expiresAt)}` : seat.email;
+          small.textContent = (seat.username ? `@${seat.username} · ` : "") + (seat.status === "invited" && seat.expiresAt ? `${seat.email} · expires ${formatDate(seat.expiresAt)}` : seat.email);
           info.append(small); row.append(info);
           const actions = document.createElement("span"); actions.className = "seat-actions";
           const addButton = (label, action, danger) => {
@@ -562,9 +587,10 @@
         event.preventDefault();
         const form = event.currentTarget;
         const button = form.querySelector('button[type="submit"]');
-        button.disabled = true; seatMessage("Sending invite…");
+        button.disabled = true; seatMessage("Adding person…");
         try {
-          const result = await request("/api/seats/invite", { method: "POST", body: JSON.stringify({ email: document.querySelector("#invite-email").value.trim() }) });
+          const inviteUsername = document.querySelector("#invite-username").value.trim();
+          const result = await request("/api/seats/invite", { method: "POST", body: JSON.stringify(inviteUsername ? { username: inviteUsername } : { email: document.querySelector("#invite-email").value.trim() }) });
           form.reset(); renderSeats(result.seats); seatMessage(result.message, "success");
         } catch (error) { seatMessage(error.message, "error"); }
         finally { button.disabled = false; }
@@ -686,10 +712,25 @@
       signupForm.addEventListener("submit", (event) => {
         event.preventDefault();
         submitForm(signupForm, "/api/auth/signup", {
+          username: signupForm.elements.username.value.trim(),
           name: signupForm.elements.name.value.trim(),
           email: signupForm.elements.email.value.trim(),
           password: signupForm.elements.password.value
         });
+      });
+      let usernameCheckTimer = null;
+      document.querySelector("#signup-username").addEventListener("input", (event) => {
+        const value = event.target.value.trim();
+        const note = document.querySelector("#username-check");
+        clearTimeout(usernameCheckTimer);
+        if (value.length < 3) { note.textContent = "3-24 characters: letters, numbers or underscore."; return; }
+        usernameCheckTimer = setTimeout(async () => {
+          try {
+            const result = await request(`/api/auth/username-available?username=${encodeURIComponent(value)}`);
+            note.textContent = result.message;
+            note.style.color = result.available ? "#83d7a5" : "#ff9898";
+          } catch { note.textContent = ""; }
+        }, 350);
       });
       document.querySelector("#logout").addEventListener("click", async () => {
         try {
