@@ -123,7 +123,7 @@
   <body>
     <header>
       <a class="brand" href="./" aria-label="Zalo VPN homepage"><img src="logo.png" alt="">Zalo VPN</a>
-      <a class="header-link" href="preview.html">Back to Zalo VPN</a>
+      <a class="header-link" href="./">Back to Zalo VPN</a>
     </header>
     <main>
       <div class="layout" id="auth-layout">
@@ -225,7 +225,7 @@
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Devices</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">1 device per person</td></tr>
             <tr><th style="padding:10px;border-bottom:1px solid #292a30">Support</th><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">Standard support</td><td style="padding:10px;border-bottom:1px solid #292a30;color:#c9cacf">✓ Priority support</td></tr>
             </tbody></table>
-          <a class="primary" href="preview.html#plans" style="display:block;text-align:center;text-decoration:none;padding-top:13px">See Premium plans</a>
+          <a class="primary" href="./#plans" style="display:block;text-align:center;text-decoration:none;padding-top:13px">See Premium plans</a>
           <button class="secondary" id="upgrade-close" type="button">Keep Free for now</button>
         </dialog>
         <section class="plan-management" id="people" aria-label="Your people" hidden>
@@ -249,7 +249,7 @@
           <div class="setting-row"><span>Renewal date<small id="settings-renewal"></small></span></div>
           <div class="setting-row"><span>Points balance<small id="settings-points"></small></span></div>
           <div class="setting-row"><span>Cancel your plan<small id="manage-plan-note">Cancel or keep your plan in the plan section above.</small></span><a class="settings-links" id="manage-plan-link" href="#cancel" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700" id="manage-plan-label">Manage plan</span></a></div>
-          <div class="setting-row"><span>Download apps<small>Android, iPhone, macOS and Windows steps.</small></span><a class="settings-links" href="preview.html#download" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Get the app</span></a></div>
+          <div class="setting-row"><span>Download apps<small>Android, iPhone, macOS and Windows steps.</small></span><a class="settings-links" href="./#download" style="margin:0"><span style="padding:9px 14px;border:1px solid #3a3b42;border-radius:999px;font-size:12px;font-weight:700">Get the app</span></a></div>
           <h3>Change password</h3>
           <form id="change-password-form">
             <div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" required maxlength="72"></div>
@@ -289,7 +289,7 @@
           </nav>
 
           <h3>About</h3>
-          <div class="setting-row"><span>App version<small>Zalo VPN web app — preview</small></span></div>
+          <div class="setting-row"><span>App version<small>Zalo VPN web app</small></span></div>
           <div class="setting-row"><span>Check for updates<small>Updates arrive with the website; reload to get the latest.</small></span><button class="secondary" id="check-updates" type="button" style="width:auto;margin:0">Check for updates</button></div>
           <p id="update-message" role="status" aria-live="polite" style="min-height:16px;margin-top:8px"></p>
 
@@ -297,7 +297,7 @@
         </section>
         <p class="privacy-note" id="admin-note" hidden>You are the super-admin. Use the user panel to review accounts and approve or remove Premium access.</p>
         <a class="primary" id="admin-link" href="admin.html" hidden style="display:block;text-align:center;padding-top:13px">Open account management</a>
-        <a class="secondary" href="preview.html" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
+        <a class="secondary" href="./" style="display:block;text-align:center;padding-top:13px">Open Zalo VPN</a>
         <button class="secondary" id="logout" type="button">Sign out</button>
         <p id="signed-in-status" role="status" aria-live="polite"></p>
         <p class="disclaimer">VPN servers are launching soon. Checkout is in Stripe test mode until live payments are enabled.</p>
@@ -579,7 +579,7 @@
         document.querySelector("#settings-points").textContent = `${pts} points ($${(pts / 100).toFixed(2)} off renewal)`;
         const isSeat = user.subscriptionStatus === "seat";
         const hasPlan = Boolean(user.plan) && !isSeat;
-        document.querySelector("#manage-plan-link").href = isSeat ? "#people" : hasPlan ? "#cancel" : "preview.html#plans";
+        document.querySelector("#manage-plan-link").href = isSeat ? "#people" : hasPlan ? "#cancel" : "./#plans";
         document.querySelector("#manage-plan-label").textContent = isSeat ? "Your people" : hasPlan ? "Manage plan" : "Get a plan";
         document.querySelector("#manage-plan-note").textContent = isSeat
           ? "You are on the plan owner's plan. Only they can cancel it; you can leave your seat above."
