@@ -153,12 +153,38 @@
       });
       // ---- Separate checkout page init: ?plan=&device=&period= ----
       // Asks for whichever of plan/device is missing; pay only opens with both.
+
+      const planQualities = {
+        singular: ["1 person · 1 device"],
+        family: ["Up to 6 people (including you) · 1 device each"],
+        business: ["Up to 20 people (including you) · 1 device each"]
+      };
+      function renderQualities() {
+        const title=document.querySelector("#checkout-qualities-title");
+        const list=document.querySelector("#checkout-qualities-list");
+        if (!title || !list) return;
+        if (!selectedCheckout) {
+          title.textContent="What you get";
+          list.innerHTML="<li>Pick a plan above to see its qualities.</li>";
+          return;
+        }
+        title.textContent=`What you get — ${planNames[selectedCheckout.plan]}`;
+        const items=[...planQualities[selectedCheckout.plan],
+          "All server locations included",
+          "Automatic best server — nearest and least busy",
+          "Points: earn 10 points per $1 paid · 100 points = $1 off",
+          "Cancel anytime",
+          "Pay by card (Stripe) or Sham Cash",
+          selectedDevice ? `Download after pay for your ${deviceDownloads[selectedDevice].label}` : "Download after pay for your chosen device"];
+        list.innerHTML=items.map((item)=>`<li>${item}</li>`).join("");
+      }
       function updateCheckout() {
         document.querySelectorAll('input[name="checkout-plan"]').forEach((i)=>{ i.checked = !!selectedCheckout && i.value===selectedCheckout.plan; });
         const per=document.querySelector("#checkout-period"); if (per && selectedCheckout) per.value=selectedCheckout.interval;
         document.querySelector("#checkout-title").textContent = selectedCheckout ? `Checkout — ${planNames[selectedCheckout.plan]}` : "Checkout — which plan?";
         document.querySelector("#checkout-summary").textContent = selectedCheckout ? checkoutSummaryText(selectedCheckout.plan, selectedCheckout.interval) : "Pick a plan, then your device, then pay.";
         renderDeviceChoice();
+        renderQualities();
       }
       function setPlan(plan, interval) {
         if (!planNames[plan]) return;
